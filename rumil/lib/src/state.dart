@@ -61,17 +61,26 @@ final class ParserState {
       _furthestBacktrackedFailure;
 
   /// Retains a farther failed repetition attempt without changing parsing.
+  ///
+  /// A failure at the same offset as the retained one is dropped: repeated
+  /// backtracking to one position (chained `many` parsers, for example)
+  /// would otherwise accumulate identical errors.
   void recordBacktrackedFailure(Failure<Object?, Object?> failure) {
     final previous = _furthestBacktrackedFailure;
     if (previous == null ||
         failure.furthest.offset > previous.furthest.offset) {
       _furthestBacktrackedFailure = failure;
-    } else if (failure.furthest.offset == previous.furthest.offset) {
-      _furthestBacktrackedFailure = Failure<Object?, Object?>(
-        () => [...previous.errorThunk(), ...failure.errorThunk()],
-        previous.furthest,
-      );
     }
+  }
+
+  /// Snapshot of [furthestBacktrackedFailure] for parsers whose inner
+  /// failures must not affect the enclosing diagnostic (lookahead).
+  Failure<Object?, Object?>? saveBacktrackedFailure() =>
+      _furthestBacktrackedFailure;
+
+  /// Restore a snapshot taken by [saveBacktrackedFailure].
+  void restoreBacktrackedFailure(Failure<Object?, Object?>? failure) {
+    _furthestBacktrackedFailure = failure;
   }
 
   /// True if all input has been consumed.

@@ -105,6 +105,46 @@ void main() {
         2,
       );
     });
+
+    test('chained many records one error per offset', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.thenSkip(item.many).thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      final failure = result as Failure<ParseError, List<(String, String)>>;
+      expect(failure.furthest.offset, 2);
+      expect(failure.errors, hasLength(1));
+    });
+  });
+
+  group('lookahead diagnostics', () {
+    test('lookAhead does not leak a backtracked failure', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.lookAhead.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      final failure = result as Failure<ParseError, List<(String, String)>>;
+      expect(failure.furthest.offset, 0);
+      expect(failure.errors.single, isA<CustomError>());
+      expect(
+        (failure.errors.single as CustomError).message,
+        'Expected end of input',
+      );
+    });
+
+    test('notFollowedBy does not leak a backtracked failure', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.notFollowedBy.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, void>>());
+      final failure = result as Failure<ParseError, void>;
+      expect(failure.furthest.offset, 0);
+      expect(failure.errors.single, isA<CustomError>());
+      expect(
+        (failure.errors.single as CustomError).message,
+        'Unexpected success',
+      );
+    });
   });
 
   group('capture', () {

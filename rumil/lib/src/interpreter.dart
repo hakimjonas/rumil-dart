@@ -281,19 +281,23 @@ final class _ContAttempt extends _Cont {
 }
 
 /// Awaiting the inner parser of a `LookAhead`. Always restores the offset; on
-/// success/partial yields the value with zero consumed.
+/// success/partial yields the value with zero consumed. The recorded
+/// backtracked failure is restored as well, so a failed repetition inside the
+/// lookahead cannot supply the final diagnostic location.
 final class _ContLookAhead extends _Cont {
   final int snapshot;
+  final Failure<Object?, Object?>? failureSnapshot;
   final _Cont next;
-  const _ContLookAhead(this.snapshot, this.next);
+  const _ContLookAhead(this.snapshot, this.failureSnapshot, this.next);
 }
 
 /// Awaiting the inner parser of a `NotFollowedBy`. Always restores; inverts
-/// success/failure.
+/// success/failure. The recorded backtracked failure is restored as well.
 final class _ContNotFollowedBy extends _Cont {
   final int snapshot;
+  final Failure<Object?, Object?>? failureSnapshot;
   final _Cont next;
-  const _ContNotFollowedBy(this.snapshot, this.next);
+  const _ContNotFollowedBy(this.snapshot, this.failureSnapshot, this.next);
 }
 
 /// Awaiting the primary parser of a `RecoverWith`. On failure, restore and run
@@ -628,12 +632,20 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
         continue eval;
 
       case LookAhead<dynamic, dynamic>(:final parser):
-        cont = _ContLookAhead(state.save(), cont);
+        cont = _ContLookAhead(
+          state.save(),
+          state.saveBacktrackedFailure(),
+          cont,
+        );
         currentParser = parser;
         continue eval;
 
       case NotFollowedBy(:final parser):
-        cont = _ContNotFollowedBy(state.save(), cont);
+        cont = _ContNotFollowedBy(
+          state.save(),
+          state.saveBacktrackedFailure(),
+          cont,
+        );
         currentParser = parser;
         continue eval;
 
@@ -1208,8 +1220,13 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
           cont = next;
           continue apply;
 
-        case _ContLookAhead(:final snapshot, :final next):
+        case _ContLookAhead(
+          :final snapshot,
+          :final failureSnapshot,
+          :final next,
+        ):
           state.restore(snapshot);
+          state.restoreBacktrackedFailure(failureSnapshot);
           if (result case Success<Object?, Object?>(:final value)) {
             result = Success<Object?, Object?>(value, 0);
           } else if (result case Partial<Object?, Object?>(
@@ -1221,8 +1238,13 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
           cont = next;
           continue apply;
 
-        case _ContNotFollowedBy(:final snapshot, :final next):
+        case _ContNotFollowedBy(
+          :final snapshot,
+          :final failureSnapshot,
+          :final next,
+        ):
           state.restore(snapshot);
+          state.restoreBacktrackedFailure(failureSnapshot);
           if (result is! Failure<Object?, Object?>) {
             final loc = state.location;
             result = Failure<Object?, Object?>(
