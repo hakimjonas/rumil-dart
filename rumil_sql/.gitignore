@@ -1,0 +1,3 @@
+# Pinned upstream reference fetched by tool/fetch_reference.dart
+.reference/
+__pycache__/
