@@ -14,4 +14,6 @@ library;
 export 'src/ast.dart';
 export 'src/lexer.dart' show SqlToken, tokenizeSql;
 export 'src/parse.dart' show SqlParsed, parseSql;
+export 'src/split.dart'
+    show SqlStatement, SqlStatementClass, classifyStatement, splitSqlStatements;
 export 'src/tokens.dart' show SqlGreen, SqlRed, SqlSyn, SqlTok;
