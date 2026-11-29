@@ -1,4 +1,4 @@
-## Unreleased
+## 0.12.0
 
 Fixes to HOCON path expressions and diagnostics on top of 0.11.0. Unlike
 0.11.0, this release is not purely additive: substitution path text keeps its
@@ -36,6 +36,13 @@ so two substitutions that differ only in quoting no longer compare equal.
   junk scanner no longer builds a list per call. On the 3000-field simple and
   dotted-key documents and the 112 KB mixed document, HOCON parsing is at or
   below the 0.11.0 baseline.
+
+### Migration
+
+`HoconSubstitution.path` keeps the source text, including quotes, and is for
+diagnostics. Use `pathSegments` for configuration lookup. Equality and
+`hashCode` include the parsed segments, so two substitutions that differ only
+in quoting no longer compare equal.
 
 ## 0.11.0
 

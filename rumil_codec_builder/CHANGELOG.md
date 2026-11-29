@@ -1,3 +1,8 @@
+## 0.12.0
+
+Constraints on `rumil_codec` and `rumil_parsers` moved to `^0.12.0`.
+Version aligned with the family 0.12.0 release. No functional changes.
+
 ## 0.11.2
 
 Dependency-constraint patch: `build` widened from `<5.0.0` to `<6.0.0` so

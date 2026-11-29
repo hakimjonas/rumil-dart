@@ -1,3 +1,8 @@
+## 0.12.0
+
+Depends on `rumil: ^0.12.0`. Version aligned with the family 0.12.0
+release. No functional changes.
+
 ## 0.11.0
 
 Dependency constraint bumped to `rumil: ^0.11.0`; version aligned with the
