@@ -2,8 +2,9 @@
 
 Dependency-constraint patch: `build` widened from `<5.0.0` to `<6.0.0` so
 build 5.0.0 is supported and the package's pub.dev dependency-freshness
-check passes. No functional changes. `build_runner` and `build_test`
-still depend on build 4.x, so local development resolves build 4.0.11.
+check passes. No functional changes. The current `build_runner` and
+`build_test` require build 5.x as well, so local development resolves the
+same major.
 
 ## 0.11.1
 
