@@ -265,5 +265,19 @@ void main() {
       final node = expression('a');
       expect(node, isA<SqlColumn>());
     });
+
+    test('type suffixes stay in SqlNumber.raw', () {
+      for (final raw in ['1L', '1S', '1Y', '1.5F', '1.5D', '1BD', '1e5D']) {
+        final node = expression(raw);
+        expect(node, isA<SqlNumber>(), reason: raw);
+        expect((node as SqlNumber).raw, raw);
+      }
+    });
+
+    test('a lowercase suffix is a name, not a number', () {
+      final node = expression('1l');
+      expect(node, isA<SqlColumn>());
+      expect((node as SqlColumn).name.joined, '1l');
+    });
   });
 }

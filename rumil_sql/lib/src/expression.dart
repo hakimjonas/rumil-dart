@@ -61,8 +61,8 @@ typedef SqlPredicateBuilder =
 /// prediction over its `nonReserved` set, which a character-level PEG does
 /// not have. The substitute is this stop set: a bare alias may be any
 /// identifier except a word that introduces a clause or continues an
-/// expression. `AS` aliases are not restricted, so `AS from` still fails
-/// (it is not an identifier in Spark either).
+/// expression. The set applies only to bare aliases; an `AS` alias consumes
+/// any [identifierToken], with no stop set.
 const Set<String> aliasStopWords = {
   'and',
   'anti',
@@ -466,11 +466,19 @@ final class SqlExpressions {
     return succeed<ParseError, SqlGreen>(green);
   });
 
-  /// `AS name` or a bare name.
-  late final SqlGreenParser aliasParser = sqlNode(SqlSyn.alias, [
-    optionalPart(_keyword('as')),
+  /// `AS name`.
+  late final SqlGreenParser asAliasParser = sqlNode(SqlSyn.alias, [
+    singlePart(_keyword('as')),
+    singlePart(identifierToken()),
+  ]);
+
+  /// A bare name that is not a clause keyword.
+  late final SqlGreenParser bareAliasParser = sqlNode(SqlSyn.alias, [
     singlePart(aliasNameParser),
   ]);
+
+  /// `AS name` or a bare name.
+  late final SqlGreenParser aliasParser = asAliasParser | bareAliasParser;
 
   // ---- Helpers ----
 

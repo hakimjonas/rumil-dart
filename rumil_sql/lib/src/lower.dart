@@ -83,15 +83,31 @@ SqlSelect? lowerStatement(SqlGreen statement, SqlDialect dialect) {
   if (select == null) return null;
   return SqlSelect(
     dialect: dialect,
-    distinct: hasKeyword(childrenOf(select), 'distinct'),
+    quantifier: _lowerQuantifier(select),
     items: _lowerSelectItems(select),
     from: _lowerFrom(clauses, dialect),
     where: _lowerClauseExpression(clauses, SqlSyn.whereClause),
     groupBy: _lowerClauseExpressions(clauses, SqlSyn.groupByClause),
     having: _lowerClauseExpression(clauses, SqlSyn.havingClause),
     orderBy: _lowerSortKeys(clauses),
-    limit: _lowerClauseExpression(clauses, SqlSyn.limitClause),
+    limit: _lowerLimit(clauses),
   );
+}
+
+SqlQuantifier _lowerQuantifier(SqlGreen selectClause) {
+  final children = childrenOf(selectClause);
+  if (hasKeyword(children, 'distinct')) return SqlQuantifier.distinct;
+  if (hasKeyword(children, 'all')) return SqlQuantifier.all;
+  return SqlQuantifier.none;
+}
+
+SqlLimit? _lowerLimit(List<SqlGreen> clauses) {
+  final clause = firstOfKind(clauses, SqlSyn.limitClause);
+  if (clause == null) return null;
+  final children = childrenOf(clause);
+  if (hasKeyword(children, 'all')) return const SqlLimitAll();
+  final expression = _lowerFirstExpression(children);
+  return expression == null ? null : SqlLimitExpression(expression);
 }
 
 List<SqlSelectItem> _lowerSelectItems(SqlGreen selectClause) {

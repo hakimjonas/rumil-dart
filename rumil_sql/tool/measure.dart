@@ -78,6 +78,8 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlTable) return 1;
   if (value is SqlSubquery) return 1 + astNodes(value.query);
   if (value is SqlSortKey) return 1 + astNodes(value.expression);
+  if (value is SqlLimitAll) return 1;
+  if (value is SqlLimitExpression) return 1 + astNodes(value.expression);
   if (value is SqlWindow) {
     return 1 + astNodes(value.partitionBy) + astNodes(value.orderBy);
   }

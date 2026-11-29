@@ -3,10 +3,10 @@
 /// One SELECT statement per input, with the clause set in `SPIKE.md`:
 ///
 /// ```text
-/// query    := SELECT [DISTINCT] item (',' item)* [FROM relation]
+/// query    := SELECT [ALL | DISTINCT] item (',' item)* [FROM relation]
 ///               [WHERE expr] [GROUP BY expr (',' expr)*]
 ///               [HAVING expr] [ORDER BY orderItem (',' orderItem)*]
-///               [LIMIT expr]
+///               [LIMIT (ALL | expr)]
 /// item     := '*' | qualifiedName '.' '*' | expr [[AS] alias]
 /// relation := qualifiedName [[AS] alias] | '(' query ')' [[AS] alias]
 /// ```
@@ -61,10 +61,10 @@ final class SqlGrammar {
     optionalPart(limitClause),
   ]);
 
-  /// `SELECT [DISTINCT] item, ...`
+  /// `SELECT [ALL | DISTINCT] item, ...`
   late final SqlGreenParser selectClause = sqlNode(SqlSyn.selectClause, [
     singlePart(_keyword('select')),
-    optionalPart(_keyword('distinct')),
+    optionalPart(_keyword('distinct') | _keyword('all')),
     selectItems,
   ]);
 
@@ -131,11 +131,16 @@ final class SqlGrammar {
     expressions.sortKeyListParser,
   ]);
 
-  /// `LIMIT expr`
-  late final SqlGreenParser limitClause = sqlNode(SqlSyn.limitClause, [
-    singlePart(_keyword('limit')),
-    singlePart(expressions.expression),
-  ]);
+  /// `LIMIT ALL` or `LIMIT expr`
+  late final SqlGreenParser limitClause =
+      sqlNode(SqlSyn.limitClause, [
+        singlePart(_keyword('limit')),
+        singlePart(_keyword('all')),
+      ]) |
+      sqlNode(SqlSyn.limitClause, [
+        singlePart(_keyword('limit')),
+        singlePart(expressions.expression),
+      ]);
 
   SqlGreenParser _keyword(String word) => keywordToken(word);
 }

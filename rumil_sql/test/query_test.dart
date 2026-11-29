@@ -6,22 +6,37 @@ import 'helpers.dart';
 
 void main() {
   group('select clause', () {
-    test('distinct flag and item list', () {
-      final statement = parseOk('SELECT DISTINCT a, b FROM t').ast!;
-      expect(statement.distinct, isTrue);
-      expect(statement.items, hasLength(2));
+    test('quantifier none, all, and distinct', () {
+      expect(parseOk('SELECT a FROM t').ast!.quantifier, SqlQuantifier.none);
+      expect(parseOk('SELECT ALL a FROM t').ast!.quantifier, SqlQuantifier.all);
+      expect(
+        parseOk('SELECT DISTINCT a FROM t').ast!.quantifier,
+        SqlQuantifier.distinct,
+      );
+      expect(parseOk('SELECT DISTINCT a, b FROM t').ast!.items, hasLength(2));
     });
 
-    test('all is not accepted as a select quantifier', () {
-      // ALL is outside the subset; it lowers as a column name instead.
-      final statement = parseOk('SELECT ALL FROM t').ast!;
-      expect(statement.distinct, isFalse);
+    test('a quantifier without a select item is not a success', () {
+      expect(parseSql('SELECT ALL').isPartial, isTrue);
+      expect(parseSql('SELECT DISTINCT').isPartial, isTrue);
     });
 
     test('aliases with and without AS', () {
       final statement = parseOk('SELECT a AS x, b y FROM t').ast!;
       expect((statement.items[0] as SqlExpressionItem).alias, 'x');
       expect((statement.items[1] as SqlExpressionItem).alias, 'y');
+    });
+
+    test('an AS alias may be a word the bare alias stop set rejects', () {
+      for (final word in ['where', 'join', 'from', 'order']) {
+        final statement = parseOk('SELECT a AS $word FROM t').ast!;
+        final item = statement.items.single as SqlExpressionItem;
+        expect(item.alias, word, reason: 'AS $word');
+      }
+    });
+
+    test('a bare alias still stops at a clause word', () {
+      expect(parseSql('SELECT a where FROM t').isPartial, isTrue);
     });
 
     test('bare star and qualified star items', () {
@@ -83,7 +98,13 @@ void main() {
       expect(statement.orderBy, hasLength(2));
       expect(statement.orderBy.first.direction, SqlSortDirection.descending);
       expect(statement.orderBy.last.direction, SqlSortDirection.unspecified);
-      expect((statement.limit! as SqlNumber).raw, '10');
+      final limit = statement.limit! as SqlLimitExpression;
+      expect((limit.expression as SqlNumber).raw, '10');
+    });
+
+    test('limit all', () {
+      final statement = parseOk('SELECT a FROM t LIMIT ALL').ast!;
+      expect(statement.limit, isA<SqlLimitAll>());
     });
 
     test('clause order is fixed', () {

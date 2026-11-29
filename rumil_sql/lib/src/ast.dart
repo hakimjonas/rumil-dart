@@ -392,6 +392,18 @@ enum SqlSortDirection {
   unspecified,
 }
 
+/// The quantifier that follows `SELECT`.
+enum SqlQuantifier {
+  /// No quantifier was written.
+  none,
+
+  /// `SELECT ALL`.
+  all,
+
+  /// `SELECT DISTINCT`.
+  distinct,
+}
+
 /// One `ORDER BY` element.
 final class SqlSortKey {
   /// The sort expression.
@@ -489,10 +501,37 @@ final class SqlSubquery extends SqlRelation {
   String toString() => 'SqlSubquery($query)';
 }
 
+/// The `LIMIT` clause of a SELECT statement.
+sealed class SqlLimit {
+  /// Allows subclass construction.
+  const SqlLimit();
+}
+
+/// `LIMIT ALL`, which Spark treats as no limit.
+final class SqlLimitAll extends SqlLimit {
+  /// Creates a `LIMIT ALL` clause.
+  const SqlLimitAll();
+
+  @override
+  String toString() => 'SqlLimitAll';
+}
+
+/// `LIMIT expression`.
+final class SqlLimitExpression extends SqlLimit {
+  /// The limit expression.
+  final SqlExpression expression;
+
+  /// Creates an expression limit.
+  const SqlLimitExpression(this.expression);
+
+  @override
+  String toString() => 'SqlLimitExpression($expression)';
+}
+
 /// A SELECT statement.
 final class SqlSelect {
-  /// Whether the select list was written with `DISTINCT`.
-  final bool distinct;
+  /// The `SELECT` quantifier: none, `ALL`, or `DISTINCT`.
+  final SqlQuantifier quantifier;
 
   /// The select items, in source order.
   final List<SqlSelectItem> items;
@@ -512,8 +551,8 @@ final class SqlSelect {
   /// The ORDER BY keys, in source order.
   final List<SqlSortKey> orderBy;
 
-  /// The LIMIT expression, or null.
-  final SqlExpression? limit;
+  /// The LIMIT clause, or null.
+  final SqlLimit? limit;
 
   /// The dialect this statement was parsed for.
   final SqlDialect dialect;
@@ -521,7 +560,7 @@ final class SqlSelect {
   /// Creates a statement.
   const SqlSelect({
     required this.dialect,
-    this.distinct = false,
+    this.quantifier = SqlQuantifier.none,
     this.items = const [],
     this.from,
     this.where,
@@ -533,7 +572,7 @@ final class SqlSelect {
 
   @override
   String toString() =>
-      'SqlSelect(distinct: $distinct, items: $items, '
+      'SqlSelect(quantifier: $quantifier, items: $items, '
       'from: $from, where: $where, groupBy: $groupBy, having: $having, '
       'orderBy: $orderBy, limit: $limit)';
 }

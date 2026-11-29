@@ -184,6 +184,48 @@ void main() {
     test('a decimal followed by letters stays a number', () {
       expect(kindsOf('1.5abc'), [SqlTok.number, SqlTok.identifier]);
     });
+
+    test('uppercase type suffixes are part of the number token', () {
+      expect(kindsOf('1L 1S 1Y 1.5F 1.5D 1BD 1e5D 1e+5BD'), [
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+      ]);
+    });
+
+    test('lowercase suffixes are not suffixes', () {
+      // `1l` and the other integer forms are one identifier, as in Spark's
+      // lexer, because IDENTIFIER is the longer match.
+      expect(kindsOf('1l 1s 1y 1d 1f 1bd'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+    });
+
+    test('a suffix on a glued decimal is one token', () {
+      expect(kindsOf('1.5f'), [SqlTok.number, SqlTok.identifier]);
+    });
   });
 
   group('symbols', () {

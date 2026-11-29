@@ -292,15 +292,41 @@ final Parser<ParseError, String> _decimalRun =
 /// Number forms that may be followed directly by a word character without
 /// being absorbed into it: a form containing `.` or a signed exponent cannot
 /// be extended into an identifier, so it wins the longest-match tie.
-final Parser<ParseError, String> _gluedNumberRun =
-    _decimalRun
-        .zip(_exponentRun.optional)
-        .map((pair) => '${pair.$1}${pair.$2 ?? ''}') |
-    _intRun.zip(_signedExponentRun).map((pair) => '${pair.$1}${pair.$2}');
+///
+/// The type suffixes are the uppercase forms in `SqlBaseLexer.g4`:
+/// `L`, `S`, `Y` on an integer, and `F`, `D`, `BD` on an integer or a
+/// decimal/exponent form. Lowercase suffixes are not suffix tokens; `1l`
+/// is one identifier, as it is in Spark.
+final Parser<ParseError, String> _decimalSuffix =
+    string('BD') | char('F') | char('D');
 
-final Parser<ParseError, String> _plainNumberRun = _intRun
+final Parser<ParseError, String> _integerSuffix =
+    string('BD') | char('L') | char('S') | char('Y') | char('F') | char('D');
+
+final Parser<ParseError, String> _decimalBody = _decimalRun
     .zip(_exponentRun.optional)
     .map((pair) => '${pair.$1}${pair.$2 ?? ''}');
+
+final Parser<ParseError, String> _signedExponentBody = _intRun
+    .zip(_signedExponentRun)
+    .map((pair) => '${pair.$1}${pair.$2}');
+
+final Parser<ParseError, String> _gluedNumberRun = (_decimalBody |
+        _signedExponentBody)
+    .zip(_decimalSuffix.optional)
+    .map((pair) => '${pair.$1}${pair.$2 ?? ''}');
+
+final Parser<ParseError, String> _exponentNumberRun = _intRun
+    .zip(_exponentRun)
+    .zip(_decimalSuffix.optional)
+    .map((pair) => '${pair.$1.$1}${pair.$1.$2}${pair.$2 ?? ''}');
+
+final Parser<ParseError, String> _integerNumberRun = _intRun
+    .zip(_integerSuffix.optional)
+    .map((pair) => '${pair.$1}${pair.$2 ?? ''}');
+
+final Parser<ParseError, String> _plainNumberRun =
+    _exponentNumberRun | _integerNumberRun;
 
 final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _numberToken =
     _gluedNumberRun.map<GreenToken<SqlTok, SqlSyn>>(
@@ -328,10 +354,13 @@ final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _atomLeafToken =
     _quotedIdentifier |
     _symbolLeaf;
 
-/// A numeric literal: integer, decimal, or exponent form.
+/// A numeric literal: integer, decimal, or exponent form, with an optional
+/// uppercase type suffix (`1L`, `1.5F`, `1BD`).
 ///
-/// Suffixed forms (`1L`, `1.5F`, `1BD`) are outside the spike; `1L` lexes as
-/// an identifier because the word run is longer than the digit run.
+/// The suffix is part of the number token, matching `SqlBaseLexer.g4`
+/// (`BIGINT_LITERAL`, `SMALLINT_LITERAL`, `TINYINT_LITERAL`, `FLOAT_LITERAL`,
+/// `DOUBLE_LITERAL`, `BIGDECIMAL_LITERAL`). Lowercase forms such as `1l` are
+/// identifiers, as in Spark: the identifier rule is the longer match.
 Parser<ParseError, SqlGreen> numberToken() => lexeme(_numberToken);
 
 // ---- Symbols ----
