@@ -371,6 +371,13 @@ final Parser<ParseError, _Tok> _objectToken = char('{')
     .thenSkip(char('}'))
     .map((entries) => _Tok(HoconObject(entries), null));
 
+/// A comma at an element-start position: two commas in a row have no value
+/// between them. Reports the comma rather than the following `]`.
+final Parser<ParseError, void> _noDoubledComma = char(',')
+    .lookAhead
+    .notFollowedBy
+    .expect('Unexpected comma in array; add a value here or remove the comma.');
+
 /// A bracketed array token: `[ elements ]`. Elements are separated by
 /// commas and/or newlines; non-newline whitespace between two simple
 /// values concatenates them instead of separating elements.
@@ -378,11 +385,7 @@ final Parser<ParseError, _Tok> _arrayToken = char('[')
     .skipThen(_junk)
     // defer breaks the static-initialization cycle through _value.
     .skipThen(defer(() => _elements))
-    .thenSkip(
-      char(',').lookAhead.notFollowedBy.expect(
-        'Unexpected comma in array; add a value here or remove the comma.',
-      ),
-    )
+    .thenSkip(_noDoubledComma)
     .thenSkip(_junk)
     .thenSkip(char(']'))
     .map((elements) => _Tok(HoconArray(elements), null));
@@ -555,11 +558,17 @@ final Parser<ParseError, List<HoconValue>> _elements = defer(() => _value)
 /// Root: junk, then a braced object, a bracketed array, or an unbraced
 /// object body (which also covers the empty document as an empty root
 /// object), then junk, then end of input.
+///
+/// A leading `{` or `[` dispatches to the matching structural root, so a
+/// failure inside it (an unclosed brace, a doubled comma) is reported at
+/// the structural token instead of being replaced by the empty unbraced
+/// body.
 final Parser<ParseError, HoconValue> _document = _junk
     .skipThen(
-      _bracedRoot |
-          _bracketedRoot |
-          _fields.map((entries) => HoconObject(entries) as HoconValue),
+      firstCharChoice<HoconValue>(
+        {'{': _bracedRoot, '[': _bracketedRoot},
+        fallback: _fields.map((entries) => HoconObject(entries) as HoconValue),
+      ),
     )
     .thenSkip(_junk)
     .thenSkip(eof());
@@ -574,6 +583,7 @@ final Parser<ParseError, HoconValue> _bracedRoot = char('{')
 final Parser<ParseError, HoconValue> _bracketedRoot = char('[')
     .skipThen(_junk)
     .skipThen(_elements)
+    .thenSkip(_noDoubledComma)
     .thenSkip(_junk)
     .thenSkip(char(']'))
     .map((elements) => HoconArray(elements) as HoconValue);

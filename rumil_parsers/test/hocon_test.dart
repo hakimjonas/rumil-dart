@@ -273,6 +273,41 @@ void main() {
     });
   });
 
+  group('HOCON: root-level error locations', () {
+    test('doubled comma in a root array reports the comma', () {
+      const source = '[1,,2]';
+      final failure = parseHocon(source) as Failure<ParseError, HoconValue>;
+      final error = failure.errors.whereType<CustomError>().single;
+
+      expect(failure.furthest.offset, 3);
+      expect(error.location.offset, 3);
+      expect(
+        error.message,
+        'Unexpected comma in array; add a value here or remove the comma.',
+      );
+    });
+
+    test('unclosed root array reports the closing bracket', () {
+      const source = '[1';
+      final failure = parseHocon(source) as Failure<ParseError, HoconValue>;
+      final error = failure.errors.first;
+
+      expect(failure.furthest.offset, 2);
+      expect(error.location.offset, 2);
+      expect(error.toString(), contains("']'"));
+    });
+
+    test('unclosed root object reports the closing brace', () {
+      const source = '{a=1';
+      final failure = parseHocon(source) as Failure<ParseError, HoconValue>;
+      final error = failure.errors.first;
+
+      expect(failure.furthest.offset, 4);
+      expect(error.location.offset, 4);
+      expect(error.toString(), contains("'}'"));
+    });
+  });
+
   group('HOCON: comments', () {
     test('hash and double-slash comments', () {
       expect(resolved_('# c1\na = 1 // c2\n# c3'), {'a': 1});
