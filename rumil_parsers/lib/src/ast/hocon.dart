@@ -240,7 +240,8 @@ final class HoconIncludeEntry extends HoconEntry {
 /// failing: the field is omitted, the array element dropped, or the
 /// substitution contributes nothing to a string concatenation.
 final class HoconSubstitution extends HoconValue {
-  /// The path text, retained for diagnostics and environment lookup.
+  /// The path text as written (quotes included), retained for diagnostics
+  /// and error messages. Configuration lookup uses [pathSegments].
   final String path;
 
   /// Parsed path elements. This preserves quoted dots and whitespace

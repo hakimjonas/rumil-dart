@@ -1,3 +1,42 @@
+## Unreleased
+
+Fixes to HOCON path expressions and diagnostics on top of 0.11.0. Unlike
+0.11.0, this release is not purely additive: substitution path text keeps its
+source quotes, and `HoconSubstitution` equality includes the parsed segments,
+so two substitutions that differ only in quoting no longer compare equal.
+
+### Fixed — HOCON path expressions
+
+- Unquoted keys may contain single `/` characters (`/a/b/c = 42`,
+  `source/path = 1`). A `//` still starts a comment.
+- Path expressions concatenate whitespace and quoted atoms into one segment,
+  matching the spec's value-concatenation rule: `a b c` is the single key
+  `a b c`, `a . b` is `a ` then ` b`, and `foo"10.0"` is `foo10.0`.
+- Comments and newlines may separate a key path from `=`, `:`, or `+=`
+  (`foo # c` newline `= 1`).
+- A malformed path fails at the offending token instead of failing with
+  `Invalid path expression` at offset 0: `a..b` reports the second dot, `a.`
+  the token after the trailing dot, and `${ b.}` the closing brace.
+- Substitution path text keeps the source quotes, so messages show
+  `${a."b.c"}` as written.
+- `HoconSubstitution` equality and `hashCode` include the parsed path
+  segments as well as the text.
+
+### Fixed — HOCON error locations
+
+- A leading `{` or `[` commits to the matching root object or array, so an
+  unclosed root reports the missing `}` or `]` instead of `Expected end of
+  input` at offset 0.
+- A doubled comma in a root array reports the comma with the same message as
+  the nested-array case.
+
+### Changed — performance
+
+- The path parser is grammar-driven and allocation-light, and the inter-token
+  junk scanner no longer builds a list per call. On the 3000-field simple and
+  dotted-key documents and the 112 KB mixed document, HOCON parsing is at or
+  below the 0.11.0 baseline.
+
 ## 0.11.0
 
 New format: HOCON (Human-Optimized Config Object Notation), the lightbend/config
