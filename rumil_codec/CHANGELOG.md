@@ -1,3 +1,8 @@
+## 0.12.0
+
+Version aligned with the rumil-dart family 0.12.0 release. No functional
+changes.
+
 ## 0.11.0
 
 Version aligned with the rumil-dart family 0.11.0 release. No functional
