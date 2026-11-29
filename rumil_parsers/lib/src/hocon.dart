@@ -56,21 +56,19 @@ final Parser<ParseError, String> _hspace = satisfy(
 
 final Parser<ParseError, List<String>> _hspaces = _hspace.many;
 
-/// HOCON newline: `\n`, `\r\n`, or `\r`.
-final Parser<ParseError, void> _newline = stringIn([
-  '\r\n',
-  '\n',
-  '\r',
-]).as<void>(null);
-
 /// A comment: `# ...` or `// ...` running to end of line.
-final Parser<ParseError, void> _comment = (char('#') | string('//'))
-    .skipThen(satisfy((c) => c != '\n' && c != '\r', 'comment character').many)
-    .as<void>(null);
+final Parser<ParseError, String> _comment = (char('#') | string('//')).thenSkip(
+  satisfy((c) => c != '\n' && c != '\r', 'comment character').skipMany,
+);
+
+/// One whitespace character or one comment, for [_junk].
+final Parser<ParseError, String> _junkUnit = firstCharChoice<String>({
+  ' \t\n\r': satisfy(_isWsChar, 'whitespace'),
+  '#/': _comment,
+});
 
 /// Inter-token junk: any amount of whitespace, newlines, and comments.
-final Parser<ParseError, void> _junk =
-    (_hspace.as<void>(null) | _newline | _comment).many.as<void>(null);
+final Parser<ParseError, void> _junk = _junkUnit.skipMany;
 
 // ---- Character classes ----
 
@@ -254,16 +252,6 @@ final Parser<ParseError, _Tok> _unquotedToken = (digit() | char('-'))
 
 // ---- Path expressions ----
 
-enum _PathUnitKind { dot, whitespace, atom }
-
-final class _PathUnit {
-  final _PathUnitKind kind;
-  final String value;
-  final String raw;
-
-  const _PathUnit(this.kind, this.value, this.raw);
-}
-
 final class _ParsedPath {
   final String text;
   final List<String> segments;
@@ -271,72 +259,88 @@ final class _ParsedPath {
   const _ParsedPath(this.text, this.segments);
 }
 
-final Parser<ParseError, _PathUnit> _pathUnit =
-    char('.').map((_) => const _PathUnit(_PathUnitKind.dot, '', '.')) |
-    _hspace.many1.capture.map(
-      (spaces) => _PathUnit(_PathUnitKind.whitespace, spaces, spaces),
-    ) |
-    _quotedString.capture.map(
-      (raw) => _PathUnit(_PathUnitKind.atom, jsonDecode(raw) as String, raw),
-    ) |
-    _keyChar.many1.capture.map(
-      (raw) => _PathUnit(_PathUnitKind.atom, raw, raw),
+/// One or more unquoted key characters, as raw source text.
+final Parser<ParseError, String> _keyChars = _keyChar.many1.capture;
+
+/// One path atom as raw source text: a quoted string (quotes included) or
+/// a run of unquoted key characters.
+final Parser<ParseError, String> _pathAtom = _quotedString.capture | _keyChars;
+
+/// One path segment: optional leading whitespace, one atom, then any mix of
+/// atoms and whitespace. Kept as raw source text; [_decodeSegment] produces
+/// the lookup value. The required atom is what makes an empty segment a
+/// parse failure rather than a value-validated special case.
+final Parser<ParseError, String> _pathSegment =
+    _hspace.skipMany
+        .skipThen(_pathAtom)
+        .thenSkip((_pathAtom | _hspace).skipMany)
+        .capture;
+
+/// Raw source text of each path segment, in order.
+final Parser<ParseError, List<String>> _pathRaws = _hspace.skipMany
+    .skipThen(_pathSegment)
+    .flatMap(
+      (first) => char('.').skipThen(_pathSegment).many.map((rest) {
+        if (rest.isEmpty) return <String>[_trimTrailingHspace(first)];
+        rest
+          ..insert(0, first)
+          ..[rest.length - 1] = _trimTrailingHspace(rest.last);
+        return rest;
+      }),
     );
 
-/// Parse a HOCON path expression: concatenated simple path atoms, with dots
-/// outside quotes separating path segments. Whitespace between atoms is kept.
-final Parser<ParseError, _ParsedPath> _pathExpression = _pathUnit.many1.flatMap(
-  (units) {
-    final parsed = _assemblePath(units);
-    if (parsed != null) return succeed<ParseError, _ParsedPath>(parsed);
-    return failure<ParseError, _ParsedPath>(
-      CustomError('Invalid path expression', Location.zero),
-    );
-  },
+/// Parse a HOCON path expression: concatenated atoms within a segment, dots
+/// outside quotes separating segments, whitespace within a segment preserved.
+/// A dot not followed by a segment fails at the offending token.
+final Parser<ParseError, _ParsedPath> _pathExpression = _pathRaws.map(
+  (raws) => _ParsedPath(raws.join('.'), _segmentValues(raws)),
 );
 
-_ParsedPath? _assemblePath(List<_PathUnit> units) {
-  var start = 0;
-  var end = units.length;
-  while (start < end && units[start].kind == _PathUnitKind.whitespace) {
-    start++;
-  }
-  while (end > start && units[end - 1].kind == _PathUnitKind.whitespace) {
+List<String> _segmentValues(List<String> raws) => [
+  for (final raw in raws) _decodeSegment(raw),
+];
+
+/// Strip whitespace at the end of the final segment; there it belongs to the
+/// separator region, unlike whitespace adjacent to a dot.
+String _trimTrailingHspace(String raw) {
+  var end = raw.length;
+  while (end > 0) {
+    final c = raw.codeUnitAt(end - 1);
+    if (c != 0x20 && c != 0x09) break;
     end--;
   }
-  if (start == end) return null;
+  return end == raw.length ? raw : raw.substring(0, end);
+}
 
-  final segments = <String>[];
-  var segment = StringBuffer();
-  var hasAtom = false;
-  for (var i = start; i < end; i++) {
-    final unit = units[i];
-    if (unit.kind == _PathUnitKind.dot) {
-      if (!hasAtom) return null;
-      segments.add(segment.toString());
-      segment = StringBuffer();
-      hasAtom = false;
-    } else {
-      segment.write(unit.value);
-      if (unit.kind == _PathUnitKind.atom) hasAtom = true;
+/// Decode a raw segment: quoted runs are JSON-decoded, unquoted runs are
+/// taken literally. The scanner that produced the segment only accepts
+/// JSON-format quoted strings, so jsonDecode is safe on every quoted slice,
+/// including `\uXXXX` escapes.
+String _decodeSegment(String raw) {
+  if (!raw.contains('"')) return raw;
+  final out = StringBuffer();
+  var i = 0;
+  while (true) {
+    final quote = raw.indexOf('"', i);
+    if (quote < 0) {
+      out.write(raw.substring(i));
+      return out.toString();
     }
+    if (quote > i) out.write(raw.substring(i, quote));
+    var end = quote + 1;
+    while (raw[end] != '"') {
+      end += raw[end] == r'\' ? 2 : 1;
+    }
+    out.write(jsonDecode(raw.substring(quote, end + 1)));
+    i = end + 1;
   }
-  if (!hasAtom) return null;
-  segments.add(segment.toString());
-
-  return _ParsedPath(
-    units.sublist(start, end).map((unit) => unit.raw).join(),
-    segments,
-  );
 }
 
 // ---- Substitutions ----
 
-final Parser<ParseError, _ParsedPath> _subPath = _pathExpression;
-
 final Parser<ParseError, _Tok> _substitutionToken =
     (string(r'${?').map((_) => true) | string(r'${').map((_) => false))
-        .zip(_subPath)
+        .zip(_pathExpression)
         .thenSkip(char('}'))
         .map(
           (pair) => _Tok(
@@ -351,11 +355,26 @@ final Parser<ParseError, _Tok> _substitutionToken =
 
 // ---- Keys ----
 
+/// A key path with no whitespace inside a segment: plain atoms separated by
+/// dots. Abandoned when whitespace or a dot continues the path, which only
+/// the whitespace-capable parser can handle.
+final Parser<ParseError, List<String>> _plainKeyPath = (_quotedString |
+        _keyChar.many1.capture)
+    .sepBy1(char('.'))
+    .thenSkip(_hspace.skipMany)
+    .thenSkip(satisfy(_continuesPath, 'path continuation').notFollowedBy);
+
+/// Whether [c] can continue a path segment right after a plain atom:
+/// another dotted segment, a quoted atom, or whitespace concatenation.
+/// A `/` never continues here: a single slash belongs to the atom, so one at
+/// this position can only start a `//` comment.
+bool _continuesPath(String c) =>
+    c == '.' || c == '"' || (!_isForbidden(c) && !_isWsChar(c) && c != '/');
+
 /// A key path expression. Dots outside quotes split segments; whitespace
 /// concatenation within a segment is preserved.
-final Parser<ParseError, List<String>> _keyPath = _pathExpression.map(
-  (path) => path.segments,
-);
+final Parser<ParseError, List<String>> _keyPath =
+    _plainKeyPath | _pathRaws.map(_segmentValues);
 
 // ---- Values ----
 
@@ -490,9 +509,7 @@ final Parser<ParseError, HoconEntry> _assignment = _keyPath.flatMap(_afterKey);
 Parser<ParseError, HoconEntry> _afterKey(List<String> path) {
   // `a += b` desugars to `a = ${?a} [b]`.
   final appendToken = string(r'+=');
-  final appendPrefix = _junk.skipThen(appendToken).lookAhead;
-  final append = appendPrefix
-      .skipThen(_junk)
+  final append = _junk
       .skipThen(appendToken)
       .skipThen(_junk)
       .skipThen(_value)
@@ -510,9 +527,7 @@ Parser<ParseError, HoconEntry> _afterKey(List<String> path) {
         ),
       );
   final separatorToken = char('=') | char(':');
-  final separatorPrefix = _junk.skipThen(separatorToken).lookAhead;
-  final separator = separatorPrefix
-      .skipThen(_junk)
+  final separator = _junk
       .skipThen(separatorToken)
       .skipThen(_junk)
       .skipThen(_value)
