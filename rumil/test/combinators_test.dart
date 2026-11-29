@@ -115,6 +115,30 @@ void main() {
       expect(failure.furthest.offset, 2);
       expect(failure.errors, hasLength(1));
     });
+
+    test('a final failure at the recorded offset wins', () {
+      final item = string('ab').zip(char('!'));
+      final other = string('ab').zip(char('#'));
+      final result = item.many.thenSkip(other).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      final failure = result as Failure<ParseError, List<(String, String)>>;
+      expect(failure.furthest.offset, 2);
+      expect(failure.errors, hasLength(1));
+      expect(failure.errors.single.toString(), contains("'#'"));
+      expect(failure.errors.single.toString(), isNot(contains("'!'")));
+    });
+
+    test('skipMany records a complex element failure', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.skipMany.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, void>>());
+      final failure = result as Failure<ParseError, void>;
+      expect(failure.furthest.offset, 2);
+      expect(failure.errors, hasLength(1));
+      expect(failure.errors.single.toString(), contains("'!'"));
+    });
   });
 
   group('lookahead diagnostics', () {
@@ -143,6 +167,20 @@ void main() {
       expect(
         (failure.errors.single as CustomError).message,
         'Unexpected success',
+      );
+    });
+
+    test('nested lookAhead does not leak a backtracked failure', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.lookAhead.lookAhead.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      final failure = result as Failure<ParseError, List<(String, String)>>;
+      expect(failure.furthest.offset, 0);
+      expect(failure.errors.single, isA<CustomError>());
+      expect(
+        (failure.errors.single as CustomError).message,
+        'Expected end of input',
       );
     });
   });

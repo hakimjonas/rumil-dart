@@ -38,6 +38,9 @@ Result<E, A> _preferFurthestBacktrackedFailure<E, A>(
   if (result case Failure<E, A>(:final errorThunk, :final furthest)) {
     final backtracked = state.furthestBacktrackedFailure;
     if (backtracked != null && backtracked.furthest.offset > furthest.offset) {
+      // Every composite preserves E (FlatMap, Map, Or) and Attempt yields
+      // Never and cannot fail, so this cast cannot fail at runtime; it stays
+      // lazy like the thunk it wraps.
       return Failure<E, A>(
         () => backtracked.errorThunk().cast<E>(),
         backtracked.furthest,
@@ -1066,8 +1069,10 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
           // error can report the most useful location without changing the
           // parser's backtracking behavior.
           if (result case Failure<Object?, Object?>(:final furthest)) {
-            final iterationStart = simple ? state.offset : iterSnapshot;
-            if (furthest.offset > iterationStart) {
+            // A simple element cannot consume on failure, so it can never
+            // advance `furthest` past the iteration start; only complex
+            // elements record.
+            if (!simple && furthest.offset > iterSnapshot) {
               state.recordBacktrackedFailure(result);
             }
           }
@@ -1132,6 +1137,8 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
             continue eval;
           }
           // Failure on the mandatory first element: propagate.
+          // No record: the mandatory first element failed, so the repetition
+          // itself fails with that failure and its furthest is already exact.
           cont = next;
           continue apply;
 

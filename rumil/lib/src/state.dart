@@ -24,6 +24,10 @@ final class ParserState {
 
   int _offset;
 
+  /// A second error-merge channel alongside `_mergeFailures` in the
+  /// interpreter: `Or` merges alternatives where they meet, while this record
+  /// survives a discarded alternative and can be consulted by the final
+  /// failure.
   Failure<Object?, Object?>? _furthestBacktrackedFailure;
 
   /// Memo table for left-recursion-enabled parsers.
@@ -55,16 +59,19 @@ final class ParserState {
   /// Current position as a [Location].
   Location get location => Location(input, _offset);
 
-  /// Failure furthest past an iteration boundary where a `many` parser
-  /// stopped. It is consulted only if the overall parse fails.
+  /// Failure furthest past an iteration boundary where a repetition parser
+  /// (`many`, `many1`, `skipMany`) stopped. Consulted only if the overall
+  /// parse fails.
   Failure<Object?, Object?>? get furthestBacktrackedFailure =>
       _furthestBacktrackedFailure;
 
-  /// Retains a farther failed repetition attempt without changing parsing.
+  /// Retains a farther failed repetition attempt. Does not change whether the
+  /// parse succeeds or what it produces; it only changes the returned
+  /// [Failure] when consulted.
   ///
   /// A failure at the same offset as the retained one is dropped: repeated
   /// backtracking to one position (chained `many` parsers, for example)
-  /// would otherwise accumulate identical errors.
+  /// would otherwise keep one error per repetition.
   void recordBacktrackedFailure(Failure<Object?, Object?> failure) {
     final previous = _furthestBacktrackedFailure;
     if (previous == null ||
@@ -73,8 +80,10 @@ final class ParserState {
     }
   }
 
-  /// Snapshot of [furthestBacktrackedFailure] for parsers whose inner
-  /// failures must not affect the enclosing diagnostic (lookahead).
+  /// Snapshot of [furthestBacktrackedFailure] for parsers whose inner failure
+  /// is a peek rather than an alternative (`lookAhead`, `notFollowedBy`).
+  /// `optional`, `recover` and `attempt` keep the record, consistent with the
+  /// farthest-error policy.
   Failure<Object?, Object?>? saveBacktrackedFailure() =>
       _furthestBacktrackedFailure;
 
