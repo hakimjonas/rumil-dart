@@ -1,0 +1,31 @@
+import 'package:rumil/rumil.dart';
+import 'package:rumil_sql/rumil_sql.dart';
+import 'package:test/test.dart';
+
+/// Parse [source] and assert a `Success` that round-trips exactly.
+SqlParsed parseOk(String source) {
+  final result = parseSql(source);
+  expect(result, isA<Success<ParseError, SqlParsed>>(), reason: '$result');
+  final parsed = result.valueOrNull!;
+  expect(GreenNodeOps.toSource(parsed.green), source);
+  expect(parsed.errors, isEmpty);
+  expect(parsed.ast, isNotNull, reason: 'lowering produced no statement');
+  return parsed;
+}
+
+/// The single item of a one-item select, as an expression.
+SqlExpression onlyExpression(String source) {
+  final parsed = parseOk(source);
+  final items = parsed.ast!.items;
+  expect(items, hasLength(1));
+  final item = items.single;
+  expect(item, isA<SqlExpressionItem>());
+  return (item as SqlExpressionItem).expression;
+}
+
+/// The first select item's expression.
+SqlExpression firstExpression(SqlSelect statement) {
+  final item = statement.items.first;
+  expect(item, isA<SqlExpressionItem>());
+  return (item as SqlExpressionItem).expression;
+}

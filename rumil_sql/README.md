@@ -1,0 +1,93 @@
+# rumil_sql
+
+Spark SQL parsing built on [Rumil](https://pub.dev/packages/rumil): a lossless
+green concrete syntax tree and a typed AST from one character-level parse.
+
+**Status: experimental spike.** Version 0.0.1, `publish_to: none`. The subset is
+one SELECT statement; see `SPIKE.md` for the measurements that decide whether
+the architecture scales to the full Spark grammar.
+
+## Two outputs, one parse
+
+```dart
+import 'package:rumil/rumil.dart';
+import 'package:rumil_sql/rumil_sql.dart';
+
+final result = parseSql('SELECT a, count(*) FROM t GROUP BY a');
+switch (result) {
+  case Success(:final value):
+    value.green;   // GreenNode<SqlTok, SqlSyn>, lossless
+    value.ast;     // SqlSelect, typed
+    value.red;     // RedTree over the same green, with offsets
+  case Partial(:final value):
+    value.ast;     // null: the tree has recovery markers
+  case Failure(:final errors):
+    errors;        // no tree
+}
+```
+
+`GreenNodeOps.toSource(value.green)` reproduces the input byte for byte,
+comments and all. The AST is a second pass over the same tree
+(`lib/src/lower.dart`), not a second grammar.
+
+## Supported subset
+
+One statement per input, optional trailing `;`.
+
+| Part | Forms |
+|---|---|
+| Statement | `SELECT [DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr] [ORDER BY item, ...] [LIMIT expr]` |
+| Select item | `*`, `qualifiedName.*`, `expr [[AS] alias]` |
+| Relation | `qualifiedName [[AS] alias]`, `(query) [[AS] alias]` |
+| Expression | literals, column references, function calls, parentheses, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `functionCall OVER (...)` |
+| Literals | numbers (integer, decimal, exponent), strings (single-quoted, `R'...'`), `NULL`, `TRUE`, `FALSE` |
+| Operators | `+ - * / % DIV || & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
+
+Out of scope in this increment: joins, CTEs, set operations, `PIVOT`/`UNPIVOT`,
+`LATERAL VIEW`, `QUALIFY`, higher-order functions and lambdas, `INTERVAL`,
+typed date and timestamp literals, `ARRAY`/`MAP`/`STRUCT` constructors,
+`EXISTS`, subqueries inside expressions, typed numeric literal suffixes (`1L`,
+`1F`), DDL, DML, and Databricks commands.
+
+## Tree shape
+
+Every lexeme is one `SqlSyn.token` tree: the trivia that precedes it, then the
+significant token as the last child. A token's span therefore includes its
+leading whitespace and comments, and no syntax node has to carry trivia
+children. The document ends with an EOF lexeme that holds the trailing trivia.
+`SPIKE.md` records the other patterns that were considered and why this one
+won.
+
+Keywords are contextual. The lexer emits no keyword kind; a word is a keyword
+only where the grammar consumes it as one, which Spark's `nonReserved` rule
+requires (`SELECT from FROM t` is a projection of the column `from`).
+
+## Resilience
+
+Missing closers become zero-width `GreenMissing` placeholders (`expectToken`).
+A select item or function argument that fails is skipped to the next clause
+keyword or separator and kept as a `GreenUnexpected`. Anything left after the
+statement is recovered the same way, so a `Partial` always round-trips.
+
+```dart
+final partial = parseSql('SELECT (a').valueOrNull!;
+partial.errors.first.location;  // 1:10, expected ')'
+```
+
+## Development
+
+```bash
+printf 'dependency_overrides:\n  rumil:\n    path: ../rumil\n' > pubspec_overrides.yaml
+dart pub get
+dart format --output=none --set-exit-if-changed .
+dart analyze --fatal-infos
+dart test
+```
+
+`tool/measure.dart` reproduces the corpus timings and node counts in `SPIKE.md`.
+`test/corpus/` holds 43 queries copied from Apache Spark's SQL test inputs; see
+`test/corpus/README.md` for the file mapping.
+
+## License
+
+MIT.

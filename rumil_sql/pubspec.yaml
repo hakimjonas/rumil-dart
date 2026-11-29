@@ -1,0 +1,22 @@
+name: rumil_sql
+description: >-
+  Spark SQL parser built on Rumil: character-level lexing, a lossless green
+  concrete syntax tree, and a typed AST for a core SELECT subset.
+version: 0.0.1
+publish_to: none
+repository: https://github.com/hakimjonas/rumil-dart
+topics:
+  - parser
+  - sql
+  - spark
+  - syntax-tree
+
+environment:
+  sdk: ^3.7.0
+
+dependencies:
+  rumil: ^0.12.0
+
+dev_dependencies:
+  test: ^1.31.0
+  lints: ^6.0.0

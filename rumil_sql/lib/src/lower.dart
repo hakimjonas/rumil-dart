@@ -1,0 +1,437 @@
+/// Lowering from the green tree to the typed AST.
+///
+/// The green tree is the source of truth: this file walks it and builds
+/// [SqlSelect]. It contains no grammar of its own, so a node that does not
+/// have the shape the parser produces lowers to null instead of being
+/// reinterpreted.
+///
+/// Lowering is only meaningful on a `Success` tree. Callers pass one; a tree
+/// with recovery markers can still be walked, but a missing child lowers to
+/// null and the enclosing node is dropped.
+library;
+
+import 'package:rumil/rumil.dart';
+
+import 'ast.dart';
+import 'lexer.dart';
+import 'tokens.dart';
+
+/// The syntax kinds that lower to a [SqlExpression].
+const Set<SqlSyn> expressionKinds = {
+  SqlSyn.numberLiteral,
+  SqlSyn.stringLiteral,
+  SqlSyn.nullLiteral,
+  SqlSyn.booleanLiteral,
+  SqlSyn.qualifiedName,
+  SqlSyn.starExpr,
+  SqlSyn.parenExpr,
+  SqlSyn.unaryExpr,
+  SqlSyn.binaryExpr,
+  SqlSyn.isNullExpr,
+  SqlSyn.betweenExpr,
+  SqlSyn.inExpr,
+  SqlSyn.likeExpr,
+  SqlSyn.caseExpr,
+  SqlSyn.castExpr,
+  SqlSyn.functionCall,
+};
+
+/// The syntax-node kind of [green], or null for leaves.
+SqlSyn? syntaxKindOf(SqlGreen green) =>
+    green is GreenTree<SqlTok, SqlSyn> ? green.kind : null;
+
+/// The children of [green], or an empty list for leaves.
+List<SqlGreen> childrenOf(SqlGreen green) =>
+    green is GreenTree<SqlTok, SqlSyn> ? green.children : const [];
+
+/// The first child of [nodes] whose syntax kind is [kind], or null.
+SqlGreen? firstOfKind(List<SqlGreen> nodes, SqlSyn kind) {
+  for (final node in nodes) {
+    if (syntaxKindOf(node) == kind) return node;
+  }
+  return null;
+}
+
+/// Whether [nodes] contains a lexeme whose significant token is [word].
+bool hasKeyword(List<SqlGreen> nodes, String word) {
+  for (final node in nodes) {
+    if (isKeyword(node, word)) return true;
+  }
+  return false;
+}
+
+/// The text of the first token of [kind] in [nodes], or null.
+String? firstTextOfKind(List<SqlGreen> nodes, SqlTok kind) {
+  for (final node in nodes) {
+    final token = significantToken(node);
+    if (token != null && token.kind == kind) return token.text;
+  }
+  return null;
+}
+
+/// Lower one document to a statement, or null if the tree does not contain
+/// a well-formed statement.
+SqlSelect? lowerDocument(SqlGreen document, SqlDialect dialect) {
+  final statement = firstOfKind(childrenOf(document), SqlSyn.statement);
+  return statement == null ? null : lowerStatement(statement, dialect);
+}
+
+/// Lower a `statement` node.
+SqlSelect? lowerStatement(SqlGreen statement, SqlDialect dialect) {
+  final clauses = childrenOf(statement);
+  final select = firstOfKind(clauses, SqlSyn.selectClause);
+  if (select == null) return null;
+  return SqlSelect(
+    dialect: dialect,
+    distinct: hasKeyword(childrenOf(select), 'distinct'),
+    items: _lowerSelectItems(select),
+    from: _lowerFrom(clauses, dialect),
+    where: _lowerClauseExpression(clauses, SqlSyn.whereClause),
+    groupBy: _lowerClauseExpressions(clauses, SqlSyn.groupByClause),
+    having: _lowerClauseExpression(clauses, SqlSyn.havingClause),
+    orderBy: _lowerSortKeys(clauses),
+    limit: _lowerClauseExpression(clauses, SqlSyn.limitClause),
+  );
+}
+
+List<SqlSelectItem> _lowerSelectItems(SqlGreen selectClause) {
+  final items = <SqlSelectItem>[];
+  for (final child in childrenOf(selectClause)) {
+    if (syntaxKindOf(child) != SqlSyn.selectItem) continue;
+    final item = _lowerSelectItem(child);
+    if (item != null) items.add(item);
+  }
+  return items;
+}
+
+SqlSelectItem? _lowerSelectItem(SqlGreen node) {
+  final children = childrenOf(node);
+  final star = firstOfKind(children, SqlSyn.starExpr);
+  if (star != null) {
+    final qualifier = _lowerStarQualifier(star);
+    return SqlStarItem(qualifier);
+  }
+  final expression = _lowerFirstExpression(children);
+  if (expression == null) return null;
+  return SqlExpressionItem(expression, _lowerAlias(children));
+}
+
+SqlName? _lowerStarQualifier(SqlGreen star) {
+  final name = firstOfKind(childrenOf(star), SqlSyn.qualifiedName);
+  return name == null ? null : _lowerName(name);
+}
+
+SqlName? _lowerName(SqlGreen node) {
+  final parts = <String>[];
+  for (final child in childrenOf(node)) {
+    final token = significantToken(child);
+    if (token != null && token.kind == SqlTok.identifier) {
+      parts.add(decodeIdentifier(token.text));
+    }
+  }
+  return parts.isEmpty ? null : SqlName(parts);
+}
+
+String? _lowerAlias(List<SqlGreen> children) {
+  final alias = firstOfKind(children, SqlSyn.alias);
+  if (alias == null) return null;
+  final text = firstTextOfKind(childrenOf(alias), SqlTok.identifier);
+  return text == null ? null : decodeIdentifier(text);
+}
+
+SqlRelation? _lowerFrom(List<SqlGreen> clauses, SqlDialect dialect) {
+  final from = firstOfKind(clauses, SqlSyn.fromClause);
+  if (from == null) return null;
+  final relation = firstOfKind(childrenOf(from), SqlSyn.relation);
+  return relation == null ? null : _lowerRelation(relation, dialect);
+}
+
+SqlRelation? _lowerRelation(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final alias = _lowerAlias(children);
+  final query = firstOfKind(children, SqlSyn.statement);
+  if (query != null) {
+    final subquery = lowerStatement(query, dialect);
+    return subquery == null ? null : SqlSubquery(subquery, alias);
+  }
+  final name = firstOfKind(children, SqlSyn.qualifiedName);
+  if (name == null) return null;
+  final lowered = _lowerName(name);
+  return lowered == null ? null : SqlTable(lowered, alias);
+}
+
+SqlExpression? _lowerClauseExpression(List<SqlGreen> clauses, SqlSyn kind) {
+  final clause = firstOfKind(clauses, kind);
+  if (clause == null) return null;
+  return _lowerFirstExpression(childrenOf(clause));
+}
+
+List<SqlExpression> _lowerClauseExpressions(
+  List<SqlGreen> clauses,
+  SqlSyn kind,
+) {
+  final clause = firstOfKind(clauses, kind);
+  if (clause == null) return const [];
+  return _lowerExpressions(childrenOf(clause));
+}
+
+List<SqlSortKey> _lowerSortKeys(List<SqlGreen> clauses) {
+  final clause = firstOfKind(clauses, SqlSyn.orderByClause);
+  if (clause == null) return const [];
+  final keys = <SqlSortKey>[];
+  for (final child in childrenOf(clause)) {
+    if (syntaxKindOf(child) != SqlSyn.sortItem) continue;
+    final key = _lowerSortKey(child);
+    if (key != null) keys.add(key);
+  }
+  return keys;
+}
+
+SqlSortKey? _lowerSortKey(SqlGreen node) {
+  final children = childrenOf(node);
+  final expression = _lowerFirstExpression(children);
+  if (expression == null) return null;
+  final direction =
+      hasKeyword(children, 'desc')
+          ? SqlSortDirection.descending
+          : hasKeyword(children, 'asc')
+          ? SqlSortDirection.ascending
+          : SqlSortDirection.unspecified;
+  return SqlSortKey(expression, direction);
+}
+
+List<SqlExpression> _lowerExpressions(List<SqlGreen> children) {
+  final result = <SqlExpression>[];
+  for (final child in children) {
+    final expression = lowerExpression(child);
+    if (expression != null) result.add(expression);
+  }
+  return result;
+}
+
+SqlExpression? _lowerFirstExpression(List<SqlGreen> children) {
+  for (final child in children) {
+    final expression = lowerExpression(child);
+    if (expression != null) return expression;
+  }
+  return null;
+}
+
+/// Lower one green node to an expression, or null if it is not one.
+SqlExpression? lowerExpression(SqlGreen green) {
+  final kind = syntaxKindOf(green);
+  if (kind == null || !expressionKinds.contains(kind)) return null;
+  final children = childrenOf(green);
+  switch (kind) {
+    case SqlSyn.numberLiteral:
+      final text = firstTextOfKind(children, SqlTok.number);
+      return text == null ? null : SqlNumber(text);
+    case SqlSyn.stringLiteral:
+      final text = firstTextOfKind(children, SqlTok.string);
+      return text == null ? null : SqlString(text, decodeStringLiteral(text));
+    case SqlSyn.nullLiteral:
+      return const SqlNull();
+    case SqlSyn.booleanLiteral:
+      final text = firstTextOfKind(children, SqlTok.keyword);
+      return text == null ? null : SqlBoolean(text.toLowerCase() == 'true');
+    case SqlSyn.qualifiedName:
+      final name = _lowerName(green);
+      return name == null ? null : SqlColumn(name);
+    case SqlSyn.starExpr:
+      return SqlStar(_lowerStarQualifier(green));
+    case SqlSyn.parenExpr:
+      return _lowerFirstExpression(children);
+    case SqlSyn.unaryExpr:
+      final operator =
+          children.isEmpty ? null : significantText(children.first);
+      final operand = _lowerFirstExpression(children);
+      return operator == null || operand == null
+          ? null
+          : SqlUnary(canonicalOperator(operator), operand);
+    case SqlSyn.binaryExpr:
+      return _lowerBinary(children);
+    case SqlSyn.isNullExpr:
+      final operand = _lowerFirstExpression(children);
+      return operand == null
+          ? null
+          : SqlIsNull(operand, negated: hasKeyword(children, 'not'));
+    case SqlSyn.betweenExpr:
+      final bounds = _lowerExpressions(children);
+      if (bounds.length < 3) return null;
+      return SqlBetween(
+        bounds[0],
+        bounds[1],
+        bounds[2],
+        negated: hasKeyword(children, 'not'),
+      );
+    case SqlSyn.inExpr:
+      final values = _lowerExpressions(children);
+      if (values.length < 2) return null;
+      return SqlIn(
+        values.first,
+        values.sublist(1),
+        negated: hasKeyword(children, 'not'),
+      );
+    case SqlSyn.likeExpr:
+      final operand = _lowerFirstExpression(children);
+      final pattern = firstTextOfKind(children, SqlTok.string);
+      if (operand == null || pattern == null) return null;
+      return SqlLike(
+        operand,
+        decodeStringLiteral(pattern),
+        negated: hasKeyword(children, 'not'),
+      );
+    case SqlSyn.caseExpr:
+      return _lowerCase(children);
+    case SqlSyn.castExpr:
+      return _lowerCast(children);
+    case SqlSyn.functionCall:
+      return _lowerFunctionCall(children);
+    default:
+      return null;
+  }
+}
+
+SqlExpression? _lowerBinary(List<SqlGreen> children) {
+  if (children.length < 3) return null;
+  final left = lowerExpression(children[0]);
+  final right = lowerExpression(children[2]);
+  final operator = significantText(children[1]);
+  if (left == null || right == null || operator == null) return null;
+  return SqlBinary(canonicalOperator(operator), left, right);
+}
+
+SqlExpression? _lowerCase(List<SqlGreen> children) {
+  final branches = <SqlWhen>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.whenClause) continue;
+    final parts = _lowerExpressions(childrenOf(child));
+    if (parts.length >= 2) branches.add(SqlWhen(parts[0], parts[1]));
+  }
+  final elseClause = firstOfKind(children, SqlSyn.elseClause);
+  final otherwise =
+      elseClause == null ? null : _lowerFirstExpression(childrenOf(elseClause));
+  return SqlCase(branches, otherwise);
+}
+
+SqlExpression? _lowerCast(List<SqlGreen> children) {
+  final operand = _lowerFirstExpression(children);
+  final typeName = firstOfKind(children, SqlSyn.typeName);
+  if (operand == null || typeName == null) return null;
+  final type = _lowerType(typeName);
+  return type == null ? null : SqlCast(operand, type);
+}
+
+SqlType? _lowerType(SqlGreen node) {
+  final children = childrenOf(node);
+  final name = firstTextOfKind(children, SqlTok.identifier);
+  if (name == null) return null;
+  final parameters = <int>[];
+  for (final child in children) {
+    final token = significantToken(child);
+    if (token != null && token.kind == SqlTok.number) {
+      final value = int.tryParse(token.text);
+      if (value != null) parameters.add(value);
+    }
+  }
+  return SqlType(decodeIdentifier(name), parameters);
+}
+
+SqlExpression? _lowerFunctionCall(List<SqlGreen> children) {
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  if (nameNode == null) return null;
+  final name = _lowerName(nameNode);
+  if (name == null) return null;
+  final args = firstOfKind(children, SqlSyn.functionArgs);
+  var star = false;
+  var arguments = const <SqlExpression>[];
+  if (args != null) {
+    final argChildren = childrenOf(args);
+    star = firstOfKind(argChildren, SqlSyn.starExpr) != null;
+    if (!star) arguments = _lowerExpressions(argChildren);
+  }
+  final window = firstOfKind(children, SqlSyn.windowSpec);
+  return SqlFunctionCall(
+    name,
+    distinct: hasKeyword(children, 'distinct'),
+    star: star,
+    arguments: arguments,
+    window: window == null ? null : _lowerWindow(window),
+  );
+}
+
+SqlWindow? _lowerWindow(SqlGreen node) {
+  final children = childrenOf(node);
+  final partitionBy = firstOfKind(children, SqlSyn.windowPartitionBy);
+  final orderBy = firstOfKind(children, SqlSyn.windowOrderBy);
+  return SqlWindow(
+    partitionBy:
+        partitionBy == null
+            ? const []
+            : _lowerExpressions(childrenOf(partitionBy)),
+    orderBy: orderBy == null ? const [] : _lowerSortKeysIn(orderBy),
+  );
+}
+
+List<SqlSortKey> _lowerSortKeysIn(SqlGreen clause) {
+  final keys = <SqlSortKey>[];
+  for (final child in childrenOf(clause)) {
+    if (syntaxKindOf(child) != SqlSyn.sortItem) continue;
+    final key = _lowerSortKey(child);
+    if (key != null) keys.add(key);
+  }
+  return keys;
+}
+
+/// The canonical spelling of an operator token: word operators uppercased,
+/// symbols unchanged.
+String canonicalOperator(String text) {
+  final first = text.codeUnitAt(0);
+  final isLetter =
+      (first >= 0x41 && first <= 0x5A) || (first >= 0x61 && first <= 0x7A);
+  return isLetter ? text.toUpperCase() : text;
+}
+
+/// Decode an identifier as written: backticks removed, doubled backticks
+/// collapsed.
+String decodeIdentifier(String raw) {
+  if (raw.length >= 2 && raw.startsWith('`') && raw.endsWith('`')) {
+    return raw.substring(1, raw.length - 1).replaceAll('``', '`');
+  }
+  return raw;
+}
+
+/// Decode a string literal as written, including its quotes.
+///
+/// Handles the escapes in the subset's corpora: `''` and `\'` for a quote,
+/// `\n`, `\t`, `\r`, `\0`, `\\`, and `\"`. Any other `\x` becomes `x`.
+/// Raw strings (`R'...'`, `R"..."`) are returned without decoding.
+String decodeStringLiteral(String raw) {
+  if (raw.length >= 3 && (raw.startsWith("R'") || raw.startsWith('R"'))) {
+    return raw.substring(2, raw.length - 1);
+  }
+  if (raw.length < 2) return raw;
+  final quote = raw[0];
+  final body = raw.substring(1, raw.length - 1);
+  final buffer = StringBuffer();
+  for (var i = 0; i < body.length; i++) {
+    final char = body[i];
+    if (char == '\\' && i + 1 < body.length) {
+      final next = body[i + 1];
+      buffer.write(switch (next) {
+        'n' => '\n',
+        't' => '\t',
+        'r' => '\r',
+        '0' => '\u0000',
+        _ => next,
+      });
+      i++;
+    } else if (char == quote && i + 1 < body.length && body[i + 1] == quote) {
+      buffer.write(quote);
+      i++;
+    } else {
+      buffer.write(char);
+    }
+  }
+  return buffer.toString();
+}

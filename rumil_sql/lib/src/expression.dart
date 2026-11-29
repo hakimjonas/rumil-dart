@@ -1,0 +1,563 @@
+/// Expression grammar for the Spark SQL subset.
+///
+/// The ladder, loosest binding first, follows `SqlBaseParser.g4`'s
+/// precedence order for `booleanExpression`, `valueExpression`, and
+/// `primaryExpression`:
+///
+/// | level | operators                                   |
+/// |-------|---------------------------------------------|
+/// | 1     | `OR`                                        |
+/// | 2     | `AND`                                       |
+/// | 3     | prefix `NOT`                                |
+/// | 4     | `IS [NOT] NULL`, `[NOT] BETWEEN`, `[NOT] IN`, `[NOT] LIKE` |
+/// | 5     | `=`, `==`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `<=>`, `DIV`... comparison |
+/// | 6     | `\|`                                        |
+/// | 7     | `^`                                         |
+/// | 8     | `&`                                         |
+/// | 9     | `+`, `-`, `\|\|`                            |
+/// | 10    | `*`, `/`, `%`, `DIV`                        |
+/// | 11    | prefix `-`, `+`, `~`                        |
+/// | 12    | postfix `::`                                |
+///
+/// ## Two deviations from the charter, both forced by the substrate
+///
+/// 1. **Binary levels use `chainl1`, not `pratt`.** Pratt's infix combiners
+///    receive only the two operands (`combinators.dart`, `_compileGetOp`:
+///    `Mapped(symbol, (_) => PrattOpInfix(...))`), so the operator token has
+///    no path into the tree and the green tree would lose the operator's
+///    characters. With `chainl1` the operator parser returns a closure that
+///    captures its own token green.
+/// 2. **`BETWEEN ... AND ...` needs no masking.** The lower and upper bounds
+///    are parsed at the comparison level, where `AND` is unreachable: `AND`
+///    lives two layers above. The predicate layer is therefore *below* `AND`
+///    in the ladder, and the `AND` inside BETWEEN can only be consumed by the
+///    BETWEEN rule.
+library;
+
+import 'package:rumil/rumil.dart';
+
+import 'ast.dart';
+import 'lexer.dart';
+import 'tokens.dart';
+
+/// A parser producing one green node.
+typedef SqlGreenParser = Parser<ParseError, SqlGreen>;
+
+/// A parser producing a flat list of green nodes.
+typedef SqlGreenListParser = Parser<ParseError, List<SqlGreen>>;
+
+/// A function folding an operator's green and two operand greens into a
+/// binary node.
+typedef SqlBinaryFolder = SqlGreen Function(SqlGreen left, SqlGreen right);
+
+/// A function building a predicate node from its left operand and the
+/// optional `NOT` keyword that preceded the predicate word.
+typedef SqlPredicateBuilder =
+    SqlGreen Function(SqlGreen operand, SqlGreen? notKeyword);
+
+/// Words that end a bare alias.
+///
+/// Spark decides whether a trailing word is an alias by parse-token
+/// prediction over its `nonReserved` set, which a character-level PEG does
+/// not have. The substitute is this stop set: a bare alias may be any
+/// identifier except a word that introduces a clause or continues an
+/// expression. `AS` aliases are not restricted, so `AS from` still fails
+/// (it is not an identifier in Spark either).
+const Set<String> aliasStopWords = {
+  'and',
+  'anti',
+  'as',
+  'asc',
+  'between',
+  'by',
+  'cluster',
+  'cross',
+  'desc',
+  'distinct',
+  'distribute',
+  'else',
+  'end',
+  'except',
+  'from',
+  'full',
+  'group',
+  'having',
+  'in',
+  'inner',
+  'intersect',
+  'is',
+  'join',
+  'lateral',
+  'left',
+  'like',
+  'limit',
+  'natural',
+  'not',
+  'offset',
+  'on',
+  'or',
+  'order',
+  'over',
+  'partition',
+  'qualify',
+  'right',
+  'semi',
+  'sort',
+  'then',
+  'union',
+  'using',
+  'when',
+  'where',
+  'window',
+};
+
+/// Expression and atom parsers for one dialect.
+final class SqlExpressions {
+  /// Builds the expression parsers for [dialect].
+  SqlExpressions(this.dialect);
+
+  /// The dialect these parsers were built for. No rule diverges between
+  /// [SqlDialect.spark] and [SqlDialect.databricks] yet.
+  final SqlDialect dialect;
+
+  /// The full expression parser.
+  late final SqlGreenParser expression = _or;
+
+  // ---- Logical layers ----
+
+  late final SqlGreenParser _or = _foldLeft(_and, _keywordOperator('or'));
+
+  late final SqlGreenParser _and = _foldLeft(_not, _keywordOperator('and'));
+
+  late final SqlGreenParser _not =
+      _keyword('not')
+          .zip(defer<ParseError, SqlGreen>(() => _not))
+          .map<SqlGreen>(
+            (pair) =>
+                GreenTree<SqlTok, SqlSyn>(SqlSyn.unaryExpr, [pair.$1, pair.$2]),
+          ) |
+      _predicate;
+
+  // ---- Predicates ----
+
+  late final SqlGreenParser _predicate = defer(() => _comparison).flatMap(
+    (left) => _predicateTail.optional.map(
+      (tail) => tail == null ? left : tail(left, null),
+    ),
+  );
+
+  late final Parser<ParseError, SqlPredicateBuilder> _predicateTail =
+      _isNullTail | _negatedTail | _plainTail;
+
+  late final Parser<ParseError, SqlPredicateBuilder> _isNullTail = _keyword(
+    'is',
+  ).zip(_keyword('not').optional).zip(_keyword('null')).map((pair) {
+    final (isToken, notToken) = pair.$1;
+    final nullToken = pair.$2;
+    return (SqlGreen operand, SqlGreen? notKeyword) =>
+        GreenTree<SqlTok, SqlSyn>(SqlSyn.isNullExpr, [
+          operand,
+          isToken,
+          if (notToken != null) notToken,
+          nullToken,
+        ]);
+  });
+
+  late final Parser<ParseError, SqlPredicateBuilder> _negatedTail = _keyword(
+    'not',
+  ).flatMap(
+    (notToken) => _plainBody.map(
+      (body) =>
+          (SqlGreen operand, SqlGreen? ignored) => body(operand, notToken),
+    ),
+  );
+
+  late final Parser<ParseError, SqlPredicateBuilder> _plainTail = _plainBody
+      .map(
+        (body) => (SqlGreen operand, SqlGreen? ignored) => body(operand, null),
+      );
+
+  late final Parser<ParseError, SqlPredicateBuilder> _plainBody =
+      _betweenBody | _inBody | _likeBody;
+
+  late final Parser<ParseError, SqlPredicateBuilder> _betweenBody = _keyword(
+    'between',
+  ).flatMap(
+    (betweenToken) => defer(() => _comparison).flatMap(
+      (lower) => _keyword('and').flatMap(
+        (andToken) => defer(() => _comparison).map(
+          (upper) =>
+              (SqlGreen operand, SqlGreen? notKeyword) =>
+                  GreenTree<SqlTok, SqlSyn>(SqlSyn.betweenExpr, [
+                    operand,
+                    if (notKeyword != null) notKeyword,
+                    betweenToken,
+                    lower,
+                    andToken,
+                    upper,
+                  ]),
+        ),
+      ),
+    ),
+  );
+
+  late final Parser<ParseError, SqlPredicateBuilder> _inBody = _keyword(
+    'in',
+  ).flatMap(
+    (inToken) => symbolToken('(').flatMap(
+      (open) => greenSeq([
+        singlePart(defer(() => expression)),
+        manyParts(pairParts(symbolToken(','), defer(() => expression))),
+      ]).flatMap(
+        (items) => expectToken(SqlTok.rparen, symbolToken(')')).map(
+          (close) =>
+              (SqlGreen operand, SqlGreen? notKeyword) =>
+                  GreenTree<SqlTok, SqlSyn>(SqlSyn.inExpr, [
+                    operand,
+                    if (notKeyword != null) notKeyword,
+                    inToken,
+                    open,
+                    ...items,
+                    close,
+                  ]),
+        ),
+      ),
+    ),
+  );
+
+  late final Parser<ParseError, SqlPredicateBuilder> _likeBody = _keyword(
+    'like',
+  ).flatMap(
+    (likeToken) => stringToken().map(
+      (pattern) =>
+          (SqlGreen operand, SqlGreen? notKeyword) => GreenTree<SqlTok, SqlSyn>(
+            SqlSyn.likeExpr,
+            [operand, if (notKeyword != null) notKeyword, likeToken, pattern],
+          ),
+    ),
+  );
+
+  // ---- Comparison and bitwise layers ----
+
+  late final SqlGreenParser _comparison = _foldLeft(
+    _bitOr,
+    _symbolOperator(['<=>', '<=', '>=', '<>', '!=', '==', '=', '<', '>']),
+  );
+
+  late final SqlGreenParser _bitOr = _foldLeft(_bitXor, _symbolOperator(['|']));
+
+  late final SqlGreenParser _bitXor = _foldLeft(
+    _bitAnd,
+    _symbolOperator(['^']),
+  );
+
+  late final SqlGreenParser _bitAnd = _foldLeft(
+    _additive,
+    _symbolOperator(['&']),
+  );
+
+  // ---- Arithmetic layers ----
+
+  late final SqlGreenParser _additive = _foldLeft(
+    _multiplicative,
+    _symbolOperator(['||', '+', '-']),
+  );
+
+  late final SqlGreenParser _multiplicative = _foldLeft(
+    _unary,
+    _symbolOperator(['*', '/', '%']) | _keywordOperator('div'),
+  );
+
+  late final SqlGreenParser _unary =
+      _symbolChoice(['-', '+', '~'])
+          .zip(defer<ParseError, SqlGreen>(() => _unary))
+          .map<SqlGreen>(
+            (pair) =>
+                GreenTree<SqlTok, SqlSyn>(SqlSyn.unaryExpr, [pair.$1, pair.$2]),
+          ) |
+      _postfixCast;
+
+  // ---- Postfix cast and primaries ----
+
+  late final SqlGreenParser _postfixCast = _primary.flatMap(
+    (operand) => _castSuffix.many.map((suffixes) {
+      var node = operand;
+      for (final suffix in suffixes) {
+        node = suffix(node);
+      }
+      return node;
+    }),
+  );
+
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)> _castSuffix =
+      symbolToken('::')
+          .zip(typeNameParser)
+          .map(
+            (pair) =>
+                (SqlGreen operand) => GreenTree<SqlTok, SqlSyn>(
+                  SqlSyn.castExpr,
+                  [operand, pair.$1, pair.$2],
+                ),
+          );
+
+  /// A type name: an identifier and optional numeric parameters.
+  late final SqlGreenParser typeNameParser = sqlNode(SqlSyn.typeName, [
+    singlePart(identifierToken()),
+    optionalListPart(
+      greenSeq([
+        singlePart(symbolToken('(')),
+        singlePart(numberToken()),
+        manyParts(pairParts(symbolToken(','), numberToken())),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]),
+    ),
+  ]);
+
+  late final SqlGreenParser _primary =
+      _numberLiteral |
+      _stringLiteral |
+      _nullLiteral |
+      _booleanLiteral |
+      _caseExpression |
+      _castExpression |
+      _parenExpression |
+      _nameOrCall;
+
+  late final SqlGreenParser _numberLiteral = sqlNode(SqlSyn.numberLiteral, [
+    singlePart(numberToken()),
+  ]);
+
+  late final SqlGreenParser _stringLiteral = sqlNode(SqlSyn.stringLiteral, [
+    singlePart(stringToken()),
+  ]);
+
+  late final SqlGreenParser _nullLiteral = sqlNode(SqlSyn.nullLiteral, [
+    singlePart(_keyword('null')),
+  ]);
+
+  late final SqlGreenParser _booleanLiteral = sqlNode(SqlSyn.booleanLiteral, [
+    singlePart(_keyword('true') | _keyword('false')),
+  ]);
+
+  late final SqlGreenParser _caseExpression = sqlNode(SqlSyn.caseExpr, [
+    singlePart(_keyword('case')),
+    singlePart(_whenClause),
+    manyParts(singlePart(_whenClause)),
+    optionalPart(_elseClause),
+    singlePart(_keyword('end')),
+  ]);
+
+  late final SqlGreenParser _whenClause = sqlNode(SqlSyn.whenClause, [
+    singlePart(_keyword('when')),
+    singlePart(defer(() => expression)),
+    singlePart(_keyword('then')),
+    singlePart(defer(() => expression)),
+  ]);
+
+  late final SqlGreenParser _elseClause = sqlNode(SqlSyn.elseClause, [
+    singlePart(_keyword('else')),
+    singlePart(defer(() => expression)),
+  ]);
+
+  late final SqlGreenParser _castExpression = sqlNode(SqlSyn.castExpr, [
+    singlePart(_keyword('cast')),
+    singlePart(symbolToken('(')),
+    singlePart(defer(() => expression)),
+    singlePart(_keyword('as')),
+    singlePart(typeNameParser),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenParser _parenExpression = sqlNode(SqlSyn.parenExpr, [
+    singlePart(symbolToken('(')),
+    singlePart(defer(() => expression)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenParser _nameOrCall = qualifiedNameParser.flatMap(
+    (name) => _callWith(name) | succeed<ParseError, SqlGreen>(name),
+  );
+
+  /// A dotted name: one or more identifiers separated by `.`.
+  late final SqlGreenParser qualifiedNameParser =
+      sqlNode(SqlSyn.qualifiedName, [
+        singlePart(identifierToken()),
+        manyParts(pairParts(symbolToken('.'), identifierToken())),
+      ]);
+
+  SqlGreenParser _callWith(SqlGreen name) => sqlNode(SqlSyn.functionCall, [
+    greenList(name),
+    singlePart(symbolToken('(')),
+    optionalPart(_keyword('distinct')),
+    optionalPart(_functionArgs),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalPart(windowSpecParser),
+  ]);
+
+  late final SqlGreenParser _functionArgs =
+      sqlNode(SqlSyn.functionArgs, [singlePart(starExpressionParser)]) |
+      _argumentList.map(
+        (children) => GreenTree<SqlTok, SqlSyn>(SqlSyn.functionArgs, children),
+      );
+
+  late final SqlGreenListParser _argumentList = greenSeq([
+    singlePart(defer(() => expression)),
+    manyParts(pairParts(symbolToken(','), recovering(defer(() => expression)))),
+  ]);
+
+  /// `*` or `qualifier.*`.
+  late final SqlGreenParser starExpressionParser =
+      sqlNode(SqlSyn.starExpr, [singlePart(symbolToken('*'))]) |
+      sqlNode(SqlSyn.starExpr, [
+        singlePart(qualifiedNameParser),
+        singlePart(symbolToken('.')),
+        singlePart(symbolToken('*')),
+      ]);
+
+  /// `OVER ( [PARTITION BY ...] [ORDER BY ...] )`.
+  late final SqlGreenParser windowSpecParser = sqlNode(SqlSyn.windowSpec, [
+    singlePart(_keyword('over')),
+    singlePart(symbolToken('(')),
+    optionalPart(
+      sqlNode(SqlSyn.windowPartitionBy, [
+        singlePart(_keyword('partition')),
+        singlePart(_keyword('by')),
+        expressionListParser,
+      ]),
+    ),
+    optionalPart(
+      sqlNode(SqlSyn.windowOrderBy, [
+        singlePart(_keyword('order')),
+        singlePart(_keyword('by')),
+        sortKeyListParser,
+      ]),
+    ),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// `expr, expr, ...`
+  late final SqlGreenListParser expressionListParser = greenSeq([
+    singlePart(defer(() => expression)),
+    manyParts(pairParts(symbolToken(','), defer(() => expression))),
+  ]);
+
+  /// `expr [ASC | DESC], ...`
+  late final SqlGreenListParser sortKeyListParser = greenSeq([
+    singlePart(sortKeyParser),
+    manyParts(pairParts(symbolToken(','), sortKeyParser)),
+  ]);
+
+  /// `expr [ASC | DESC]`
+  late final SqlGreenParser sortKeyParser = sqlNode(SqlSyn.sortItem, [
+    singlePart(defer(() => expression)),
+    optionalPart(_keyword('asc') | _keyword('desc')),
+  ]);
+
+  /// An identifier that may serve as a bare alias.
+  late final SqlGreenParser aliasNameParser = identifierToken().flatMap((
+    green,
+  ) {
+    final text = significantText(green)?.toLowerCase();
+    if (text == null || aliasStopWords.contains(text)) {
+      return failure<ParseError, SqlGreen>(
+        CustomError('alias name', Location.zero),
+      );
+    }
+    return succeed<ParseError, SqlGreen>(green);
+  });
+
+  /// `AS name` or a bare name.
+  late final SqlGreenParser aliasParser = sqlNode(SqlSyn.alias, [
+    optionalPart(_keyword('as')),
+    singlePart(aliasNameParser),
+  ]);
+
+  // ---- Helpers ----
+
+  SqlGreenParser _keyword(String word) => keywordToken(word);
+
+  /// One operator at one precedence level: every symbol in [symbols], tried
+  /// longest first so a shorter symbol cannot split a longer one.
+  Parser<ParseError, SqlBinaryFolder> _symbolOperator(List<String> symbols) {
+    Parser<ParseError, SqlBinaryFolder>? choice;
+    for (final symbol in symbols) {
+      final branch = symbolToken(symbol).map<SqlBinaryFolder>(
+        (operator) => (left, right) => _binaryNode(operator, left, right),
+      );
+      choice = choice == null ? branch : choice | branch;
+    }
+    return choice!;
+  }
+
+  /// A choice over literal symbols, tried in the given order.
+  SqlGreenParser _symbolChoice(List<String> symbols) {
+    SqlGreenParser? choice;
+    for (final symbol in symbols) {
+      final branch = symbolToken(symbol);
+      choice = choice == null ? branch : choice | branch;
+    }
+    return choice!;
+  }
+
+  Parser<ParseError, SqlBinaryFolder> _keywordOperator(String word) =>
+      _keyword(word).map<SqlBinaryFolder>(
+        (operator) => (left, right) => _binaryNode(operator, left, right),
+      );
+
+  SqlGreenParser _foldLeft(
+    SqlGreenParser operand,
+    Parser<ParseError, SqlBinaryFolder> operator,
+  ) => operand.chainl1(operator);
+
+  /// Recover a failed element at a clause or list boundary.
+  SqlGreenParser recovering(SqlGreenParser inner) =>
+      inner.recover(recoveryParser);
+
+  /// Skip to the next clause keyword or list separator and wrap the skipped
+  /// text in a [GreenUnexpected].
+  ///
+  /// `syncUntil` can only stop at single characters; the boundaries in this
+  /// grammar are clause keywords (`FROM`, `WHERE`, ...), so the stop test is
+  /// a keyword lookahead. At a stop point the skip consumes nothing and the
+  /// recovery is zero-width, which keeps the surrounding structure intact.
+  late final SqlGreenParser recoveryParser = _skipToBoundary.capture.map(
+    (skipped) =>
+        skipped.isEmpty
+            ? GreenUnexpected<SqlTok, SqlSyn>(const [])
+            : GreenUnexpected<SqlTok, SqlSyn>([
+              GreenToken<SqlTok, SqlSyn>(SqlTok.error, skipped),
+            ]),
+  );
+
+  late final Parser<ParseError, void> _skipToBoundary =
+      _atBoundary.notFollowedBy.skipThen(anyChar()).skipMany;
+
+  late final Parser<ParseError, Object?> _atBoundary =
+      choice<ParseError, Object?>([
+        for (final word in _boundaryWords) _keyword(word).lookAhead,
+        for (final symbol in const ['(', ')', ',', ';'])
+          symbolToken(symbol).lookAhead,
+      ]);
+
+  static const List<String> _boundaryWords = [
+    'from',
+    'where',
+    'group',
+    'having',
+    'order',
+    'limit',
+    'union',
+    'intersect',
+    'except',
+    'when',
+    'then',
+    'else',
+    'end',
+  ];
+}
+
+GreenTree<SqlTok, SqlSyn> _binaryNode(
+  SqlGreen operator,
+  SqlGreen left,
+  SqlGreen right,
+) => GreenTree<SqlTok, SqlSyn>(SqlSyn.binaryExpr, [left, operator, right]);

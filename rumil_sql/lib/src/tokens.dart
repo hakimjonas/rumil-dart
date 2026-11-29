@@ -1,0 +1,313 @@
+/// Token and syntax-node alphabets for the Spark SQL grammar.
+///
+/// The alphabets are declared as enums, following the per-language pattern
+/// described in `package:rumil/src/green_node.dart`: a grammar owns its
+/// token kinds and syntax-node kinds, and the substrate stays unaware of
+/// SQL. [SqlGreen] and [SqlRed] are the corresponding type aliases.
+library;
+
+import 'package:rumil/rumil.dart';
+
+/// Terminal and trivia kinds produced by the SQL lexer.
+///
+/// Keywords are not members. Spark's `nonReserved` rule makes most keywords
+/// legal identifiers, so a word's role is decided by the parser position
+/// that consumes it, not by the lexer. A bare word consumed as a keyword
+/// carries [keyword]; the same text consumed as a name carries [identifier].
+enum SqlTok {
+  /// A run of Unicode whitespace (the `WS` character set in
+  /// `SqlBaseLexer.g4`).
+  ws,
+
+  /// A `-- ...` comment, including the terminating newline when present.
+  lineComment,
+
+  /// A `/* ... */` comment. Hint comments (`/*+ ... */`) also carry this
+  /// kind in the spike; see [SqlTok.lineComment] handling in `lexer.dart`.
+  blockComment,
+
+  /// A bare word consumed in keyword position.
+  keyword,
+
+  /// An identifier: unquoted, backtick-quoted, or double-quoted.
+  identifier,
+
+  /// A string literal. The green text is the raw source, quotes included.
+  string,
+
+  /// An integer, decimal, or exponent numeric literal.
+  number,
+
+  /// `+`
+  plus,
+
+  /// `-`
+  minus,
+
+  /// `*`, used both as a multiplication operator and as a select-list star.
+  star,
+
+  /// `/`
+  slash,
+
+  /// `%`
+  percent,
+
+  /// `~`
+  tilde,
+
+  /// `||`, string concatenation.
+  concat,
+
+  /// `&`
+  amp,
+
+  /// `^`
+  caret,
+
+  /// `|`
+  pipe,
+
+  /// `=`
+  eq,
+
+  /// `!=` or `<>`
+  neq,
+
+  /// `<=>`, the null-safe equality operator.
+  nullSafeEq,
+
+  /// `<`
+  lt,
+
+  /// `<=`
+  lteq,
+
+  /// `>`
+  gt,
+
+  /// `>=`
+  gteq,
+
+  /// `(`
+  lparen,
+
+  /// `)`
+  rparen,
+
+  /// `,`
+  comma,
+
+  /// `.`
+  dot,
+
+  /// `;`
+  semicolon,
+
+  /// `::`
+  doubleColon,
+
+  /// Text skipped by panic-mode recovery. Never produced on a `Success`.
+  error,
+
+  /// End of input. Zero-width; carries the trivia that precedes it.
+  eof,
+}
+
+/// Syntax-node kinds produced by the SQL parser.
+///
+/// [token] is the one uniform leaf wrapper: its children are the trivia that
+/// precedes a lexeme followed by the significant token itself, which is
+/// always the last child. Every other kind is a grammar node.
+enum SqlSyn {
+  /// Root of one statement. Children: statement, optional `;`, EOF token.
+  document,
+
+  /// One lexeme: leading trivia children, then the significant token.
+  token,
+
+  /// A SELECT statement: select clause, then the optional clauses in source
+  /// order.
+  statement,
+
+  /// `SELECT [DISTINCT] item, item, ...`
+  selectClause,
+
+  /// One select item: `*`, `qualifier.*`, or an expression with an optional
+  /// alias.
+  selectItem,
+
+  /// `FROM relation`
+  fromClause,
+
+  /// A relation: a dotted table name or a parenthesized query, with an
+  /// optional alias.
+  relation,
+
+  /// `WHERE expr`
+  whereClause,
+
+  /// `GROUP BY expr, expr, ...`
+  groupByClause,
+
+  /// `HAVING expr`
+  havingClause,
+
+  /// `ORDER BY sortItem, sortItem, ...`
+  orderByClause,
+
+  /// One `ORDER BY` element: an expression and an optional ASC or DESC.
+  sortItem,
+
+  /// `LIMIT expr`
+  limitClause,
+
+  /// A dotted name: identifiers separated by `.`.
+  qualifiedName,
+
+  /// An alias: `AS name` or a bare name.
+  alias,
+
+  /// `*`
+  starExpr,
+
+  /// `( expr )`
+  parenExpr,
+
+  /// A prefix operator and its operand.
+  unaryExpr,
+
+  /// A binary operator and its two operands.
+  binaryExpr,
+
+  /// `expr IS [NOT] NULL`
+  isNullExpr,
+
+  /// `expr [NOT] BETWEEN lower AND upper`
+  betweenExpr,
+
+  /// `expr [NOT] IN (item, ...)`
+  inExpr,
+
+  /// `expr [NOT] LIKE pattern`
+  likeExpr,
+
+  /// `CASE ... END`
+  caseExpr,
+
+  /// `WHEN condition THEN result`
+  whenClause,
+
+  /// `ELSE result`
+  elseClause,
+
+  /// `CAST ( expr AS type )` or `expr :: type`
+  castExpr,
+
+  /// A type name with optional numeric parameters.
+  typeName,
+
+  /// A function call with optional `DISTINCT`, arguments, and window.
+  functionCall,
+
+  /// The parenthesized argument list of a function call.
+  functionArgs,
+
+  /// `OVER ( ... )`
+  windowSpec,
+
+  /// `PARTITION BY expr, ...`
+  windowPartitionBy,
+
+  /// `ORDER BY sortItem, ...`
+  windowOrderBy,
+
+  /// A numeric literal.
+  numberLiteral,
+
+  /// A string literal.
+  stringLiteral,
+
+  /// `NULL`
+  nullLiteral,
+
+  /// `TRUE` or `FALSE`
+  booleanLiteral,
+}
+
+/// A lossless green tree over the SQL alphabets.
+typedef SqlGreen = GreenNode<SqlTok, SqlSyn>;
+
+/// A position-aware view over a [SqlGreen].
+typedef SqlRed = RedTree<SqlTok, SqlSyn>;
+
+/// Compose child parsers into a [GreenTree] of [kind], splicing their lists.
+///
+/// This is `treeOf` from `package:rumil/resilient.dart` with one difference:
+/// each part produces a *list* of greens rather than exactly one, so a part
+/// can contribute zero children (an absent optional clause), one child, or
+/// many (a separated list). `treeOf`'s one-green-per-part contract would
+/// need an empty wrapper node for every absent clause, which a syntax tree
+/// should not carry.
+///
+/// The accumulator is created inside [defer], so each run collects into a
+/// fresh list.
+Parser<ParseError, GreenNode<SqlTok, SqlSyn>> sqlNode(
+  SqlSyn kind,
+  List<Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>>> parts,
+) => greenSeq(
+  parts,
+).map((children) => GreenTree<SqlTok, SqlSyn>(kind, children));
+
+/// Compose child parsers into one flat list of greens, in order.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> greenSeq(
+  List<Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>>> parts,
+) => defer(() {
+  final collected = <GreenNode<SqlTok, SqlSyn>>[];
+  Parser<ParseError, void> chain = succeed<ParseError, void>(null);
+  for (final part in parts) {
+    chain = chain.thenSkip(part.map<void>(collected.addAll));
+  }
+  return chain.map((_) => List<GreenNode<SqlTok, SqlSyn>>.of(collected));
+});
+
+/// Zero or more occurrences of a list-producing [part], spliced flat.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> manyParts(
+  Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> part,
+) => part.many.map(
+  (lists) => <GreenNode<SqlTok, SqlSyn>>[for (final list in lists) ...list],
+);
+
+/// Two parsers' greens as a two-element list, for [greenSeq] parts.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> pairParts(
+  Parser<ParseError, GreenNode<SqlTok, SqlSyn>> first,
+  Parser<ParseError, GreenNode<SqlTok, SqlSyn>> second,
+) => first
+    .zip(second)
+    .map<List<GreenNode<SqlTok, SqlSyn>>>(
+      (pair) => <SqlGreen>[pair.$1, pair.$2],
+    );
+
+/// `parser` as its flat list of greens, or an empty list when it does not
+/// match.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> optionalListPart(
+  Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> parser,
+) =>
+    parser |
+    succeed<ParseError, List<GreenNode<SqlTok, SqlSyn>>>(const <SqlGreen>[]);
+
+/// One green as a single-element list, for [sqlNode] parts.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> greenList(SqlGreen green) =>
+    succeed<ParseError, List<GreenNode<SqlTok, SqlSyn>>>(<SqlGreen>[green]);
+
+/// A parser's green as a one-element list, for [sqlNode] parts.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> singlePart(
+  Parser<ParseError, GreenNode<SqlTok, SqlSyn>> parser,
+) => parser.map<List<GreenNode<SqlTok, SqlSyn>>>((g) => <SqlGreen>[g]);
+
+/// `parser` as a one-element list, or an empty list when it does not match.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> optionalPart(
+  Parser<ParseError, GreenNode<SqlTok, SqlSyn>> parser,
+) =>
+    singlePart(parser) |
+    succeed<ParseError, List<GreenNode<SqlTok, SqlSyn>>>(const <SqlGreen>[]);

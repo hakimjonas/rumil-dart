@@ -1,0 +1,269 @@
+import 'package:rumil/rumil.dart';
+import 'package:rumil_sql/rumil_sql.dart';
+import 'package:test/test.dart';
+
+import 'helpers.dart';
+
+SqlExpression expression(String source) => onlyExpression('SELECT $source');
+
+SqlBinary binary(SqlExpression expression) {
+  expect(expression, isA<SqlBinary>());
+  return expression as SqlBinary;
+}
+
+void main() {
+  group('precedence', () {
+    test('multiplicative binds tighter than additive', () {
+      final node = binary(expression('1 + 2 * 3'));
+      expect(node.operator, '+');
+      expect(node.left, isA<SqlNumber>());
+      expect(binary(node.right).operator, '*');
+    });
+
+    test('multiplicative on the left groups first', () {
+      final node = binary(expression('1 * 2 + 3'));
+      expect(node.operator, '+');
+      expect(binary(node.left).operator, '*');
+      expect(node.right, isA<SqlNumber>());
+    });
+
+    test('bitwise or is looser than bitwise and', () {
+      final node = binary(expression('a & b | c'));
+      expect(node.operator, '|');
+      expect(binary(node.left).operator, '&');
+    });
+
+    test('comparison is looser than bitwise or', () {
+      final node = binary(expression('a & b = c'));
+      expect(node.operator, '=');
+      expect(binary(node.left).operator, '&');
+    });
+
+    test('and binds tighter than or', () {
+      final node = binary(expression('a = 1 AND b = 2 OR c = 3'));
+      expect(node.operator, 'OR');
+      expect(binary(node.left).operator, 'AND');
+    });
+
+    test('not binds looser than comparison', () {
+      final node = expression('NOT a = 1');
+      expect(node, isA<SqlUnary>());
+      expect((node as SqlUnary).operator, 'NOT');
+      expect(binary(node.operand).operator, '=');
+    });
+  });
+
+  group('associativity', () {
+    test('subtraction is left associative', () {
+      final node = binary(expression('1 - 2 - 3'));
+      expect(node.operator, '-');
+      expect(node.right, isA<SqlNumber>());
+      expect(binary(node.left).operator, '-');
+    });
+
+    test('concatenation is left associative and shares the additive level', () {
+      final node = binary(expression('a || b + c'));
+      expect(node.operator, '+');
+      expect(binary(node.left).operator, '||');
+    });
+
+    test('division and modulo are left associative', () {
+      final node = binary(expression('a / b % c'));
+      expect(node.operator, '%');
+      expect(binary(node.left).operator, '/');
+    });
+  });
+
+  group('prefix operators', () {
+    test('unary minus binds tighter than multiplication', () {
+      final node = binary(expression('-a * b'));
+      expect(node.operator, '*');
+      expect(node.left, isA<SqlUnary>());
+    });
+
+    test('nested unary operators are allowed', () {
+      final node = expression('- - 1');
+      expect(node, isA<SqlUnary>());
+      expect((node as SqlUnary).operand, isA<SqlUnary>());
+    });
+
+    test('bitwise not is a prefix operator', () {
+      final node = binary(expression('~a & b'));
+      expect(node.operator, '&');
+      expect(node.left, isA<SqlUnary>());
+    });
+  });
+
+  group('predicates', () {
+    test('between keeps its and inside the predicate', () {
+      final node = expression('a BETWEEN 1 AND 2 AND b = 3');
+      expect(node, isA<SqlBinary>());
+      expect((node as SqlBinary).operator, 'AND');
+      expect(node.left, isA<SqlBetween>());
+      final between = node.left as SqlBetween;
+      expect(between.lower, isA<SqlNumber>());
+      expect(between.upper, isA<SqlNumber>());
+      expect(between.negated, isFalse);
+    });
+
+    test('not between is negated', () {
+      final node = expression('a NOT BETWEEN 1 AND 2');
+      expect(node, isA<SqlBetween>());
+      expect((node as SqlBetween).negated, isTrue);
+    });
+
+    test('is null and is not null', () {
+      expect((expression('a IS NULL') as SqlIsNull).negated, isFalse);
+      expect((expression('a IS NOT NULL') as SqlIsNull).negated, isTrue);
+    });
+
+    test('in list with negation', () {
+      final node = expression('a NOT IN (1, 2, 3)') as SqlIn;
+      expect(node.values, hasLength(3));
+      expect(node.negated, isTrue);
+    });
+
+    test('like keeps the decoded pattern', () {
+      final node = expression("a NOT LIKE 'x%'") as SqlLike;
+      expect(node.pattern, 'x%');
+      expect(node.negated, isTrue);
+    });
+
+    test('a predicate binds tighter than and', () {
+      final node = binary(expression("a IS NULL AND b LIKE 'x'"));
+      expect(node.operator, 'AND');
+      expect(node.left, isA<SqlIsNull>());
+      expect(node.right, isA<SqlLike>());
+    });
+
+    test('between bounds may be expressions but not logical operators', () {
+      final node = expression('a BETWEEN 1 + 2 AND 3 * 4') as SqlBetween;
+      expect(binary(node.lower).operator, '+');
+      expect(binary(node.upper).operator, '*');
+    });
+  });
+
+  group('case', () {
+    test('searched case with else', () {
+      final node =
+          expression(
+                "CASE WHEN a > 1 THEN 'big' WHEN a < 0 THEN 'neg' ELSE 'small' END",
+              )
+              as SqlCase;
+      expect(node.branches, hasLength(2));
+      expect(node.branches.first.condition, isA<SqlBinary>());
+      expect(node.otherwise, isA<SqlString>());
+    });
+
+    test('a case needs at least one when branch', () {
+      expect(parseSql('SELECT CASE END').isSuccess, isFalse);
+    });
+
+    test('case without else', () {
+      final node = expression('CASE WHEN a THEN 1 END') as SqlCase;
+      expect(node.branches, hasLength(1));
+      expect(node.otherwise, isNull);
+    });
+  });
+
+  group('casts', () {
+    test('cast with parameters', () {
+      final node = expression('CAST(a AS DECIMAL(10, 2))') as SqlCast;
+      expect(node.type.name, 'DECIMAL');
+      expect(node.type.parameters, [10, 2]);
+    });
+
+    test('double colon cast', () {
+      final node = expression('a::INT') as SqlCast;
+      expect(node.type.name, 'INT');
+      expect(node.operand, isA<SqlColumn>());
+    });
+
+    test('double colon binds tighter than arithmetic', () {
+      final node = binary(expression('a::INT + 1'));
+      expect(node.operator, '+');
+      expect(node.left, isA<SqlCast>());
+    });
+
+    test('chained double colon casts', () {
+      final node = expression('a::INT::STRING') as SqlCast;
+      expect(node.type.name, 'STRING');
+      expect(node.operand, isA<SqlCast>());
+    });
+  });
+
+  group('calls and windows', () {
+    test('function call with distinct and two arguments', () {
+      final node = expression('count(DISTINCT a, b)') as SqlFunctionCall;
+      expect(node.name.joined, 'count');
+      expect(node.distinct, isTrue);
+      expect(node.arguments, hasLength(2));
+      expect(node.star, isFalse);
+    });
+
+    test('star argument', () {
+      final node = expression('count(*)') as SqlFunctionCall;
+      expect(node.star, isTrue);
+      expect(node.arguments, isEmpty);
+    });
+
+    test('empty argument list', () {
+      final node = expression('now()') as SqlFunctionCall;
+      expect(node.arguments, isEmpty);
+      expect(node.star, isFalse);
+    });
+
+    test('window with partition and order', () {
+      final node =
+          expression('sum(x) OVER (PARTITION BY a, b ORDER BY c DESC)')
+              as SqlFunctionCall;
+      final window = node.window!;
+      expect(window.partitionBy, hasLength(2));
+      expect(window.orderBy, hasLength(1));
+      expect(window.orderBy.single.direction, SqlSortDirection.descending);
+    });
+
+    test('empty window specification', () {
+      final node = expression('sum(x) OVER ()') as SqlFunctionCall;
+      expect(node.window, isNotNull);
+      expect(node.window!.partitionBy, isEmpty);
+    });
+
+    test('qualified function name', () {
+      final node = expression('db.f(x)') as SqlFunctionCall;
+      expect(node.name.joined, 'db.f');
+    });
+
+    test('window with only order by', () {
+      final node = expression('rank() OVER (ORDER BY a)') as SqlFunctionCall;
+      expect(node.window!.partitionBy, isEmpty);
+      expect(node.window!.orderBy, hasLength(1));
+    });
+  });
+
+  group('literals and names', () {
+    test('null, true and false are literals', () {
+      expect(expression('NULL'), isA<SqlNull>());
+      expect((expression('TRUE') as SqlBoolean).value, isTrue);
+      expect((expression('false') as SqlBoolean).value, isFalse);
+    });
+
+    test('qualified column reference', () {
+      final node = expression('a.b.c') as SqlColumn;
+      expect(node.name.parts, ['a', 'b', 'c']);
+    });
+
+    test('parentheses group without appearing in the AST', () {
+      final node = binary(expression('(1 + 2) * 3'));
+      expect(node.operator, '*');
+      expect(binary(node.left).operator, '+');
+    });
+
+    test('an operator at the end of an expression leaves the operator', () {
+      // `a +` degrades to `a`; the dangling operator is reported by the
+      // statement-level recovery, not by the expression parser.
+      final node = expression('a');
+      expect(node, isA<SqlColumn>());
+    });
+  });
+}

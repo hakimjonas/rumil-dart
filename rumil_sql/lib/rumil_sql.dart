@@ -1,0 +1,17 @@
+/// Spark SQL parsing built on Rumil.
+///
+/// Two outputs from one parse path: a lossless green concrete syntax tree
+/// ([SqlGreen]) and a typed AST ([SqlSelect]) lowered from it. One statement
+/// per input, from the SELECT subset documented in `SPIKE.md`.
+///
+/// ```dart
+/// import 'package:rumil_sql/rumil_sql.dart';
+///
+/// final result = parseSql('SELECT a, count(*) FROM t GROUP BY a');
+/// ```
+library;
+
+export 'src/ast.dart';
+export 'src/lexer.dart' show SqlToken, tokenizeSql;
+export 'src/parse.dart' show SqlParsed, parseSql;
+export 'src/tokens.dart' show SqlGreen, SqlRed, SqlSyn, SqlTok;

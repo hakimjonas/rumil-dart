@@ -1,0 +1,539 @@
+/// Typed abstract syntax for the Spark SQL subset.
+///
+/// The AST is lowered from the green tree in `lower.dart`; it is a view, not
+/// a second parse. Parentheses and trivia are absent, identifiers are
+/// decoded (backticks stripped, doubled backticks unescaped), and clause
+/// order is fixed by the node shapes rather than by source position.
+///
+/// The subset is the one in `SPIKE.md`: one SELECT statement, no joins, no
+/// set operations, no CTEs, no subqueries in expressions.
+library;
+
+/// The SQL dialect a parse was requested for.
+///
+/// [databricks] behaves as [spark] in this increment. The value is recorded
+/// on [SqlSelect] so later dialect-specific rules have a place to diverge.
+enum SqlDialect {
+  /// Apache Spark SQL.
+  spark,
+
+  /// Databricks SQL.
+  databricks,
+}
+
+/// A dotted name such as `db.schema.table`.
+final class SqlName {
+  /// The name parts, in source order, decoded.
+  final List<String> parts;
+
+  /// Creates a name from decoded [parts].
+  const SqlName(this.parts);
+
+  /// The last part: the name without its qualifier.
+  String get last => parts.last;
+
+  /// The name as written, parts joined with `.`.
+  String get joined => parts.join('.');
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SqlName &&
+          other.parts.length == parts.length &&
+          _sameParts(other.parts, parts);
+
+  @override
+  int get hashCode => Object.hashAll(parts);
+
+  @override
+  String toString() => 'SqlName($joined)';
+}
+
+bool _sameParts(List<String> a, List<String> b) {
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// A data type as written in a `CAST`: a name and optional numeric
+/// parameters.
+final class SqlType {
+  /// The type name, decoded and case preserved.
+  final String name;
+
+  /// Numeric parameters, as written. Empty when the type has none.
+  final List<int> parameters;
+
+  /// Creates a type.
+  const SqlType(this.name, [this.parameters = const []]);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SqlType &&
+          other.name == name &&
+          other.parameters.length == parameters.length &&
+          _sameNumbers(other.parameters, parameters);
+
+  @override
+  int get hashCode => Object.hash(name, Object.hashAll(parameters));
+
+  @override
+  String toString() =>
+      parameters.isEmpty
+          ? 'SqlType($name)'
+          : 'SqlType($name(${parameters.join(', ')}))';
+}
+
+bool _sameNumbers(List<int> a, List<int> b) {
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// An expression.
+sealed class SqlExpression {
+  /// Allows subclass construction.
+  const SqlExpression();
+}
+
+/// A numeric literal, with the source text preserved.
+final class SqlNumber extends SqlExpression {
+  /// The literal as written, for example `1.5e3`.
+  final String raw;
+
+  /// Creates a numeric literal.
+  const SqlNumber(this.raw);
+
+  @override
+  String toString() => 'SqlNumber($raw)';
+}
+
+/// A string literal.
+final class SqlString extends SqlExpression {
+  /// The literal as written, including its quotes and any raw prefix.
+  final String raw;
+
+  /// The literal's content with quotes removed and the subset's escapes
+  /// resolved. Raw strings are returned unescaped.
+  final String value;
+
+  /// Creates a string literal.
+  const SqlString(this.raw, this.value);
+
+  @override
+  String toString() => 'SqlString($value)';
+}
+
+/// `NULL`.
+final class SqlNull extends SqlExpression {
+  /// Creates the NULL literal.
+  const SqlNull();
+
+  @override
+  String toString() => 'SqlNull';
+}
+
+/// `TRUE` or `FALSE`.
+final class SqlBoolean extends SqlExpression {
+  /// The literal's value.
+  final bool value;
+
+  /// Creates a boolean literal.
+  const SqlBoolean(this.value);
+
+  @override
+  String toString() => 'SqlBoolean($value)';
+}
+
+/// A column reference: a dotted name with no call or window.
+final class SqlColumn extends SqlExpression {
+  /// The referenced name.
+  final SqlName name;
+
+  /// Creates a column reference.
+  const SqlColumn(this.name);
+
+  @override
+  String toString() => 'SqlColumn(${name.joined})';
+}
+
+/// `*` or `qualifier.*`.
+final class SqlStar extends SqlExpression {
+  /// The qualifier, or null for a bare `*`.
+  final SqlName? qualifier;
+
+  /// Creates a star expression.
+  const SqlStar([this.qualifier]);
+
+  @override
+  String toString() =>
+      qualifier == null ? 'SqlStar' : 'SqlStar(${qualifier!.joined})';
+}
+
+/// A prefix operator applied to an operand.
+final class SqlUnary extends SqlExpression {
+  /// The operator as written, uppercased for word operators.
+  final String operator;
+
+  /// The operand.
+  final SqlExpression operand;
+
+  /// Creates a unary expression.
+  const SqlUnary(this.operator, this.operand);
+
+  @override
+  String toString() => 'SqlUnary($operator, $operand)';
+}
+
+/// A binary operator applied to two operands.
+final class SqlBinary extends SqlExpression {
+  /// The operator as written, uppercased for word operators.
+  final String operator;
+
+  /// The left operand.
+  final SqlExpression left;
+
+  /// The right operand.
+  final SqlExpression right;
+
+  /// Creates a binary expression.
+  const SqlBinary(this.operator, this.left, this.right);
+
+  @override
+  String toString() => 'SqlBinary($left $operator $right)';
+}
+
+/// `expr IS [NOT] NULL`.
+final class SqlIsNull extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates an IS NULL test.
+  const SqlIsNull(this.operand, {this.negated = false});
+
+  @override
+  String toString() => 'SqlIsNull($operand, negated: $negated)';
+}
+
+/// `expr [NOT] BETWEEN lower AND upper`.
+final class SqlBetween extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// The lower bound.
+  final SqlExpression lower;
+
+  /// The upper bound.
+  final SqlExpression upper;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates a BETWEEN test.
+  const SqlBetween(
+    this.operand,
+    this.lower,
+    this.upper, {
+    this.negated = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlBetween($operand, $lower, $upper, negated: $negated)';
+}
+
+/// `expr [NOT] IN (item, ...)`.
+final class SqlIn extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// The listed values.
+  final List<SqlExpression> values;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates an IN test.
+  const SqlIn(this.operand, this.values, {this.negated = false});
+
+  @override
+  String toString() => 'SqlIn($operand, $values, negated: $negated)';
+}
+
+/// `expr [NOT] LIKE pattern`.
+final class SqlLike extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// The pattern literal, unquoted.
+  final String pattern;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates a LIKE test.
+  const SqlLike(this.operand, this.pattern, {this.negated = false});
+
+  @override
+  String toString() => 'SqlLike($operand, "$pattern", negated: $negated)';
+}
+
+/// `CASE WHEN condition THEN result ... [ELSE result] END`.
+///
+/// Only the searched form is in the subset; the simple form
+/// (`CASE operand WHEN ...`) is deferred.
+final class SqlCase extends SqlExpression {
+  /// The WHEN branches, in source order.
+  final List<SqlWhen> branches;
+
+  /// The ELSE result, or null when there is no ELSE.
+  final SqlExpression? otherwise;
+
+  /// Creates a CASE expression.
+  const SqlCase(this.branches, [this.otherwise]);
+
+  @override
+  String toString() => 'SqlCase($branches, else: $otherwise)';
+}
+
+/// One `WHEN condition THEN result` branch.
+final class SqlWhen {
+  /// The branch condition.
+  final SqlExpression condition;
+
+  /// The branch result.
+  final SqlExpression result;
+
+  /// Creates a branch.
+  const SqlWhen(this.condition, this.result);
+
+  @override
+  String toString() => 'SqlWhen($condition -> $result)';
+}
+
+/// `CAST(expr AS type)` or `expr::type`.
+final class SqlCast extends SqlExpression {
+  /// The converted expression.
+  final SqlExpression operand;
+
+  /// The target type.
+  final SqlType type;
+
+  /// Creates a cast.
+  const SqlCast(this.operand, this.type);
+
+  @override
+  String toString() => 'SqlCast($operand AS $type)';
+}
+
+/// A function call, with an optional window specification.
+final class SqlFunctionCall extends SqlExpression {
+  /// The function name.
+  final SqlName name;
+
+  /// Whether the call was written with `DISTINCT`.
+  final bool distinct;
+
+  /// Whether the argument list is `*`.
+  final bool star;
+
+  /// The arguments, in source order. Empty when [star] is true.
+  final List<SqlExpression> arguments;
+
+  /// The `OVER (...)` specification, or null.
+  final SqlWindow? window;
+
+  /// Creates a function call.
+  const SqlFunctionCall(
+    this.name, {
+    this.distinct = false,
+    this.star = false,
+    this.arguments = const [],
+    this.window,
+  });
+
+  @override
+  String toString() =>
+      window == null
+          ? 'SqlFunctionCall(${name.joined}, $arguments)'
+          : 'SqlFunctionCall(${name.joined}, $arguments) OVER $window';
+}
+
+/// A window specification: `OVER (PARTITION BY ... ORDER BY ...)`.
+final class SqlWindow {
+  /// The `PARTITION BY` expressions, in source order.
+  final List<SqlExpression> partitionBy;
+
+  /// The `ORDER BY` keys, in source order.
+  final List<SqlSortKey> orderBy;
+
+  /// Creates a window specification.
+  const SqlWindow({this.partitionBy = const [], this.orderBy = const []});
+
+  @override
+  String toString() => 'SqlWindow($partitionBy, $orderBy)';
+}
+
+/// A sort direction.
+enum SqlSortDirection {
+  /// `ASC`.
+  ascending,
+
+  /// `DESC`.
+  descending,
+
+  /// Neither direction was written.
+  unspecified,
+}
+
+/// One `ORDER BY` element.
+final class SqlSortKey {
+  /// The sort expression.
+  final SqlExpression expression;
+
+  /// The direction, or [SqlSortDirection.unspecified].
+  final SqlSortDirection direction;
+
+  /// Creates a sort key.
+  const SqlSortKey(
+    this.expression, [
+    this.direction = SqlSortDirection.unspecified,
+  ]);
+
+  @override
+  String toString() => 'SqlSortKey($expression, $direction)';
+}
+
+/// One item in a select list.
+sealed class SqlSelectItem {
+  /// Allows subclass construction.
+  const SqlSelectItem();
+}
+
+/// `*` or `qualifier.*`.
+final class SqlStarItem extends SqlSelectItem {
+  /// The qualifier, or null for a bare `*`.
+  final SqlName? qualifier;
+
+  /// Creates a star item.
+  const SqlStarItem([this.qualifier]);
+
+  @override
+  String toString() =>
+      qualifier == null ? 'SqlStarItem' : 'SqlStarItem(${qualifier!.joined})';
+}
+
+/// An expression with an optional alias.
+final class SqlExpressionItem extends SqlSelectItem {
+  /// The selected expression.
+  final SqlExpression expression;
+
+  /// The alias, decoded, or null.
+  final String? alias;
+
+  /// Creates an expression item.
+  const SqlExpressionItem(this.expression, [this.alias]);
+
+  @override
+  String toString() =>
+      alias == null
+          ? 'SqlExpressionItem($expression)'
+          : 'SqlExpressionItem($expression AS $alias)';
+}
+
+/// A relation in a FROM clause.
+sealed class SqlRelation {
+  /// Allows subclass construction.
+  const SqlRelation();
+
+  /// The alias, decoded, or null.
+  String? get alias;
+}
+
+/// A table reference.
+final class SqlTable extends SqlRelation {
+  /// The table name.
+  final SqlName name;
+
+  @override
+  final String? alias;
+
+  /// Creates a table relation.
+  const SqlTable(this.name, [this.alias]);
+
+  @override
+  String toString() =>
+      alias == null
+          ? 'SqlTable(${name.joined})'
+          : 'SqlTable(${name.joined} AS $alias)';
+}
+
+/// A parenthesized query used as a relation.
+final class SqlSubquery extends SqlRelation {
+  /// The subquery.
+  final SqlSelect query;
+
+  @override
+  final String? alias;
+
+  /// Creates a subquery relation.
+  const SqlSubquery(this.query, [this.alias]);
+
+  @override
+  String toString() => 'SqlSubquery($query)';
+}
+
+/// A SELECT statement.
+final class SqlSelect {
+  /// Whether the select list was written with `DISTINCT`.
+  final bool distinct;
+
+  /// The select items, in source order.
+  final List<SqlSelectItem> items;
+
+  /// The FROM relation, or null.
+  final SqlRelation? from;
+
+  /// The WHERE condition, or null.
+  final SqlExpression? where;
+
+  /// The GROUP BY expressions, in source order.
+  final List<SqlExpression> groupBy;
+
+  /// The HAVING condition, or null.
+  final SqlExpression? having;
+
+  /// The ORDER BY keys, in source order.
+  final List<SqlSortKey> orderBy;
+
+  /// The LIMIT expression, or null.
+  final SqlExpression? limit;
+
+  /// The dialect this statement was parsed for.
+  final SqlDialect dialect;
+
+  /// Creates a statement.
+  const SqlSelect({
+    required this.dialect,
+    this.distinct = false,
+    this.items = const [],
+    this.from,
+    this.where,
+    this.groupBy = const [],
+    this.having,
+    this.orderBy = const [],
+    this.limit,
+  });
+
+  @override
+  String toString() =>
+      'SqlSelect(distinct: $distinct, items: $items, '
+      'from: $from, where: $where, groupBy: $groupBy, having: $having, '
+      'orderBy: $orderBy, limit: $limit)';
+}

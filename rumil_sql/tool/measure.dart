@@ -1,0 +1,250 @@
+/// Corpus measurements for SPIKE.md.
+///
+/// Run from the package root: `dart run tool/measure.dart`.
+library;
+
+import 'dart:io';
+
+import 'package:rumil/rumil.dart';
+import 'package:rumil_sql/rumil_sql.dart';
+import 'package:rumil_sql/src/query.dart';
+
+/// A green-tree census.
+final class GreenCensus {
+  /// Number of [GreenTree] nodes.
+  int trees = 0;
+
+  /// Number of [GreenToken] leaves.
+  int tokens = 0;
+
+  /// Number of [GreenMissing] placeholders.
+  int missing = 0;
+
+  /// Number of [GreenUnexpected] regions.
+  int unexpected = 0;
+
+  /// Total nodes.
+  int get total => trees + tokens + missing + unexpected;
+}
+
+GreenCensus census(GreenNode<SqlTok, SqlSyn> node) {
+  final result = GreenCensus();
+  final stack = <GreenNode<SqlTok, SqlSyn>>[node];
+  while (stack.isNotEmpty) {
+    final current = stack.removeLast();
+    switch (current) {
+      case GreenTree<SqlTok, SqlSyn>(:final children):
+        result.trees++;
+        stack.addAll(children);
+      case GreenToken<SqlTok, SqlSyn>():
+        result.tokens++;
+      case GreenMissing<SqlTok, SqlSyn>():
+        result.missing++;
+      case GreenUnexpected<SqlTok, SqlSyn>(:final children):
+        result.unexpected++;
+        stack.addAll(children);
+    }
+  }
+  return result;
+}
+
+/// Count AST nodes reachable from a statement.
+int astNodes(Object? value, [Set<Object>? seen]) {
+  if (value == null) return 0;
+  if (value is String || value is int || value is bool) return 1;
+  if (value is List) {
+    var total = 0;
+    for (final item in value) {
+      total += astNodes(item, seen);
+    }
+    return total;
+  }
+  if (value is SqlName) return value.parts.length;
+  if (value is SqlType) return 1 + value.parameters.length;
+  if (value is SqlSelect) {
+    return 1 +
+        astNodes(value.items) +
+        astNodes(value.from) +
+        astNodes(value.where) +
+        astNodes(value.groupBy) +
+        astNodes(value.having) +
+        astNodes(value.orderBy) +
+        astNodes(value.limit);
+  }
+  if (value is SqlExpressionItem) {
+    return 1 + astNodes(value.expression);
+  }
+  if (value is SqlStarItem) return 1;
+  if (value is SqlTable) return 1;
+  if (value is SqlSubquery) return 1 + astNodes(value.query);
+  if (value is SqlSortKey) return 1 + astNodes(value.expression);
+  if (value is SqlWindow) {
+    return 1 + astNodes(value.partitionBy) + astNodes(value.orderBy);
+  }
+  if (value is SqlWhen) {
+    return 1 + astNodes(value.condition) + astNodes(value.result);
+  }
+  if (value is SqlUnary) return 1 + astNodes(value.operand);
+  if (value is SqlBinary) {
+    return 1 + astNodes(value.left) + astNodes(value.right);
+  }
+  if (value is SqlIsNull) return 1 + astNodes(value.operand);
+  if (value is SqlBetween) {
+    return 1 +
+        astNodes(value.operand) +
+        astNodes(value.lower) +
+        astNodes(value.upper);
+  }
+  if (value is SqlIn) {
+    return 1 + astNodes(value.operand) + astNodes(value.values);
+  }
+  if (value is SqlLike) return 1 + astNodes(value.operand);
+  if (value is SqlCase) {
+    return 1 + astNodes(value.branches) + astNodes(value.otherwise);
+  }
+  if (value is SqlCast) {
+    return 1 + astNodes(value.operand) + astNodes(value.type);
+  }
+  if (value is SqlFunctionCall) {
+    return 1 + astNodes(value.arguments) + astNodes(value.window);
+  }
+  return 1;
+}
+
+void main() {
+  final files =
+      Directory('test/corpus')
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.sql'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+  final sources = [for (final f in files) f.readAsStringSync()];
+
+  // Warm up the JIT with the whole corpus.
+  for (var i = 0; i < 50; i++) {
+    for (final source in sources) {
+      parseSql(source);
+    }
+  }
+
+  const reps = 200;
+  final parseStopwatch = Stopwatch()..start();
+  for (var i = 0; i < reps; i++) {
+    for (final source in sources) {
+      parseSql(source);
+    }
+  }
+  parseStopwatch.stop();
+
+  final grammar = SqlGrammar(SqlDialect.spark);
+  for (var i = 0; i < 50; i++) {
+    for (final source in sources) {
+      grammar.document.run(source);
+    }
+  }
+  final greenStopwatch = Stopwatch()..start();
+  for (var i = 0; i < reps; i++) {
+    for (final source in sources) {
+      grammar.document.run(source);
+    }
+  }
+  greenStopwatch.stop();
+
+  // Per-file timing for one pass, after warm-up.
+  final perFile = <String, int>{};
+  for (var i = 0; i < sources.length; i++) {
+    final stopwatch = Stopwatch()..start();
+    for (var r = 0; r < 50; r++) {
+      parseSql(sources[i]);
+    }
+    stopwatch.stop();
+    perFile[files[i].path.split('/').last] = stopwatch.elapsedMicroseconds;
+  }
+  final sorted =
+      perFile.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+  stdout.writeln(
+    'per query (50 runs each): fastest ${sorted.first.key} '
+    '${(sorted.first.value / 50).toStringAsFixed(1)}us, slowest '
+    '${sorted.last.key} ${(sorted.last.value / 50).toStringAsFixed(1)}us',
+  );
+
+  final totalParses = reps * sources.length;
+  final perQueryUs = parseStopwatch.elapsedMicroseconds / totalParses;
+  final perGreenUs = greenStopwatch.elapsedMicroseconds / totalParses;
+  stdout.writeln('corpus files: ${sources.length}');
+  stdout.writeln('parses: $totalParses (${reps}x)');
+  stdout.writeln(
+    'parse+lower: total ${parseStopwatch.elapsedMicroseconds}us, '
+    'per query ${perQueryUs.toStringAsFixed(1)}us',
+  );
+  stdout.writeln(
+    'green only:  total ${greenStopwatch.elapsedMicroseconds}us, '
+    'per query ${perGreenUs.toStringAsFixed(1)}us',
+  );
+  stdout.writeln(
+    'lowering share: '
+    '${((perQueryUs - perGreenUs) / perQueryUs * 100).toStringAsFixed(1)}%',
+  );
+
+  final single = Stopwatch()..start();
+  parseSql(sources.first);
+  single.stop();
+  stdout.writeln(
+    'first parse of ${files.first.path}: ${single.elapsedMicroseconds}us',
+  );
+
+  // Node census over the corpus.
+  var trees = 0;
+  var tokens = 0;
+  var missing = 0;
+  var unexpected = 0;
+  var sourceChars = 0;
+  var astTotal = 0;
+  var lexemeTotal = 0;
+  for (final source in sources) {
+    final parsed = parseSql(source).valueOrNull!;
+    final c = census(parsed.green);
+    trees += c.trees;
+    tokens += c.tokens;
+    missing += c.missing;
+    unexpected += c.unexpected;
+    sourceChars += source.length;
+    astTotal += astNodes(parsed.ast);
+    lexemeTotal += _lexemeCount(parsed.green);
+  }
+  stdout.writeln(
+    'green: $trees trees, $tokens tokens, $missing missing, $unexpected '
+    'unexpected (${trees + tokens + missing + unexpected} nodes over '
+    '$sourceChars chars)',
+  );
+  stdout.writeln('ast: $astTotal nodes');
+  stdout.writeln('lexemes: $lexemeTotal');
+
+  const representative =
+      'SELECT col1 AS a, count(*) * 1.0 / sum(count(*)) OVER () AS ratio '
+      'FROM wwa_data GROUP BY col1 ORDER BY a DESC';
+  final parsed = parseSql(representative).valueOrNull!;
+  final c = census(parsed.green);
+  stdout.writeln('representative: $representative');
+  stdout.writeln(
+    '  chars ${representative.length}, green ${c.total} '
+    '(${c.trees} trees, ${c.tokens} tokens), ast ${astNodes(parsed.ast)}',
+  );
+  final lexemes = _lexemeCount(parsed.green);
+  stdout.writeln('  lexemes $lexemes');
+}
+
+int _lexemeCount(GreenNode<SqlTok, SqlSyn> node) {
+  var count = 0;
+  final stack = <GreenNode<SqlTok, SqlSyn>>[node];
+  while (stack.isNotEmpty) {
+    final current = stack.removeLast();
+    if (current is GreenTree<SqlTok, SqlSyn> && current.kind == SqlSyn.token) {
+      count++;
+      continue;
+    }
+    if (current is GreenTree<SqlTok, SqlSyn>) stack.addAll(current.children);
+  }
+  return count;
+}
