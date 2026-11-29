@@ -4,6 +4,7 @@ library;
 import 'green_cache.dart';
 import 'location.dart';
 import 'memo.dart';
+import 'result.dart';
 
 /// Mutable state carried through a parse.
 ///
@@ -22,6 +23,12 @@ final class ParserState {
   final String input;
 
   int _offset;
+
+  /// A second error-merge channel alongside `_mergeFailures` in the
+  /// interpreter: `Or` merges alternatives where they meet, while this record
+  /// survives a discarded alternative and can be consulted by the final
+  /// failure.
+  Failure<Object?, Object?>? _furthestBacktrackedFailure;
 
   /// Memo table for left-recursion-enabled parsers.
   late final MemoTable memo = MemoTable();
@@ -51,6 +58,39 @@ final class ParserState {
 
   /// Current position as a [Location].
   Location get location => Location(input, _offset);
+
+  /// Failure furthest past an iteration boundary where a repetition parser
+  /// (`many`, `many1`, `skipMany`) stopped. Consulted only if the overall
+  /// parse fails.
+  Failure<Object?, Object?>? get furthestBacktrackedFailure =>
+      _furthestBacktrackedFailure;
+
+  /// Retains a farther failed repetition attempt. Does not change whether the
+  /// parse succeeds or what it produces; it only changes the returned
+  /// [Failure] when consulted.
+  ///
+  /// A failure at the same offset as the retained one is dropped: repeated
+  /// backtracking to one position (chained `many` parsers, for example)
+  /// would otherwise keep one error per repetition.
+  void recordBacktrackedFailure(Failure<Object?, Object?> failure) {
+    final previous = _furthestBacktrackedFailure;
+    if (previous == null ||
+        failure.furthest.offset > previous.furthest.offset) {
+      _furthestBacktrackedFailure = failure;
+    }
+  }
+
+  /// Snapshot of [furthestBacktrackedFailure] for parsers whose inner failure
+  /// is a peek rather than an alternative (`lookAhead`, `notFollowedBy`).
+  /// `optional`, `recover` and `attempt` keep the record, consistent with the
+  /// farthest-error policy.
+  Failure<Object?, Object?>? saveBacktrackedFailure() =>
+      _furthestBacktrackedFailure;
+
+  /// Restore a snapshot taken by [saveBacktrackedFailure].
+  void restoreBacktrackedFailure(Failure<Object?, Object?>? failure) {
+    _furthestBacktrackedFailure = failure;
+  }
 
   /// True if all input has been consumed.
   bool get atEnd => _offset >= input.length;

@@ -22,13 +22,33 @@ import 'state.dart';
 /// Stack-safe for arbitrarily deep FlatMap/Map/Zip chains.
 Result<E, A> run<E, A>(Parser<E, A> parser, String input) {
   final state = ParserState(input);
-  return interpretI(parser, state);
+  return _preferFurthestBacktrackedFailure(interpretI(parser, state), state);
 }
 
 /// Run without the trampoline (direct recursion).
 Result<E, A> runRecursive<E, A>(Parser<E, A> parser, String input) {
   final state = ParserState(input);
-  return interpretI(parser, state);
+  return _preferFurthestBacktrackedFailure(interpretI(parser, state), state);
+}
+
+Result<E, A> _preferFurthestBacktrackedFailure<E, A>(
+  Result<E, A> result,
+  ParserState state,
+) {
+  if (result case Failure<E, A>(:final errorThunk, :final furthest)) {
+    final backtracked = state.furthestBacktrackedFailure;
+    if (backtracked != null && backtracked.furthest.offset > furthest.offset) {
+      // Every composite preserves E (FlatMap, Map, Or) and Attempt yields
+      // Never and cannot fail, so this cast cannot fail at runtime; it stays
+      // lazy like the thunk it wraps.
+      return Failure<E, A>(
+        () => backtracked.errorThunk().cast<E>(),
+        backtracked.furthest,
+      );
+    }
+    return Failure<E, A>(errorThunk, furthest);
+  }
+  return result;
 }
 
 // ===========================================================================
@@ -264,19 +284,23 @@ final class _ContAttempt extends _Cont {
 }
 
 /// Awaiting the inner parser of a `LookAhead`. Always restores the offset; on
-/// success/partial yields the value with zero consumed.
+/// success/partial yields the value with zero consumed. The recorded
+/// backtracked failure is restored as well, so a failed repetition inside the
+/// lookahead cannot supply the final diagnostic location.
 final class _ContLookAhead extends _Cont {
   final int snapshot;
+  final Failure<Object?, Object?>? failureSnapshot;
   final _Cont next;
-  const _ContLookAhead(this.snapshot, this.next);
+  const _ContLookAhead(this.snapshot, this.failureSnapshot, this.next);
 }
 
 /// Awaiting the inner parser of a `NotFollowedBy`. Always restores; inverts
-/// success/failure.
+/// success/failure. The recorded backtracked failure is restored as well.
 final class _ContNotFollowedBy extends _Cont {
   final int snapshot;
+  final Failure<Object?, Object?>? failureSnapshot;
   final _Cont next;
-  const _ContNotFollowedBy(this.snapshot, this.next);
+  const _ContNotFollowedBy(this.snapshot, this.failureSnapshot, this.next);
 }
 
 /// Awaiting the primary parser of a `RecoverWith`. On failure, restore and run
@@ -611,12 +635,20 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
         continue eval;
 
       case LookAhead<dynamic, dynamic>(:final parser):
-        cont = _ContLookAhead(state.save(), cont);
+        cont = _ContLookAhead(
+          state.save(),
+          state.saveBacktrackedFailure(),
+          cont,
+        );
         currentParser = parser;
         continue eval;
 
       case NotFollowedBy(:final parser):
-        cont = _ContNotFollowedBy(state.save(), cont);
+        cont = _ContNotFollowedBy(
+          state.save(),
+          state.saveBacktrackedFailure(),
+          cont,
+        );
         currentParser = parser;
         continue eval;
 
@@ -1033,8 +1065,19 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
             currentParser = element;
             continue eval;
           }
-          // Failure: end of repetition. Reify the accumulator to its real
-          // element type (null for SkipMany, whose value is `void`).
+          // Failure ends repetition. Retain a farther failure so a final parse
+          // error can report the most useful location without changing the
+          // parser's backtracking behavior.
+          if (result case Failure<Object?, Object?>(:final furthest)) {
+            // A simple element cannot consume on failure, so it can never
+            // advance `furthest` past the iteration start; only complex
+            // elements record.
+            if (!simple && furthest.offset > iterSnapshot) {
+              state.recordBacktrackedFailure(result);
+            }
+          }
+          // Reify the accumulator to its real element type (null for SkipMany,
+          // whose value is `void`).
           if (!simple) state.restore(iterSnapshot);
           final value = (acc == null || rebuild == null) ? null : rebuild(acc);
           if (errThunks.isEmpty) {
@@ -1094,6 +1137,8 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
             continue eval;
           }
           // Failure on the mandatory first element: propagate.
+          // No record: the mandatory first element failed, so the repetition
+          // itself fails with that failure and its furthest is already exact.
           cont = next;
           continue apply;
 
@@ -1182,8 +1227,13 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
           cont = next;
           continue apply;
 
-        case _ContLookAhead(:final snapshot, :final next):
+        case _ContLookAhead(
+          :final snapshot,
+          :final failureSnapshot,
+          :final next,
+        ):
           state.restore(snapshot);
+          state.restoreBacktrackedFailure(failureSnapshot);
           if (result case Success<Object?, Object?>(:final value)) {
             result = Success<Object?, Object?>(value, 0);
           } else if (result case Partial<Object?, Object?>(
@@ -1195,8 +1245,13 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
           cont = next;
           continue apply;
 
-        case _ContNotFollowedBy(:final snapshot, :final next):
+        case _ContNotFollowedBy(
+          :final snapshot,
+          :final failureSnapshot,
+          :final next,
+        ):
           state.restore(snapshot);
+          state.restoreBacktrackedFailure(failureSnapshot);
           if (result is! Failure<Object?, Object?>) {
             final loc = state.location;
             result = Failure<Object?, Object?>(

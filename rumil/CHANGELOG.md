@@ -1,3 +1,15 @@
+## Unreleased
+
+### Changed — diagnostics
+
+- A failed parse now reports the furthest failure recorded by a repetition
+  that stopped after consuming input (`many`, `many1`, `skipMany`). Errors
+  such as `ab?` point at the bad element rather than the start of the
+  repetition. Repeated stops at one offset keep only the first record, so
+  chained `many` parsers no longer report one identical error per repetition.
+  Failures inside `lookAhead` and `notFollowedBy` are not recorded: a
+  lookahead that succeeds leaves no diagnostic behind.
+
 ## 0.11.0
 
 Version aligned with the rumil-dart family 0.11.0 release. No functional

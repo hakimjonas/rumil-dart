@@ -732,7 +732,7 @@ void _resolveSubstitution(
   void Function(Object?) sink,
   _ResolveCtx ctx,
 ) {
-  _tryLookup(p, sub, sub.path.split('.'), 0, sink, ctx);
+  _tryLookup(p, sub, sub.pathSegments, 0, sink, ctx);
 }
 
 /// Try each lookup prefix in order; on total miss fall back to the
@@ -747,8 +747,9 @@ void _tryLookup(
 ) {
   if (prefixIndex >= p.lookupPrefixes.length) {
     final env = ctx.config.environment;
-    if (env != null && env.containsKey(sub.path)) {
-      sink(env[sub.path]);
+    final envPath = sub.pathSegments.join('.');
+    if (env != null && env.containsKey(envPath)) {
+      sink(env[envPath]);
       return;
     }
     if (sub.optional) {

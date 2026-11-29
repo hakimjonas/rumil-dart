@@ -18,6 +18,8 @@
 /// call-stack growth.
 library;
 
+import 'dart:convert' show jsonDecode;
+
 import 'package:rumil/rumil.dart';
 
 import 'ast/hocon.dart';
@@ -54,21 +56,19 @@ final Parser<ParseError, String> _hspace = satisfy(
 
 final Parser<ParseError, List<String>> _hspaces = _hspace.many;
 
-/// HOCON newline: `\n`, `\r\n`, or `\r`.
-final Parser<ParseError, void> _newline = stringIn([
-  '\r\n',
-  '\n',
-  '\r',
-]).as<void>(null);
-
 /// A comment: `# ...` or `// ...` running to end of line.
-final Parser<ParseError, void> _comment = (char('#') | string('//'))
-    .skipThen(satisfy((c) => c != '\n' && c != '\r', 'comment character').many)
-    .as<void>(null);
+final Parser<ParseError, String> _comment = (char('#') | string('//')).thenSkip(
+  satisfy((c) => c != '\n' && c != '\r', 'comment character').skipMany,
+);
+
+/// One whitespace character or one comment, for [_junk].
+final Parser<ParseError, String> _junkUnit = firstCharChoice<String>({
+  ' \t\n\r': satisfy(_isWsChar, 'whitespace'),
+  '#/': _comment,
+});
 
 /// Inter-token junk: any amount of whitespace, newlines, and comments.
-final Parser<ParseError, void> _junk =
-    (_hspace.as<void>(null) | _newline | _comment).many.as<void>(null);
+final Parser<ParseError, void> _junk = _junkUnit.skipMany;
 
 // ---- Character classes ----
 
@@ -98,6 +98,11 @@ bool _isForbidden(String c) => switch (c) {
 
 bool _isWsChar(String c) => c == ' ' || c == '\t' || c == '\n' || c == '\r';
 
+/// A slash that is not the first character of a `//` comment.
+final Parser<ParseError, String> _slash = char(
+  '/',
+).skipThen(char('/').notFollowedBy).as<String>('/');
+
 /// One character of an unquoted string: never a forbidden character,
 /// never whitespace, and never the start of a `//` comment.
 final Parser<ParseError, String> _unquotedChar =
@@ -105,14 +110,16 @@ final Parser<ParseError, String> _unquotedChar =
       (c) => !_isForbidden(c) && !_isWsChar(c) && c != '/',
       'unquoted string character',
     ) |
-    char('/').skipThen(char('/').notFollowedBy).as<String>('/');
+    _slash;
 
 /// One character of an unquoted key: like an unquoted string character
 /// but `.` is reserved as the path separator.
-final Parser<ParseError, String> _keyChar = satisfy(
-  (c) => !_isForbidden(c) && !_isWsChar(c) && c != '/' && c != '.',
-  'key character',
-);
+final Parser<ParseError, String> _keyChar =
+    satisfy(
+      (c) => !_isForbidden(c) && !_isWsChar(c) && c != '/' && c != '.',
+      'key character',
+    ) |
+    _slash;
 
 // ---- Strings ----
 
@@ -243,30 +250,131 @@ final Parser<ParseError, _Tok> _unquotedToken = (digit() | char('-'))
       return _Tok(HoconString(s), s);
     });
 
+// ---- Path expressions ----
+
+final class _ParsedPath {
+  final String text;
+  final List<String> segments;
+
+  const _ParsedPath(this.text, this.segments);
+}
+
+/// One or more unquoted key characters, as raw source text.
+final Parser<ParseError, String> _keyChars = _keyChar.many1.capture;
+
+/// One path atom as raw source text: a quoted string (quotes included) or
+/// a run of unquoted key characters.
+final Parser<ParseError, String> _pathAtom = _quotedString.capture | _keyChars;
+
+/// One path segment: optional leading whitespace, one atom, then any mix of
+/// atoms and whitespace. Kept as raw source text; [_decodeSegment] produces
+/// the lookup value. The required atom is what makes an empty segment a
+/// parse failure rather than a value-validated special case.
+final Parser<ParseError, String> _pathSegment =
+    _hspace.skipMany
+        .skipThen(_pathAtom)
+        .thenSkip((_pathAtom | _hspace).skipMany)
+        .capture;
+
+/// Raw source text of each path segment, in order.
+final Parser<ParseError, List<String>> _pathRaws = _hspace.skipMany
+    .skipThen(_pathSegment)
+    .flatMap(
+      (first) => char('.').skipThen(_pathSegment).many.map((rest) {
+        if (rest.isEmpty) return <String>[_trimTrailingHspace(first)];
+        rest
+          ..insert(0, first)
+          ..[rest.length - 1] = _trimTrailingHspace(rest.last);
+        return rest;
+      }),
+    );
+
+/// Parse a HOCON path expression: concatenated atoms within a segment, dots
+/// outside quotes separating segments, whitespace within a segment preserved.
+/// A dot not followed by a segment fails at the offending token.
+final Parser<ParseError, _ParsedPath> _pathExpression = _pathRaws.map(
+  (raws) => _ParsedPath(raws.join('.'), _segmentValues(raws)),
+);
+
+List<String> _segmentValues(List<String> raws) => [
+  for (final raw in raws) _decodeSegment(raw),
+];
+
+/// Strip whitespace at the end of the final segment; there it belongs to the
+/// separator region, unlike whitespace adjacent to a dot.
+String _trimTrailingHspace(String raw) {
+  var end = raw.length;
+  while (end > 0) {
+    final c = raw.codeUnitAt(end - 1);
+    if (c != 0x20 && c != 0x09) break;
+    end--;
+  }
+  return end == raw.length ? raw : raw.substring(0, end);
+}
+
+/// Decode a raw segment: quoted runs are JSON-decoded, unquoted runs are
+/// taken literally. The scanner that produced the segment only accepts
+/// JSON-format quoted strings, so jsonDecode is safe on every quoted slice,
+/// including `\uXXXX` escapes.
+String _decodeSegment(String raw) {
+  if (!raw.contains('"')) return raw;
+  final out = StringBuffer();
+  var i = 0;
+  while (true) {
+    final quote = raw.indexOf('"', i);
+    if (quote < 0) {
+      out.write(raw.substring(i));
+      return out.toString();
+    }
+    if (quote > i) out.write(raw.substring(i, quote));
+    var end = quote + 1;
+    while (raw[end] != '"') {
+      end += raw[end] == r'\' ? 2 : 1;
+    }
+    out.write(jsonDecode(raw.substring(quote, end + 1)));
+    i = end + 1;
+  }
+}
+
 // ---- Substitutions ----
 
-/// A dotted path inside `${...}`: quoted or unquoted segments joined
-/// with `.`, no whitespace, no substitutions.
-final Parser<ParseError, String> _subPath = _pathSegment
-    .sepBy1(char('.'))
-    .map((segs) => segs.join('.'));
-
-final Parser<ParseError, String> _pathSegment =
-    _quotedString | _keyChar.many1.map((cs) => cs.join());
-
-final Parser<ParseError, _Tok> _substitutionToken = (string(
-          r'${?',
-        ).map((_) => true) |
-        string(r'${').map((_) => false))
-    .zip(_subPath)
-    .thenSkip(char('}'))
-    .map((pair) => _Tok(HoconSubstitution(pair.$2, optional: pair.$1), null));
+final Parser<ParseError, _Tok> _substitutionToken =
+    (string(r'${?').map((_) => true) | string(r'${').map((_) => false))
+        .zip(_pathExpression)
+        .thenSkip(char('}'))
+        .map(
+          (pair) => _Tok(
+            HoconSubstitution(
+              pair.$2.text,
+              optional: pair.$1,
+              pathSegments: pair.$2.segments,
+            ),
+            null,
+          ),
+        );
 
 // ---- Keys ----
 
-/// A dotted key path: `a`, `a.b.c`, `a."b.c"`. Split into segments.
+/// A key path with no whitespace inside a segment: plain atoms separated by
+/// dots. Abandoned when whitespace or a dot continues the path, which only
+/// the whitespace-capable parser can handle.
+final Parser<ParseError, List<String>> _plainKeyPath = (_quotedString |
+        _keyChar.many1.capture)
+    .sepBy1(char('.'))
+    .thenSkip(_hspace.skipMany)
+    .thenSkip(satisfy(_continuesPath, 'path continuation').notFollowedBy);
+
+/// Whether [c] can continue a path segment right after a plain atom:
+/// another dotted segment, a quoted atom, or whitespace concatenation.
+/// A `/` never continues here: a single slash belongs to the atom, so one at
+/// this position can only start a `//` comment.
+bool _continuesPath(String c) =>
+    c == '.' || c == '"' || (!_isForbidden(c) && !_isWsChar(c) && c != '/');
+
+/// A key path expression. Dots outside quotes split segments; whitespace
+/// concatenation within a segment is preserved.
 final Parser<ParseError, List<String>> _keyPath =
-    (_quotedString | _keyChar.many1.map((cs) => cs.join())).sepBy1(char('.'));
+    _plainKeyPath | _pathRaws.map(_segmentValues);
 
 // ---- Values ----
 
@@ -282,6 +390,13 @@ final Parser<ParseError, _Tok> _objectToken = char('{')
     .thenSkip(char('}'))
     .map((entries) => _Tok(HoconObject(entries), null));
 
+/// A comma at an element-start position: two commas in a row have no value
+/// between them. Reports the comma rather than the following `]`.
+final Parser<ParseError, void> _noDoubledComma = char(',')
+    .lookAhead
+    .notFollowedBy
+    .expect('Unexpected comma in array; add a value here or remove the comma.');
+
 /// A bracketed array token: `[ elements ]`. Elements are separated by
 /// commas and/or newlines; non-newline whitespace between two simple
 /// values concatenates them instead of separating elements.
@@ -289,6 +404,7 @@ final Parser<ParseError, _Tok> _arrayToken = char('[')
     .skipThen(_junk)
     // defer breaks the static-initialization cycle through _value.
     .skipThen(defer(() => _elements))
+    .thenSkip(_noDoubledComma)
     .thenSkip(_junk)
     .thenSkip(char(']'))
     .map((elements) => _Tok(HoconArray(elements), null));
@@ -392,23 +508,27 @@ final Parser<ParseError, HoconEntry> _assignment = _keyPath.flatMap(_afterKey);
 
 Parser<ParseError, HoconEntry> _afterKey(List<String> path) {
   // `a += b` desugars to `a = ${?a} [b]`.
-  final append = _hspaces
-      .as<void>(null)
-      .skipThen(string(r'+='))
+  final appendToken = string(r'+=');
+  final append = _junk
+      .skipThen(appendToken)
       .skipThen(_junk)
       .skipThen(_value)
       .map(
         (v) => HoconAssignment(
           path,
           HoconConcat([
-            HoconSubstitution(path.join('.'), optional: true),
+            HoconSubstitution(
+              path.join('.'),
+              optional: true,
+              pathSegments: path,
+            ),
             HoconArray([v]),
           ]),
         ),
       );
-  final separator = _hspaces
-      .as<void>(null)
-      .skipThen(char('=') | char(':'))
+  final separatorToken = char('=') | char(':');
+  final separator = _junk
+      .skipThen(separatorToken)
       .skipThen(_junk)
       .skipThen(_value)
       .map((v) => HoconAssignment(path, v));
@@ -453,11 +573,17 @@ final Parser<ParseError, List<HoconValue>> _elements = defer(() => _value)
 /// Root: junk, then a braced object, a bracketed array, or an unbraced
 /// object body (which also covers the empty document as an empty root
 /// object), then junk, then end of input.
+///
+/// A leading `{` or `[` dispatches to the matching structural root, so a
+/// failure inside it (an unclosed brace, a doubled comma) is reported at
+/// the structural token instead of being replaced by the empty unbraced
+/// body.
 final Parser<ParseError, HoconValue> _document = _junk
     .skipThen(
-      _bracedRoot |
-          _bracketedRoot |
-          _fields.map((entries) => HoconObject(entries) as HoconValue),
+      firstCharChoice<HoconValue>(
+        {'{': _bracedRoot, '[': _bracketedRoot},
+        fallback: _fields.map((entries) => HoconObject(entries) as HoconValue),
+      ),
     )
     .thenSkip(_junk)
     .thenSkip(eof());
@@ -472,6 +598,7 @@ final Parser<ParseError, HoconValue> _bracedRoot = char('{')
 final Parser<ParseError, HoconValue> _bracketedRoot = char('[')
     .skipThen(_junk)
     .skipThen(_elements)
+    .thenSkip(_noDoubledComma)
     .thenSkip(_junk)
     .thenSkip(char(']'))
     .map((elements) => HoconArray(elements) as HoconValue);

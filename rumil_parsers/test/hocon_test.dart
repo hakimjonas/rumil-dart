@@ -114,6 +114,71 @@ void main() {
       expect(resolved_('"include" = 1'), {'include': 1});
     });
 
+    test('unquoted path keys may contain single slashes', () {
+      expect(resolved_('/a/b/c = 42, x/y/z : 32'), {'/a/b/c': 42, 'x/y/z': 32});
+      expect(resolved_('source/path = 1\ncopy = \${source/path}'), {
+        'source/path': 1,
+        'copy': 1,
+      });
+    });
+
+    test('path expressions concatenate whitespace and quoted segments', () {
+      expect(resolved_('a b c : 42'), {'a b c': 42});
+      expect(resolved_('a . b : 42'), {
+        'a ': {' b': 42},
+      });
+      expect(resolved_('a."b.c".d = 1'), {
+        'a': {
+          'b.c': {'d': 1},
+        },
+      });
+      expect(resolved_('foo"10.0" = 1'), {'foo10.0': 1});
+    });
+
+    test('whitespace adjacent to a dot stays in the segment', () {
+      expect(resolved_('a .b : 42'), {
+        'a ': {'b': 42},
+      });
+      expect(resolved_('a. b : 42'), {
+        'a': {' b': 42},
+      });
+    });
+
+    test('quoted path atoms decode escapes', () {
+      expect(resolved_('a."b\\u0041c" = 1\nx = \${a."b\\u0041c"}'), {
+        'a': {'bAc': 1},
+        'x': 1,
+      });
+    });
+
+    test('path errors point at the offending token', () {
+      void expectOffset(String source, int offset) {
+        final failure = parseHocon(source) as Failure<ParseError, HoconValue>;
+        expect(failure.furthest.offset, offset, reason: source);
+        expect(failure.errors.first.location.offset, offset, reason: source);
+      }
+
+      expectOffset('a..b = 1', 2);
+      expectOffset('a. = 1', 3);
+      expectOffset('a = \${ b.}', 9);
+    });
+
+    test('substitution paths retain quoted dots and concatenate spaces', () {
+      expect(resolved_('a."b.c" = 42\nx = \${a."b.c"}'), {
+        'a': {'b.c': 42},
+        'x': 42,
+      });
+      expect(resolved_('"a b" = 42\nx = \${a b}'), {'a b': 42, 'x': 42});
+    });
+
+    test('comments may separate a key path from its field separator', () {
+      expect(resolved_('foo # before separator\n= 10'), {'foo': 10});
+      expect(resolved_('foo\n# before separator\n= 10'), {'foo': 10});
+      expect(resolved_('foo // before separator\n= 10'), {'foo': 10});
+      parseFails_('foo # no separator\nbar = 10');
+      parseFails_('foo // no separator\nbar = 10');
+    });
+
     test('dotted keys expand to nested objects', () {
       expect(resolved_('a.b.c = 1'), {
         'a': {
@@ -146,6 +211,9 @@ void main() {
     test('+= can be the first mention', () {
       expect(resolved_('a += 2'), {
         'a': [2],
+      });
+      expect(resolved_('a += 1\na += 2'), {
+        'a': [1, 2],
       });
     });
 
@@ -193,6 +261,24 @@ void main() {
       parseFails_('[1,2,3,,]');
     });
 
+    test(
+      'doubled comma reports an actionable array error at the separator',
+      () {
+        const source = 'a = [1,,2]';
+        final result = parseHocon(source);
+        final failure = result as Failure<ParseError, HoconValue>;
+        final expectedOffset = source.indexOf(',,') + 1;
+        final error = failure.errors.whereType<CustomError>().single;
+
+        expect(failure.furthest.offset, expectedOffset);
+        expect(error.location.offset, expectedOffset);
+        expect(
+          error.message,
+          'Unexpected comma in array; add a value here or remove the comma.',
+        );
+      },
+    );
+
     test('omitted separator before object', () {
       expect(resolved_('a { b = 1 }'), {
         'a': {'b': 1},
@@ -215,6 +301,41 @@ void main() {
           [2, 3],
         ],
       });
+    });
+  });
+
+  group('HOCON: root-level error locations', () {
+    test('doubled comma in a root array reports the comma', () {
+      const source = '[1,,2]';
+      final failure = parseHocon(source) as Failure<ParseError, HoconValue>;
+      final error = failure.errors.whereType<CustomError>().single;
+
+      expect(failure.furthest.offset, 3);
+      expect(error.location.offset, 3);
+      expect(
+        error.message,
+        'Unexpected comma in array; add a value here or remove the comma.',
+      );
+    });
+
+    test('unclosed root array reports the closing bracket', () {
+      const source = '[1';
+      final failure = parseHocon(source) as Failure<ParseError, HoconValue>;
+      final error = failure.errors.first;
+
+      expect(failure.furthest.offset, 2);
+      expect(error.location.offset, 2);
+      expect(error.toString(), contains("']'"));
+    });
+
+    test('unclosed root object reports the closing brace', () {
+      const source = '{a=1';
+      final failure = parseHocon(source) as Failure<ParseError, HoconValue>;
+      final error = failure.errors.first;
+
+      expect(failure.furthest.offset, 4);
+      expect(error.location.offset, 4);
+      expect(error.toString(), contains("'}'"));
     });
   });
 
@@ -308,6 +429,7 @@ void main() {
     test('optional substitution in concatenation is empty', () {
       expect(resolved_('a = \${?nope}foo'), {'a': 'foo'});
       expect(resolved_('a = \${?nope}\${?nope2}'), <String, Object?>{});
+      expect(resolved_('a = \${?missing} b'), {'a': ' b'});
     });
 
     test('mutual cycles are detected', () {

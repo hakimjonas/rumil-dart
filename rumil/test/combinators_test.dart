@@ -94,6 +94,97 @@ void main() {
     });
   });
 
+  group('many', () {
+    test('retains the furthest failed element location for final errors', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      expect(
+        (result as Failure<ParseError, List<(String, String)>>).furthest.offset,
+        2,
+      );
+    });
+
+    test('chained many records one error per offset', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.thenSkip(item.many).thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      final failure = result as Failure<ParseError, List<(String, String)>>;
+      expect(failure.furthest.offset, 2);
+      expect(failure.errors, hasLength(1));
+    });
+
+    test('a final failure at the recorded offset wins', () {
+      final item = string('ab').zip(char('!'));
+      final other = string('ab').zip(char('#'));
+      final result = item.many.thenSkip(other).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      final failure = result as Failure<ParseError, List<(String, String)>>;
+      expect(failure.furthest.offset, 2);
+      expect(failure.errors, hasLength(1));
+      expect(failure.errors.single.toString(), contains("'#'"));
+      expect(failure.errors.single.toString(), isNot(contains("'!'")));
+    });
+
+    test('skipMany records a complex element failure', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.skipMany.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, void>>());
+      final failure = result as Failure<ParseError, void>;
+      expect(failure.furthest.offset, 2);
+      expect(failure.errors, hasLength(1));
+      expect(failure.errors.single.toString(), contains("'!'"));
+    });
+  });
+
+  group('lookahead diagnostics', () {
+    test('lookAhead does not leak a backtracked failure', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.lookAhead.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      final failure = result as Failure<ParseError, List<(String, String)>>;
+      expect(failure.furthest.offset, 0);
+      expect(failure.errors.single, isA<CustomError>());
+      expect(
+        (failure.errors.single as CustomError).message,
+        'Expected end of input',
+      );
+    });
+
+    test('notFollowedBy does not leak a backtracked failure', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.notFollowedBy.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, void>>());
+      final failure = result as Failure<ParseError, void>;
+      expect(failure.furthest.offset, 0);
+      expect(failure.errors.single, isA<CustomError>());
+      expect(
+        (failure.errors.single as CustomError).message,
+        'Unexpected success',
+      );
+    });
+
+    test('nested lookAhead does not leak a backtracked failure', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.lookAhead.lookAhead.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      final failure = result as Failure<ParseError, List<(String, String)>>;
+      expect(failure.furthest.offset, 0);
+      expect(failure.errors.single, isA<CustomError>());
+      expect(
+        (failure.errors.single as CustomError).message,
+        'Expected end of input',
+      );
+    });
+  });
+
   group('capture', () {
     test('captures consumed input as string', () {
       final p = digit().many1.capture;
