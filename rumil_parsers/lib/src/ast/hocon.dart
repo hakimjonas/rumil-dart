@@ -240,24 +240,38 @@ final class HoconIncludeEntry extends HoconEntry {
 /// failing: the field is omitted, the array element dropped, or the
 /// substitution contributes nothing to a string concatenation.
 final class HoconSubstitution extends HoconValue {
-  /// The dotted path as written in the source.
+  /// The path text, retained for diagnostics and environment lookup.
   final String path;
+
+  /// Parsed path elements. This preserves quoted dots and whitespace
+  /// concatenation that cannot be represented by splitting [path] on `.`.
+  /// Manually-constructed substitutions may omit this and use a dotted [path].
+  final List<String>? _pathSegments;
+
+  /// The path elements used for configuration lookup.
+  List<String> get pathSegments => _pathSegments ?? path.split('.');
 
   /// True for the `${?path}` form.
   final bool optional;
 
   /// Creates a substitution.
-  const HoconSubstitution(this.path, {required this.optional});
+  const HoconSubstitution(
+    this.path, {
+    required this.optional,
+    List<String>? pathSegments,
+  }) : _pathSegments = pathSegments;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is HoconSubstitution &&
           other.path == path &&
-          other.optional == optional;
+          other.optional == optional &&
+          _stringListsEqual(other.pathSegments, pathSegments);
 
   @override
-  int get hashCode => Object.hash('hocon-sub', path, optional);
+  int get hashCode =>
+      Object.hash('hocon-sub', path, optional, Object.hashAll(pathSegments));
 
   @override
   String toString() => 'HoconSubstitution($path${optional ? ' ?' : ''})';

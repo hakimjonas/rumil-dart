@@ -184,9 +184,9 @@ void main() {
 
     // "Because path expressions work like value concatenations, you can
     // have whitespace in keys: `a b c : 42` is equivalent to
-    // `\"a b c\" : 42`." — v1 does not support whitespace-concatenated
-    // key elements; quoted keys cover the practical case.
-    test('quoted keys with whitespace', () {
+    // `\"a b c\" : 42`."
+    test('whitespace-concatenated keys', () {
+      expect(resolve_('a b c : 42'), {'a b c': 42});
       expect(resolve_('"a b c" : 42'), {'a b c': 42});
     });
 
@@ -352,6 +352,13 @@ void main() {
       expect(
         resolve_(
           'home = \${HOME}',
+          config: const HoconConfig(environment: {'HOME': '/root'}),
+        ),
+        {'home': '/root'},
+      );
+      expect(
+        resolve_(
+          'home = \${"HOME"}',
           config: const HoconConfig(environment: {'HOME': '/root'}),
         ),
         {'home': '/root'},

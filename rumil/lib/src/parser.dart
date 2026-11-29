@@ -348,6 +348,10 @@ final class FirstCharChoice<E, A> extends Parser<E, A> {
 // ---------------------------------------------------------------------------
 
 /// Matches [parser] zero or more times.
+///
+/// A failure at the start of an iteration ends repetition. If an element
+/// parser reaches later input before failing, that failure propagates so
+/// enclosing parsers can report the deeper error location.
 final class Many<E, A> extends Parser<E, List<A>> {
   /// The parser to repeat.
   final Parser<E, A> parser;

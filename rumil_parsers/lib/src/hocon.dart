@@ -18,6 +18,8 @@
 /// call-stack growth.
 library;
 
+import 'dart:convert' show jsonDecode;
+
 import 'package:rumil/rumil.dart';
 
 import 'ast/hocon.dart';
@@ -98,6 +100,11 @@ bool _isForbidden(String c) => switch (c) {
 
 bool _isWsChar(String c) => c == ' ' || c == '\t' || c == '\n' || c == '\r';
 
+/// A slash that is not the first character of a `//` comment.
+final Parser<ParseError, String> _slash = char(
+  '/',
+).skipThen(char('/').notFollowedBy).as<String>('/');
+
 /// One character of an unquoted string: never a forbidden character,
 /// never whitespace, and never the start of a `//` comment.
 final Parser<ParseError, String> _unquotedChar =
@@ -105,14 +112,16 @@ final Parser<ParseError, String> _unquotedChar =
       (c) => !_isForbidden(c) && !_isWsChar(c) && c != '/',
       'unquoted string character',
     ) |
-    char('/').skipThen(char('/').notFollowedBy).as<String>('/');
+    _slash;
 
 /// One character of an unquoted key: like an unquoted string character
 /// but `.` is reserved as the path separator.
-final Parser<ParseError, String> _keyChar = satisfy(
-  (c) => !_isForbidden(c) && !_isWsChar(c) && c != '/' && c != '.',
-  'key character',
-);
+final Parser<ParseError, String> _keyChar =
+    satisfy(
+      (c) => !_isForbidden(c) && !_isWsChar(c) && c != '/' && c != '.',
+      'key character',
+    ) |
+    _slash;
 
 // ---- Strings ----
 
@@ -243,30 +252,110 @@ final Parser<ParseError, _Tok> _unquotedToken = (digit() | char('-'))
       return _Tok(HoconString(s), s);
     });
 
+// ---- Path expressions ----
+
+enum _PathUnitKind { dot, whitespace, atom }
+
+final class _PathUnit {
+  final _PathUnitKind kind;
+  final String value;
+  final String raw;
+
+  const _PathUnit(this.kind, this.value, this.raw);
+}
+
+final class _ParsedPath {
+  final String text;
+  final List<String> segments;
+
+  const _ParsedPath(this.text, this.segments);
+}
+
+final Parser<ParseError, _PathUnit> _pathUnit =
+    char('.').map((_) => const _PathUnit(_PathUnitKind.dot, '', '.')) |
+    _hspace.many1.capture.map(
+      (spaces) => _PathUnit(_PathUnitKind.whitespace, spaces, spaces),
+    ) |
+    _quotedString.capture.map(
+      (raw) => _PathUnit(_PathUnitKind.atom, jsonDecode(raw) as String, raw),
+    ) |
+    _keyChar.many1.capture.map(
+      (raw) => _PathUnit(_PathUnitKind.atom, raw, raw),
+    );
+
+/// Parse a HOCON path expression: concatenated simple path atoms, with dots
+/// outside quotes separating path segments. Whitespace between atoms is kept.
+final Parser<ParseError, _ParsedPath> _pathExpression = _pathUnit.many1.flatMap(
+  (units) {
+    final parsed = _assemblePath(units);
+    if (parsed != null) return succeed<ParseError, _ParsedPath>(parsed);
+    return failure<ParseError, _ParsedPath>(
+      CustomError('Invalid path expression', Location.zero),
+    );
+  },
+);
+
+_ParsedPath? _assemblePath(List<_PathUnit> units) {
+  var start = 0;
+  var end = units.length;
+  while (start < end && units[start].kind == _PathUnitKind.whitespace) {
+    start++;
+  }
+  while (end > start && units[end - 1].kind == _PathUnitKind.whitespace) {
+    end--;
+  }
+  if (start == end) return null;
+
+  final segments = <String>[];
+  var segment = StringBuffer();
+  var hasAtom = false;
+  for (var i = start; i < end; i++) {
+    final unit = units[i];
+    if (unit.kind == _PathUnitKind.dot) {
+      if (!hasAtom) return null;
+      segments.add(segment.toString());
+      segment = StringBuffer();
+      hasAtom = false;
+    } else {
+      segment.write(unit.value);
+      if (unit.kind == _PathUnitKind.atom) hasAtom = true;
+    }
+  }
+  if (!hasAtom) return null;
+  segments.add(segment.toString());
+
+  return _ParsedPath(
+    units.sublist(start, end).map((unit) => unit.raw).join(),
+    segments,
+  );
+}
+
 // ---- Substitutions ----
 
-/// A dotted path inside `${...}`: quoted or unquoted segments joined
-/// with `.`, no whitespace, no substitutions.
-final Parser<ParseError, String> _subPath = _pathSegment
-    .sepBy1(char('.'))
-    .map((segs) => segs.join('.'));
+final Parser<ParseError, _ParsedPath> _subPath = _pathExpression;
 
-final Parser<ParseError, String> _pathSegment =
-    _quotedString | _keyChar.many1.map((cs) => cs.join());
-
-final Parser<ParseError, _Tok> _substitutionToken = (string(
-          r'${?',
-        ).map((_) => true) |
-        string(r'${').map((_) => false))
-    .zip(_subPath)
-    .thenSkip(char('}'))
-    .map((pair) => _Tok(HoconSubstitution(pair.$2, optional: pair.$1), null));
+final Parser<ParseError, _Tok> _substitutionToken =
+    (string(r'${?').map((_) => true) | string(r'${').map((_) => false))
+        .zip(_subPath)
+        .thenSkip(char('}'))
+        .map(
+          (pair) => _Tok(
+            HoconSubstitution(
+              pair.$2.text,
+              optional: pair.$1,
+              pathSegments: pair.$2.segments,
+            ),
+            null,
+          ),
+        );
 
 // ---- Keys ----
 
-/// A dotted key path: `a`, `a.b.c`, `a."b.c"`. Split into segments.
-final Parser<ParseError, List<String>> _keyPath =
-    (_quotedString | _keyChar.many1.map((cs) => cs.join())).sepBy1(char('.'));
+/// A key path expression. Dots outside quotes split segments; whitespace
+/// concatenation within a segment is preserved.
+final Parser<ParseError, List<String>> _keyPath = _pathExpression.map(
+  (path) => path.segments,
+);
 
 // ---- Values ----
 
@@ -289,6 +378,11 @@ final Parser<ParseError, _Tok> _arrayToken = char('[')
     .skipThen(_junk)
     // defer breaks the static-initialization cycle through _value.
     .skipThen(defer(() => _elements))
+    .thenSkip(
+      char(',').lookAhead.notFollowedBy.expect(
+        'Unexpected comma in array; add a value here or remove the comma.',
+      ),
+    )
     .thenSkip(_junk)
     .thenSkip(char(']'))
     .map((elements) => _Tok(HoconArray(elements), null));
@@ -392,23 +486,31 @@ final Parser<ParseError, HoconEntry> _assignment = _keyPath.flatMap(_afterKey);
 
 Parser<ParseError, HoconEntry> _afterKey(List<String> path) {
   // `a += b` desugars to `a = ${?a} [b]`.
-  final append = _hspaces
-      .as<void>(null)
-      .skipThen(string(r'+='))
+  final appendToken = string(r'+=');
+  final appendPrefix = _junk.skipThen(appendToken).lookAhead;
+  final append = appendPrefix
+      .skipThen(_junk)
+      .skipThen(appendToken)
       .skipThen(_junk)
       .skipThen(_value)
       .map(
         (v) => HoconAssignment(
           path,
           HoconConcat([
-            HoconSubstitution(path.join('.'), optional: true),
+            HoconSubstitution(
+              path.join('.'),
+              optional: true,
+              pathSegments: path,
+            ),
             HoconArray([v]),
           ]),
         ),
       );
-  final separator = _hspaces
-      .as<void>(null)
-      .skipThen(char('=') | char(':'))
+  final separatorToken = char('=') | char(':');
+  final separatorPrefix = _junk.skipThen(separatorToken).lookAhead;
+  final separator = separatorPrefix
+      .skipThen(_junk)
+      .skipThen(separatorToken)
       .skipThen(_junk)
       .skipThen(_value)
       .map((v) => HoconAssignment(path, v));

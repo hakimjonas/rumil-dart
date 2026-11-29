@@ -114,6 +114,43 @@ void main() {
       expect(resolved_('"include" = 1'), {'include': 1});
     });
 
+    test('unquoted path keys may contain single slashes', () {
+      expect(resolved_('/a/b/c = 42, x/y/z : 32'), {'/a/b/c': 42, 'x/y/z': 32});
+      expect(resolved_('source/path = 1\ncopy = \${source/path}'), {
+        'source/path': 1,
+        'copy': 1,
+      });
+    });
+
+    test('path expressions concatenate whitespace and quoted segments', () {
+      expect(resolved_('a b c : 42'), {'a b c': 42});
+      expect(resolved_('a . b : 42'), {
+        'a ': {' b': 42},
+      });
+      expect(resolved_('a."b.c".d = 1'), {
+        'a': {
+          'b.c': {'d': 1},
+        },
+      });
+      expect(resolved_('foo"10.0" = 1'), {'foo10.0': 1});
+    });
+
+    test('substitution paths retain quoted dots and concatenate spaces', () {
+      expect(resolved_('a."b.c" = 42\nx = \${a."b.c"}'), {
+        'a': {'b.c': 42},
+        'x': 42,
+      });
+      expect(resolved_('"a b" = 42\nx = \${a b}'), {'a b': 42, 'x': 42});
+    });
+
+    test('comments may separate a key path from its field separator', () {
+      expect(resolved_('foo # before separator\n= 10'), {'foo': 10});
+      expect(resolved_('foo\n# before separator\n= 10'), {'foo': 10});
+      expect(resolved_('foo // before separator\n= 10'), {'foo': 10});
+      parseFails_('foo # no separator\nbar = 10');
+      parseFails_('foo // no separator\nbar = 10');
+    });
+
     test('dotted keys expand to nested objects', () {
       expect(resolved_('a.b.c = 1'), {
         'a': {
@@ -192,6 +229,24 @@ void main() {
       parseFails_('[1,,2,3]');
       parseFails_('[1,2,3,,]');
     });
+
+    test(
+      'doubled comma reports an actionable array error at the separator',
+      () {
+        const source = 'a = [1,,2]';
+        final result = parseHocon(source);
+        final failure = result as Failure<ParseError, HoconValue>;
+        final expectedOffset = source.indexOf(',,') + 1;
+        final error = failure.errors.whereType<CustomError>().single;
+
+        expect(failure.furthest.offset, expectedOffset);
+        expect(error.location.offset, expectedOffset);
+        expect(
+          error.message,
+          'Unexpected comma in array; add a value here or remove the comma.',
+        );
+      },
+    );
 
     test('omitted separator before object', () {
       expect(resolved_('a { b = 1 }'), {

@@ -22,13 +22,30 @@ import 'state.dart';
 /// Stack-safe for arbitrarily deep FlatMap/Map/Zip chains.
 Result<E, A> run<E, A>(Parser<E, A> parser, String input) {
   final state = ParserState(input);
-  return interpretI(parser, state);
+  return _preferFurthestBacktrackedFailure(interpretI(parser, state), state);
 }
 
 /// Run without the trampoline (direct recursion).
 Result<E, A> runRecursive<E, A>(Parser<E, A> parser, String input) {
   final state = ParserState(input);
-  return interpretI(parser, state);
+  return _preferFurthestBacktrackedFailure(interpretI(parser, state), state);
+}
+
+Result<E, A> _preferFurthestBacktrackedFailure<E, A>(
+  Result<E, A> result,
+  ParserState state,
+) {
+  if (result case Failure<E, A>(:final errorThunk, :final furthest)) {
+    final backtracked = state.furthestBacktrackedFailure;
+    if (backtracked != null && backtracked.furthest.offset > furthest.offset) {
+      return Failure<E, A>(
+        () => backtracked.errorThunk().cast<E>(),
+        backtracked.furthest,
+      );
+    }
+    return Failure<E, A>(errorThunk, furthest);
+  }
+  return result;
 }
 
 // ===========================================================================
@@ -1033,8 +1050,17 @@ Result<E, A> interpretI<E, A>(Parser<E, A> parser, ParserState state) {
             currentParser = element;
             continue eval;
           }
-          // Failure: end of repetition. Reify the accumulator to its real
-          // element type (null for SkipMany, whose value is `void`).
+          // Failure ends repetition. Retain a farther failure so a final parse
+          // error can report the most useful location without changing the
+          // parser's backtracking behavior.
+          if (result case Failure<Object?, Object?>(:final furthest)) {
+            final iterationStart = simple ? state.offset : iterSnapshot;
+            if (furthest.offset > iterationStart) {
+              state.recordBacktrackedFailure(result);
+            }
+          }
+          // Reify the accumulator to its real element type (null for SkipMany,
+          // whose value is `void`).
           if (!simple) state.restore(iterSnapshot);
           final value = (acc == null || rebuild == null) ? null : rebuild(acc);
           if (errThunks.isEmpty) {

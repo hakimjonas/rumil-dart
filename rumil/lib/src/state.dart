@@ -4,6 +4,7 @@ library;
 import 'green_cache.dart';
 import 'location.dart';
 import 'memo.dart';
+import 'result.dart';
 
 /// Mutable state carried through a parse.
 ///
@@ -22,6 +23,8 @@ final class ParserState {
   final String input;
 
   int _offset;
+
+  Failure<Object?, Object?>? _furthestBacktrackedFailure;
 
   /// Memo table for left-recursion-enabled parsers.
   late final MemoTable memo = MemoTable();
@@ -51,6 +54,25 @@ final class ParserState {
 
   /// Current position as a [Location].
   Location get location => Location(input, _offset);
+
+  /// Failure furthest past an iteration boundary where a `many` parser
+  /// stopped. It is consulted only if the overall parse fails.
+  Failure<Object?, Object?>? get furthestBacktrackedFailure =>
+      _furthestBacktrackedFailure;
+
+  /// Retains a farther failed repetition attempt without changing parsing.
+  void recordBacktrackedFailure(Failure<Object?, Object?> failure) {
+    final previous = _furthestBacktrackedFailure;
+    if (previous == null ||
+        failure.furthest.offset > previous.furthest.offset) {
+      _furthestBacktrackedFailure = failure;
+    } else if (failure.furthest.offset == previous.furthest.offset) {
+      _furthestBacktrackedFailure = Failure<Object?, Object?>(
+        () => [...previous.errorThunk(), ...failure.errorThunk()],
+        previous.furthest,
+      );
+    }
+  }
 
   /// True if all input has been consumed.
   bool get atEnd => _offset >= input.length;

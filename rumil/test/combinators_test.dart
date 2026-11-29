@@ -94,6 +94,19 @@ void main() {
     });
   });
 
+  group('many', () {
+    test('retains the furthest failed element location for final errors', () {
+      final item = string('ab').zip(char('!'));
+      final result = item.many.thenSkip(eof()).run('ab?');
+
+      expect(result, isA<Failure<ParseError, List<(String, String)>>>());
+      expect(
+        (result as Failure<ParseError, List<(String, String)>>).furthest.offset,
+        2,
+      );
+    });
+  });
+
   group('capture', () {
     test('captures consumed input as string', () {
       final p = digit().many1.capture;
