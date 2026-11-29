@@ -4,8 +4,10 @@ Spark SQL parsing built on [Rumil](https://pub.dev/packages/rumil): a lossless
 green concrete syntax tree and a typed AST from one character-level parse.
 
 **Status: experimental spike.** Version 0.0.1, `publish_to: none`. The subset is
-one SELECT statement; see `SPIKE.md` for the measurements that decide whether
-the architecture scales to the full Spark grammar.
+one SELECT statement; see `SPIKE.md` for the architecture measurements and
+`CONFORMANCE.md` for the pinned Spark 4.2.1 acceptance baseline.
+
+The parser accepts SELECT statements only; DDL and DML are not supported.
 
 ## Two outputs, one parse
 
@@ -36,18 +38,19 @@ One statement per input, optional trailing `;`.
 
 | Part | Forms |
 |---|---|
-| Statement | `SELECT [DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr] [ORDER BY item, ...] [LIMIT expr]` |
+| Statement | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr] [ORDER BY item, ...] [LIMIT (ALL \| expr)]` |
 | Select item | `*`, `qualifiedName.*`, `expr [[AS] alias]` |
 | Relation | `qualifiedName [[AS] alias]`, `(query) [[AS] alias]` |
 | Expression | literals, column references, function calls, parentheses, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `functionCall OVER (...)` |
-| Literals | numbers (integer, decimal, exponent), strings (single-quoted, `R'...'`), `NULL`, `TRUE`, `FALSE` |
-| Operators | `+ - * / % DIV || & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
+| Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), `NULL`, `TRUE`, `FALSE` |
+| Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
 Out of scope in this increment: joins, CTEs, set operations, `PIVOT`/`UNPIVOT`,
 `LATERAL VIEW`, `QUALIFY`, higher-order functions and lambdas, `INTERVAL`,
 typed date and timestamp literals, `ARRAY`/`MAP`/`STRUCT` constructors,
-`EXISTS`, subqueries inside expressions, typed numeric literal suffixes (`1L`,
-`1F`), DDL, DML, and Databricks commands.
+`EXISTS`, subqueries inside expressions, DDL, DML, and Databricks commands.
+`GROUP BY ALL` is Databricks-only and is not in Spark 4.2.1; it is not
+implemented.
 
 ## Tree shape
 
@@ -85,8 +88,10 @@ dart test
 ```
 
 `tool/measure.dart` reproduces the corpus timings and node counts in `SPIKE.md`.
-`test/corpus/` holds 43 queries copied from Apache Spark's SQL test inputs; see
-`test/corpus/README.md` for the file mapping.
+`tool/fetch_reference.dart` and `tool/l0.dart` reproduce the pinned reference and
+the L0 table in `CONFORMANCE.md`; `tool/differential.py` reproduces the L1
+agreement table. `test/corpus/` holds 43 queries copied from Apache Spark's SQL
+test inputs; see `test/corpus/README.md` for the file mapping.
 
 ## License
 

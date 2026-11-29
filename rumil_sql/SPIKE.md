@@ -2,14 +2,21 @@
 
 Scope: prove the architecture for a Spark SQL parser before committing to a
 325-rule grammar. This memo records what was built, what the measurements say,
-and what Phase 1 should do. All numbers were produced on this machine on
-2026-11-29 with Dart 3.13.1 (JIT), on the 43-query corpus in `test/corpus/`.
+and what Phase 1 should do.
+
+Coverage numbers in this memo that name `apache/spark@master` are historical.
+The pinned Spark 4.2.1 baseline is in `CONFORMANCE.md`; that file supersedes
+the master-based coverage figure below.
 
 Decisions taken as given: the output is both a green CST and a typed AST, the
 parser lives in `rumil_sql`, character-level combinators are the input model,
 and the subset is one SELECT statement.
 
 ## What was built
+
+Line and declaration counts are at the spike commit (`64f17f4`). The
+performance and node-count sections below were measured on this machine on
+2026-11-29 with Dart 3.13.1 (JIT), on the 43-query corpus in `test/corpus/`.
 
 | File | Lines | Parser declarations |
 |---|---:|---:|
@@ -23,16 +30,19 @@ and the subset is one SELECT statement.
 | `lib/rumil_sql.dart` | 17 | – |
 | **total** | **2,515** | **93** |
 
-Tests: 114 unit cases plus 43 corpus cases, 157 in total. Gates:
+Tests: 184 cases at the conformance increment, including 43 corpus cases. Gates:
 `dart format --output=none --set-exit-if-changed .`, `dart analyze
 --fatal-infos` (clean, including `public_member_api_docs` on every public
-member), `dart test` (157 passing).
+member), `dart test` (184 passing).
 
 Grammar surface: 12 precedence levels for expressions, 4 predicate forms, 8 atom
-forms, 11 statement rules, 34 lexical declarations. Coverage against real Spark test
-text: 689 of 1,014 single-SELECT statements extracted from 18 upstream files
-parse as `Success` with exact round-trip and a non-null AST (68.0%). The 325
-exclusions are categorized below.
+forms, 11 statement rules, 34 lexical declarations. Coverage against real Spark
+test text, historical master-based measurement: 689 of 1,014 single-SELECT
+statements extracted from 18 upstream files parse as `Success` with exact
+round-trip and a non-null AST (68.0%). That figure is a 7.8% sample of the
+master input directory and is superseded by `CONFORMANCE.md`. The pinned
+Spark 4.2.1 baseline parses 6,888 of 12,410 query-class statements (55.5%) as
+`Success`, with exact round-trip, a non-null AST, and no errors.
 
 ## What worked
 
@@ -102,13 +112,16 @@ is ambiguous: in `SELECT a FROM t`, the word after `a` could be an alias or the
 `FROM` clause. Spark resolves it by adaptive prediction over the whole
 alternative. The spike uses a 45-word stop set (`aliasStopWords`): a bare alias
 may be any identifier except a word that introduces a clause or continues an
-expression. This is the one place where the contextual design is weaker than
-the grammar, and it shows: `LIMIT ALL` lowers as a column named `ALL`, and
-`GROUP BY ALL` likewise, where Spark treats `ALL` as a quantifier. Both are
-`Success` parses whose AST is wrong, which a caller cannot tell from a correct
-parse without comparing against Spark. A Phase 1 fix is to make each quantifier
-position reject specific words, which is a four-line check per position rather
-than a global keyword table.
+expression.
+
+The conformance increment fixed the `LIMIT ALL` case this paragraph originally
+described: `LIMIT ALL` now lowers to `SqlLimitAll`, and `SELECT ALL` lowers to
+`SqlQuantifier.all`. `GROUP BY ALL` is absent from Spark 4.2.1; it is
+Databricks-only syntax, so it is not implemented, and it still lowers as a
+column named `ALL`. The `AS` alias branch now consumes `identifierToken` with no
+stop set, so `AS where` parses; bare aliases still use the stop set. That makes
+`AS from` parse too, although Spark rejects a reserved word there.
+`CONFORMANCE.md` records this divergence.
 
 **A dangling operator is not an expression error.** `SELECT a + , b` parses the
 item as `a` and leaves `+ , b` for statement-level recovery, because `chainl1`
@@ -253,9 +266,12 @@ Corpus: 43 files, one query each, from 16 upstream files; every name is mapped
 in `test/corpus/README.md`. Each file starts with a `-- Source:` line, enforced
 by `test/corpus_test.dart`.
 
-Triage of the 18 fetched upstream files: 1,014 statements matched
-`^\s*SELECT`, of which 689 parse as `Success`. The 325 that do not, by the first
-feature marker that matches:
+The triage below is the historical master-based measurement, kept for the
+record. The pinned Spark 4.2.1 gap table is in `CONFORMANCE.md`.
+
+Triage of the 18 fetched upstream files (`apache/spark@master`): 1,014
+statements matched `^\s*SELECT`, of which 689 parse as `Success`. The 325 that
+do not, by the first feature marker that matches:
 
 | Excluded feature | Count |
 |---|---:|
@@ -283,7 +299,7 @@ two tokens, `.e3`, the typed literal `GEO '(10,-6)'`, `::` applied to a
 predicate result, and one nested-comment case. The category is assigned by the
 first marker that matches, so a statement with several features counts once.
 
-Corpus candidates dropped for the same reason, and their missing feature:
+Corpus candidates dropped at the spike commit, and their missing feature:
 `SELECT * FROM (SELECT * FROM range(10) LIMIT 5) WHERE id > 3;` (table-valued
 function in `FROM`), `SELECT * FROM testdata LIMIT ALL;` (quantifier `ALL`),
 `SELECT * FROM testdata LIMIT true;` (non-integer limit is legal in the subset
@@ -291,22 +307,28 @@ grammar but semantically rejected by Spark; kept out to avoid implying
 otherwise), `select a+20, case b when c then 1 else 0 end from t1;` (simple
 `CASE`), `SELECT 127Y, -128Y;` (numeric suffix).
 
+`LIMIT ALL` and the numeric suffixes are now in scope. The conformance harness
+covers them in the pinned inputs, and unit tests cover each form. The corpus in
+`test/corpus/` was not regenerated in this increment.
+
 ## Phase 1–4 projection
 
 Estimates below extrapolate from measured density (27 lines per parser
-declaration) and from the exclusion table. They are predictions, not
+declaration) and from the historical exclusion table. They are predictions, not
 measurements.
 
 **Phase 1: complete the SELECT surface.** Add the 17 named exclusions that
 belong to queries: typed date/time literals and `INTERVAL`, inline tables,
 subqueries in expressions and `EXISTS`, shift operators, grouping sets, joins
 and join criteria, set operations, CTEs, `LATERAL VIEW`, `PIVOT`/`UNPIVOT`,
-`QUALIFY`, window frames, simple `CASE`, numeric suffixes, `!` negation, table
+`QUALIFY`, window frames, simple `CASE`, `!` negation, table
 column aliases, `DISTRIBUTE BY`/`SORT BY`, higher-order functions and lambdas,
 and hint comments as their own node. Roughly 120–150 additional parser
 declarations, 3,200–4,100 lines including AST and lowering at the measured 27
-lines per declaration and 93 declarations today, against Spark's 325 rules. Gate: parse-only success over all 232 upstream input files, with exact
-round-trip, and no `Success` whose AST is wrong for the quantifier cases above.
+lines per declaration and 93 declarations today, against Spark's 325 rules.
+Gate: parse-only success over all 207 top-level entries (350 `.sql` files) of
+the pinned v4.2.1 inputs, with exact round-trip, and no `Success` whose AST is
+wrong for the quantifier cases above.
 
 **Phase 2: DDL and DML.** The statement forms outside `query`: `CREATE`,
 `ALTER`, `DROP`, `INSERT`, `UPDATE`, `MERGE`, `DESCRIBE`, `SHOW`, `SET`,
@@ -346,8 +368,9 @@ ladder and collapse it into one pratt table.
 
 Three follow-ups that are cheaper than a token layer, in order of expected gain: first-character dispatch for the atom parser (attacks the 67% dispatch
 share); a pratt variant that passes the operator value to the combiner (removes
-the level ladder); and stricter quantifier positions so `LIMIT ALL` and
-`GROUP BY ALL` stop parsing as identifiers.
+the level ladder); and a rule for `GROUP BY ALL` if the Databricks dialect is
+added. `LIMIT ALL` and `SELECT ALL` are no longer context ambiguities after the
+conformance increment.
 
 ## Reproduce
 
@@ -355,13 +378,21 @@ the level ladder); and stricter quantifier positions so `LIMIT ALL` and
 cd rumil_sql
 printf 'dependency_overrides:\n  rumil:\n    path: ../rumil\n' > pubspec_overrides.yaml
 dart pub get
-dart run tool/measure.dart   # timings and node counts above
-dart test                    # 157 tests, including the corpus
+dart run tool/measure.dart       # timings and node counts above
+dart run tool/fetch_reference.dart
+dart run tool/l0.dart
+dart test                        # 184 tests, including the corpus
 dart analyze --fatal-infos
 dart format --output=none --set-exit-if-changed .
 ```
 
-The upstream grammar and test corpus were fetched on 2026-11-29 from
+The performance and node-count measurements above were taken on this machine
+on 2026-11-29 with Dart 3.13.1 (JIT) over `test/corpus/`. L1 differential
+commands are in `CONFORMANCE.md`.
+
+The historical spike reference was fetched on 2026-11-29 from
 `apache/spark@master`: `SqlBaseLexer.g4` (17,727 bytes), `SqlBaseParser.g4`
-(108,506 bytes), and `sql/core/src/test/resources/sql-tests/inputs/`. They are
-not vendored.
+(108,506 bytes), and `sql/core/src/test/resources/sql-tests/inputs/`. The
+current pinned reference is `apache/spark@v4.2.1`, commit
+`617618396087429b5627a86ce933bb0f5d6645cb`, with the hashes in
+`CONFORMANCE.md`. Neither grammar is vendored.
