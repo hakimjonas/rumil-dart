@@ -75,18 +75,18 @@ The 350 input files produce 18,836 non-empty statements.
 
 | Class | Statements | Success | Partial | Failure | Skipped | Acceptance |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 12,134 | 9,172 | 2,962 | 0 | 0 | 75.6% |
+| select | 12,134 | 9,697 | 2,437 | 0 | 0 | 79.9% |
 | with | 276 | 0 | 0 | 276 | 0 | 0.0% |
-| query | 12,410 | 9,172 | 2,962 | 276 | 0 | 73.9% |
+| query | 12,410 | 9,697 | 2,437 | 276 | 0 | 78.1% |
 | ddl | 2,091 | 0 | 0 | 0 | 2,091 | out of scope |
 | dml | 958 | 0 | 0 | 0 | 958 | out of scope |
 | set | 624 | 0 | 0 | 0 | 624 | out of scope |
 | describe | 173 | 0 | 0 | 0 | 173 | out of scope |
 | other | 2,580 | 0 | 0 | 0 | 2,580 | out of scope |
-| total | 18,836 | 9,172 | 2,962 | 276 | 6,426 | |
+| total | 18,836 | 9,697 | 2,437 | 276 | 6,426 | |
 
-SELECT acceptance is 9,172 of 12,134 (75.6%). WITH/CTE acceptance is 0 of 276.
-The combined query class is 9,172 of 12,410 (73.9%). The 276 WITH statements all
+SELECT acceptance is 9,697 of 12,134 (79.9%). WITH/CTE acceptance is 0 of 276.
+The combined query class is 9,697 of 12,410 (78.1%). The 276 WITH statements all
 fail at the statement root: the parser has no CTE rule. The 6,426 non-query
 statements are skipped, not failed.
 
@@ -98,7 +98,7 @@ L0 checks, all zero:
 | `Success` without a non-null AST | 0 |
 | `Success` with a non-empty error list | 0 |
 
-Every one of the 9,172 `Success` statements round-trips exactly, lowers to a
+Every one of the 9,697 `Success` statements round-trips exactly, lowers to a
 non-null `SqlSelect`, and has no structural errors.
 
 ### Partial causes
@@ -111,12 +111,12 @@ window plus a 24-character forward window around the first error. The cause is
 the primary view; construct and expected remain in the per-statement `reason`
 object and in the secondary `partialReasons` summary.
 
-The 2,962 `Partial` statements, top 15 causes plus the remainder:
+The 2,437 `Partial` statements, top 15 causes plus the remainder:
 
 | Cause | Statements |
 |---|---:|
-| `subquery` | 793 |
-| `set operation` | 380 |
+| `set operation` | 406 |
+| `subquery` | 200 |
 | `COLLATE` | 194 |
 | `grouping sets` | 132 |
 | `hex/binary` | 124 |
@@ -124,69 +124,68 @@ The 2,962 `Partial` statements, top 15 causes plus the remainder:
 | `WITHIN GROUP` | 96 |
 | `FILTER` | 87 |
 | `window frame` | 78 |
-| `subscript` | 68 |
+| `subscript` | 77 |
 | `pivot` | 60 |
 | `interval` | 57 |
 | `predicate` | 57 |
 | `EXTRACT` | 52 |
 | `ILIKE` | 48 |
-| Other | 633 |
-| total | 2,962 |
+| Other | 666 |
+| total | 2,437 |
 
-The relation increment reduced `join` partials from 640 to 33, `inline table`
-from 569 to 37, and `fromClause` from 18 to 13; `unclosed relation` dropped from
-57 to 0. The remaining causes are the next backlog: subqueries, set operations,
-collations, grouping sets, and the expression features.
+The subquery increment moved `subquery` partials from 793 to 200 and the
+corresponding gap from 790 to 197. The 525 newly accepted statements are the
+EXISTS, IN-subquery, and scalar-subquery forms. The remaining subquery causes
+are subqueries inside set operations, CTEs, or other unsupported constructs.
+Set operations rose from 380 to 406 because statements that now parse the
+subquery reach the next unsupported construct.
 
 The cause classifier checks syntax markers before function names, so
 `to_csv(named_struct('n', 1, X'00'))` is `hex/binary`, not `named_struct`.
-`EXISTS` and `(SELECT`/`(WITH` are checked before `VALUES(`, so a `FROM VALUES`
-statement with `EXISTS` is `subquery`, not `inline table`. Both precedences are
-covered by tests.
+`EXISTS`/`IN (query)`/`(query)` are lowered as `subquery` causes; there is no
+separate cause label for the three forms.
 
-The former 1,558 "end of input" cases, top 15 causes plus the remainder:
+The former 1,172 "end of input" cases, top 15 causes plus the remainder:
 
 | Cause | Statements |
 |---|---:|
-| `subquery` | 610 |
 | `COLLATE` | 171 |
+| `subquery` | 163 |
 | `lambda` | 103 |
 | `hex/binary` | 94 |
+| `set operation` | 88 |
 | `window frame` | 78 |
-| `set operation` | 71 |
 | `pivot` | 58 |
 | `EXTRACT` | 52 |
 | `inline table` | 30 |
+| `identifier offset` | 27 |
 | `try_cast` | 27 |
+| `subscript` | 23 |
 | `identifier range` | 22 |
 | `typed literal` | 22 |
 | `udf` | 20 |
-| `interval` | 19 |
-| `subscript` | 14 |
-| Other | 167 |
-| total | 1,558 |
+| Other | 197 |
+| total | 1,172 |
 
-The largest end-of-input cause is a subquery, followed by COLLATE and lambda.
-The relation forms moved out of this bucket; the remaining inline-table cases
-are expression-level issues inside a row.
+The largest end-of-input cause is now COLLATE, followed by subquery and lambda.
 
 The old construct-and-expected labels remain in `partialReasons` for continuity.
 The first recovery boundary remains a secondary field:
 
 | First recovery boundary | Statements |
 |---|---:|
-| End of input | 1,558 |
-| `from` | 212 |
-| `)` | 209 |
-| `,` | 208 |
-| Skipped region (no clause boundary) | 199 |
-| `union` | 191 |
+| End of input | 1,172 |
+| `,` | 204 |
+| Skipped region (no clause boundary) | 203 |
+| `union` | 197 |
+| `)` | 163 |
+| `from` | 104 |
 | `group` | 102 |
-| `where` | 93 |
+| `where` | 92 |
 | `except` | 89 |
-| `intersect` | 32 |
-| Other | 69 |
-| total | 2,962 |
+| `intersect` | 35 |
+| Other | 76 |
+| total | 2,437 |
 
 ### Interval classification correction
 
@@ -234,8 +233,8 @@ Query class, 12,410 statements:
 
 | Pair | Both accept | Both reject | Left only | Right only | Agreement |
 |---|---:|---:|---:|---:|---:|
-| ours vs SQLGlot | 9,153 | 157 | 19 | 3,081 | 75.0% |
-| ours vs SQLFluff | 9,033 | 733 | 139 | 2,505 | 78.7% |
+| ours vs SQLGlot | 9,678 | 157 | 19 | 2,556 | 79.3% |
+| ours vs SQLFluff | 9,555 | 730 | 142 | 1,983 | 82.9% |
 | SQLGlot vs SQLFluff | 11,466 | 104 | 768 | 72 | 93.2% |
 
 All-statement agreement is not used as a headline. 6,426 of the 18,836
@@ -244,24 +243,24 @@ them measures the skipped classes, not the SELECT subset.
 
 ### Three-way acceptance
 
-The pairwise tables overlap. The three-way table separates the 3,081
-SQLGlot-accepted gaps from the 2,449 that both tools accept:
+The pairwise tables overlap. The three-way table separates the 2,556
+SQLGlot-accepted gaps from the 1,927 that both tools accept:
 
 | Ours | SQLGlot | SQLFluff | Statements |
 |---:|---:|---:|---:|
-| accept | accept | accept | 9,017 |
-| accept | accept | reject | 136 |
+| accept | accept | accept | 9,539 |
+| accept | accept | reject | 139 |
 | accept | reject | accept | 16 |
 | accept | reject | reject | 3 |
-| reject | accept | accept | 2,449 |
-| reject | accept | reject | 632 |
+| reject | accept | accept | 1,927 |
+| reject | accept | reject | 629 |
 | reject | reject | accept | 56 |
 | reject | reject | reject | 101 |
 | | | total | 12,410 |
 
-The 3,081 gap (we reject, SQLGlot accepts) is 2,449 both-tools-accept plus 632
-SQLGlot-only. The 768 SQLGlot-only pairwise count includes 136 statements that
-we accept and SQLFluff rejects. The 2,449 figure is a subset of the 3,081, not a
+The 2,556 gap (we reject, SQLGlot accepts) is 1,927 both-tools-accept plus 629
+SQLGlot-only. The 768 SQLGlot-only pairwise count includes 139 statements that
+we accept and SQLFluff rejects. The 1,927 figure is a subset of the 2,556, not a
 separate gap.
 
 ## Disagreements
@@ -270,27 +269,27 @@ Counts are for the query class.
 
 | Category | Count | Meaning |
 |---|---:|---|
-| Unsupported by us | 3,081 | We reject, SQLGlot accepts. 2,449 are accepted by both tools. |
-| Unsupported by the tool | 139 | We accept, SQLFluff rejects. |
+| Unsupported by us | 2,556 | We reject, SQLGlot accepts. 1,927 are accepted by both tools. |
+| Unsupported by the tool | 142 | We accept, SQLFluff rejects. |
 | Tool strictness | 3 | We accept, both tools reject; the Spark grammar accepts them. |
-| SQLGlot only, we reject | 632 | SQLGlot accepts, SQLFluff and we reject. |
+| SQLGlot only, we reject | 629 | SQLGlot accepts, SQLFluff and we reject. |
 | SQLFluff only, we reject | 56 | SQLFluff accepts, SQLGlot and we reject. |
 
 The three-way table is the disjoint partition. The category rows overlap: the
-three tool-strictness statements are part of the 139 that we accept and SQLFluff
-rejects, and the 2,449 both-tools-accept statements are part of the 3,081
+three tool-strictness statements are part of the 142 that we accept and SQLFluff
+rejects, and the 1,927 both-tools-accept statements are part of the 2,556
 SQLGlot-accepted gap.
 
 ### Unsupported by us
 
-The 3,081 query-class statements that we reject and SQLGlot accepts, grouped by
+The 2,556 query-class statements that we reject and SQLGlot accepts, grouped by
 the per-statement cause:
 
 | Cause | Statements |
 |---|---:|
-| `subquery` | 790 |
-| `set operation` | 380 |
+| `set operation` | 406 |
 | `CTE` | 274 |
+| `subquery` | 197 |
 | `COLLATE` | 194 |
 | `grouping sets` | 132 |
 | `hex/binary` | 118 |
@@ -298,59 +297,57 @@ the per-statement cause:
 | `WITHIN GROUP` | 94 |
 | `FILTER` | 87 |
 | `window frame` | 78 |
+| `subscript` | 60 |
 | `predicate` | 57 |
 | `pivot` | 56 |
 | `interval` | 55 |
 | `EXTRACT` | 52 |
-| `subscript` | 51 |
-| Other | 560 |
-| total | 3,081 |
+| Other | 593 |
+| total | 2,556 |
 
-Of the 560 "other", 185 use a fallback cause (`identifier ...`, `symbol ...`,
-`literal`, `number`, or `unclosed ...`); the rest are function names and
-lower-frequency constructs. The cause table is the primary gap view. The
-relation increment removed `join` (623 to 16), `inline table` (558 to 33), and
-`unclosed relation` (57 to 0) from the top rows.
+Of the 593 "other", 213 use a fallback cause. The subquery increment reduced
+the `subquery` gap from 790 to 197; set operations are now the largest gap
+because statements that parse the subquery reach the next unsupported
+construct.
 
 The first-feature markers remain as a secondary cross-check:
 
 | First missing feature | Statements |
 |---|---:|
-| Subquery in expression | 534 |
-| Other | 506 |
+| Other | 424 |
 | Set operation | 410 |
 | CTE (`WITH`) | 244 |
 | `COLLATE` expression | 180 |
-| Hex/binary or adjacent string literals | 160 |
-| Inline table (`FROM VALUES`) | 147 |
-| Typed date/time or `INTERVAL` literal | 123 |
+| Hex/binary or adjacent string literals | 158 |
+| Subquery in expression | 148 |
+| Inline table (`FROM VALUES`) | 125 |
+| Typed date/time or `INTERVAL` literal | 120 |
 | Grouping sets, `CUBE`, or `ROLLUP` | 98 |
 | Lambda or named argument | 94 |
 | Window frame | 86 |
-| Table column alias list | 76 |
+| Table column alias list | 74 |
 | `FILTER (WHERE ...)` | 72 |
 | `LATERAL VIEW`, `PIVOT`, `UNPIVOT`, `TABLESAMPLE`, or `QUALIFY` | 69 |
-| Join | 68 |
+| Join | 61 |
 | `EXTRACT(field FROM ...)` | 52 |
 | CTE in a subquery | 51 |
-| Multiple `FROM` relations | 26 |
-| Subscript | 24 |
+| Subscript | 23 |
 | Complex type (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`) | 22 |
 | Shift operators | 15 |
 | Simple `CASE` | 9 |
 | `!` negation or empty `IN` list | 8 |
+| Multiple `FROM` relations | 6 |
 | Double-quoted identifier | 5 |
 | `DISTRIBUTE BY`, `SORT BY`, or `CLUSTER BY` | 2 |
 
 The category is the first marker that matches. A statement with several missing
-features counts once. The typed/interval marker is 123; the interval caveat
-below applies to it.
+features counts once. The typed/interval marker is 120; the interval caveat
+above applies to it.
 
-The 506 first-feature "other" statements, by cause:
+The 424 first-feature "other" statements, by cause:
 
 | Cause | Statements |
 |---|---:|
-| `subquery` | 88 |
 | `WITHIN GROUP` | 53 |
 | `predicate` | 42 |
 | `literal` | 37 |
@@ -365,45 +362,45 @@ The 506 first-feature "other" statements, by cause:
 | `fromClause` | 11 |
 | `identifier range` | 11 |
 | `struct` | 10 |
-| Other | 60 |
-| total | 506 |
+| `case` | 9 |
+| Other | 57 |
+| total | 424 |
 
-Of the 506 statements, 105 use a fallback cause; the 60 shown as "Other" are
+Of the 424 statements, 106 use a fallback cause; the 57 shown as "Other" are
 the tail beyond the top 15. The cause pass lowers the unclassified remainder
-from the marker pass's 404 to 105.
+from the marker pass's 325 to 106.
 
-Tertiary diagnostics over the same 506 statements, by first token after
+Tertiary diagnostics over the same 424 statements, by first token after
 `SELECT` or `WITH`:
 
 | First token | Statements |
 |---|---:|
-| `*` | 54 |
 | `company` | 48 |
 | `'` | 45 |
-| `a` | 27 |
 | `transform` | 26 |
 | `employee_name` | 25 |
 | `try_cast` | 25 |
-| `(` | 24 |
+| `a` | 21 |
+| `*` | 19 |
 | `udf` | 18 |
 | `count` | 17 |
-| Other | 197 |
-| total | 506 |
+| `1` | 17 |
+| Other | 163 |
+| total | 424 |
 
 A marker-family pass:
 
 | Marker | Statements |
 |---|---:|
 | function `transform` | 31 |
-| function `udf` | 26 |
 | function `try_cast` | 25 |
+| function `udf` | 25 |
 | function `struct` | 10 |
 | function `array` | 6 |
-| `FILTER` | 2 |
 | function `named_struct` | 1 |
 | function `map` | 1 |
-| unknown | 404 |
-| total | 506 |
+| unknown | 325 |
+| total | 424 |
 
 The marker families also include `from_json`, `to_json`, `date_add`,
 `date_sub`, `regexp_*`, `=>`/`->`, subscript, `COLLATE`, `EXCEPT`, `REPLACE`,
@@ -452,15 +449,16 @@ exits 0 only when every gate passes.
 
 | Gate | Threshold | Current | Result |
 |---|---|---:|---|
-| Query-class acceptance | at least 80.0% (9,928 of 12,410), `Success` only | 9,172 (73.9%) | FAIL |
-| SQLFluff agreement, query class | at least 80.0% | 78.7% | FAIL |
+| Query-class acceptance | at least 80.0% (9,928 of 12,410), `Success` only | 9,697 (78.1%) | FAIL |
+| SQLFluff agreement, query class | at least 80.0% | 82.9% | PASS |
 | Round-trip failures | 0 | 0 | PASS |
 | `Success` without AST | 0 | 0 | PASS |
 | `Success` with errors | 0 | 0 | PASS |
 
-The command exits 1 today. Ungated: SQLGlot agreement is 75.0%, and SELECT-only
-acceptance is 75.6%. The distance to the L0 gate is 756 additional `Success`
-statements.
+The command exits 1 today. Ungated: SQLGlot agreement is 79.3%, and SELECT-only
+acceptance is 9,697 of 12,134 (79.9%). The distance to the L0 gate is 231
+additional `Success` statements; SELECT-only needs 10 more to reach 80.0%.
+SQLFluff crossed 80%; the query gate did not.
 
 Two further merge conditions are checked by the test suite and the differential
 review, not by `tool/gate.dart`:
@@ -487,12 +485,14 @@ DISTINCT]`, `FROM` relation lists with joins, `WHERE`, `GROUP BY`, `HAVING`,
 Not implemented in this increment:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
-- CTEs, set operations, and subqueries in expressions.
+- CTEs and set operations.
 - `LATERAL VIEW`, `PIVOT`, `UNPIVOT`, `TABLESAMPLE`, `QUALIFY`, and `NEAREST BY`.
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - Binary hex literals, adjacent string literals, complex type constructors,
   subscripts, `COLLATE`, `EXTRACT`, window frames, `FILTER (WHERE ...)`, and
   lambdas.
+- `LIKE`/`ILIKE` `ANY`/`SOME`/`ALL` lists and quantified comparisons not in
+  Spark 4.2.1.
 - Interval arithmetic semantics and timezone conversion. The parser records the
   literal and type forms; it does not evaluate them.
 - The legacy single-string interval form `INTERVAL '1 day'`, which Spark 4.2.1
@@ -507,6 +507,18 @@ Not implemented in this increment:
 
 Implemented and tested in this increment:
 
+- `EXISTS (query)` as a boolean expression, with `NOT EXISTS` through the
+  existing `NOT` prefix.
+- `expr [NOT] IN (query)`, lowered to `SqlInSubquery`; the list form stays
+  `SqlIn`.
+- `(query)` as a scalar subquery, lowered to `SqlScalarSubquery`.
+- Correlated and nested subqueries; subqueries may use the current FROM, join,
+  and inline-table grammar.
+- The expression parser receives the statement query parser through a lazy
+  provider, wrapped in `defer`.
+
+Implemented in the previous increments:
+
 - FROM relation lists: `FROM a, b JOIN c`.
 - Joins: bare/`INNER`, `CROSS`, `LEFT`/`RIGHT`/`FULL [OUTER]`,
   `[LEFT] SEMI`, `[LEFT] ANTI`, `NATURAL`, `ON`, and `USING`.
@@ -516,9 +528,6 @@ Implemented and tested in this increment:
   `strictNonReserved` words.
 - `LATERAL` relations and `JOIN LATERAL`.
 - Parenthesized relations with aliases, represented by `SqlAliasedRelation`.
-
-Implemented in the previous increments:
-
 - Typed `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMP_NTZ`, and `TIMESTAMP_LTZ`
   literals, lowered to `SqlTypedLiteral`.
 - `INTERVAL` multi-unit and `TO`-range literals, lowered to the sealed
@@ -594,3 +603,10 @@ Increment 2 (relation grammar) moved query acceptance to 9,172 of 12,410
 (73.9%) and SQLFluff agreement to 78.7%. The SQLGlot gap fell from 4,487 to
 3,081, and the join, inline-table, and unclosed-relation causes left the top
 rows. The statement SHA-256 again did not change.
+
+Increment 3 (subqueries in expressions) moved query acceptance to 9,697 of
+12,410 (78.1%) and SQLFluff agreement to 82.9%. SQLFluff crossed the 80% gate;
+the query gate remains 231 statements short. SELECT-only acceptance is 9,697 of
+12,134 (79.9%), 10 statements short of its own 80% mark. The SQLGlot gap fell
+from 3,081 to 2,556, and the subquery cause fell from 790 to 197. The statement
+SHA-256 did not change.
