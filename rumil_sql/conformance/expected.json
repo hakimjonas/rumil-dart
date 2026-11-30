@@ -238,5 +238,269 @@
         "count": 1
       }
     ]
+  },
+  "partialCauses": {
+    "total": 5246,
+    "top": [
+      {
+        "cause": "subquery",
+        "count": 840
+      },
+      {
+        "cause": "join",
+        "count": 640
+      },
+      {
+        "cause": "inline table",
+        "count": 555
+      },
+      {
+        "cause": "typed literal",
+        "count": 487
+      },
+      {
+        "cause": "interval",
+        "count": 479
+      },
+      {
+        "cause": "set operation",
+        "count": 346
+      },
+      {
+        "cause": "COLLATE",
+        "count": 194
+      },
+      {
+        "cause": "hex/binary",
+        "count": 125
+      },
+      {
+        "cause": "lambda",
+        "count": 103
+      },
+      {
+        "cause": "groupByClause",
+        "count": 95
+      },
+      {
+        "cause": "FILTER",
+        "count": 87
+      },
+      {
+        "cause": "grouping sets",
+        "count": 84
+      },
+      {
+        "cause": "predicate",
+        "count": 81
+      },
+      {
+        "cause": "window frame",
+        "count": 78
+      },
+      {
+        "cause": "fromClause",
+        "count": 70
+      }
+    ],
+    "other": 982
+  },
+  "endOfInputByCause": {
+    "total": 1904,
+    "byCause": [
+      {
+        "cause": "subquery",
+        "count": 553
+      },
+      {
+        "cause": "typed literal",
+        "count": 340
+      },
+      {
+        "cause": "interval",
+        "count": 211
+      },
+      {
+        "cause": "COLLATE",
+        "count": 171
+      },
+      {
+        "cause": "lambda",
+        "count": 84
+      },
+      {
+        "cause": "hex/binary",
+        "count": 83
+      },
+      {
+        "cause": "window frame",
+        "count": 78
+      },
+      {
+        "cause": "fromClause",
+        "count": 64
+      },
+      {
+        "cause": "join",
+        "count": 47
+      },
+      {
+        "cause": "set operation",
+        "count": 47
+      },
+      {
+        "cause": "try_cast",
+        "count": 27
+      },
+      {
+        "cause": "identifier range",
+        "count": 22
+      },
+      {
+        "cause": "udf",
+        "count": 20
+      },
+      {
+        "cause": "function range",
+        "count": 13
+      },
+      {
+        "cause": "symbol <",
+        "count": 12
+      },
+      {
+        "cause": "inline table",
+        "count": 11
+      },
+      {
+        "cause": "struct",
+        "count": 10
+      },
+      {
+        "cause": "unclosed functionCall",
+        "count": 10
+      },
+      {
+        "cause": "literal",
+        "count": 9
+      },
+      {
+        "cause": "array",
+        "count": 8
+      },
+      {
+        "cause": "case",
+        "count": 7
+      },
+      {
+        "cause": "symbol :",
+        "count": 7
+      },
+      {
+        "cause": "function geography",
+        "count": 6
+      },
+      {
+        "cause": "function geometry",
+        "count": 6
+      },
+      {
+        "cause": "identifier d",
+        "count": 6
+      },
+      {
+        "cause": "adjacent strings",
+        "count": 5
+      },
+      {
+        "cause": "transform",
+        "count": 5
+      },
+      {
+        "cause": "identifier placing",
+        "count": 4
+      },
+      {
+        "cause": "nulls ordering",
+        "count": 4
+      },
+      {
+        "cause": "subscript",
+        "count": 4
+      },
+      {
+        "cause": "from_json",
+        "count": 3
+      },
+      {
+        "cause": "identifier format",
+        "count": 3
+      },
+      {
+        "cause": "predicate",
+        "count": 3
+      },
+      {
+        "cause": "shift",
+        "count": 3
+      },
+      {
+        "cause": "identifier and",
+        "count": 2
+      },
+      {
+        "cause": "identifier as",
+        "count": 2
+      },
+      {
+        "cause": "identifier or",
+        "count": 2
+      },
+      {
+        "cause": "map",
+        "count": 2
+      },
+      {
+        "cause": "named_struct",
+        "count": 2
+      },
+      {
+        "cause": "unclosed selectItem",
+        "count": 2
+      },
+      {
+        "cause": "FILTER",
+        "count": 1
+      },
+      {
+        "cause": "identifier by",
+        "count": 1
+      },
+      {
+        "cause": "identifier w",
+        "count": 1
+      },
+      {
+        "cause": "identifier within",
+        "count": 1
+      },
+      {
+        "cause": "identifier without",
+        "count": 1
+      },
+      {
+        "cause": "symbol $",
+        "count": 1
+      }
+    ]
+  },
+  "failureCauses": {
+    "total": 276,
+    "byKeyword": [
+      {
+        "keyword": "CTE",
+        "count": 276
+      }
+    ]
   }
 }

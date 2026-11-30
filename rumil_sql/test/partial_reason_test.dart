@@ -12,6 +12,8 @@ PartialReason reasonFor(String source) {
   return labelPartial(parsed);
 }
 
+String causeFor(String source) => reasonFor(source).cause;
+
 void main() {
   test('a trailing comma labels the missing select item', () {
     final reason = reasonFor('SELECT a,');
@@ -57,5 +59,63 @@ void main() {
     expect(reason.expected, 'expression');
     expect(reason.label, 'groupByClause: expression');
     expect(reason.toJson(), containsPair('construct', 'groupByClause'));
+  });
+
+  test('a subscript is named instead of the closer', () {
+    expect(causeFor('select array(1, 2, 3)[5]'), 'subscript');
+    expect(causeFor('select a, b[0] from data'), 'subscript');
+  });
+
+  test('a hex literal is named instead of the closer', () {
+    expect(causeFor("SELECT array(X'', X'4561', X'')"), 'hex/binary');
+    expect(causeFor("SELECT X''"), 'hex/binary');
+  });
+
+  test('an interval type is named from the backward window', () {
+    expect(causeFor("SELECT CAST('x' AS interval year to month)"), 'interval');
+    expect(
+      causeFor("select cast(interval -'10.123456' second as tinyint)"),
+      'interval',
+    );
+  });
+
+  test('an inline table is named instead of relation', () {
+    expect(causeFor('SELECT * FROM VALUES(1) AS t(id)'), 'inline table');
+    expect(
+      causeFor('select array_compact(id) from values (1) as t(id)'),
+      'inline table',
+    );
+  });
+
+  test('EXISTS is named as a subquery', () {
+    expect(causeFor('SELECT * FROM t WHERE EXISTS (SELECT 1)'), 'subquery');
+    expect(
+      causeFor('select * from values (1) where exists (select 1)'),
+      'subquery',
+    );
+  });
+
+  test('a shift is named instead of expression', () {
+    expect(causeFor('SELECT 20181117 >> 2'), 'shift');
+  });
+
+  test('hex takes precedence over the enclosing function name', () {
+    // Syntax markers run before function names, so this is hex, not
+    // named_struct. The precedence is documented in CONFORMANCE.md.
+    expect(
+      causeFor("SELECT to_csv(named_struct('n', 1, X'00'))"),
+      'hex/binary',
+    );
+  });
+
+  test('a WITH failure is labelled CTE', () {
+    final result = parseSql('WITH t AS (SELECT 1) SELECT * FROM t');
+    expect(result, isA<Failure<ParseError, SqlParsed>>());
+    final reason = labelFailure(
+      SqlStatementClass.withCte,
+      result as Failure<ParseError, SqlParsed>,
+    );
+    expect(reason.keyword, 'CTE');
+    expect(reason.error, contains('keyword'));
   });
 }

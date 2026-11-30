@@ -90,6 +90,9 @@ Future<void> main(List<String> args) async {
   final partialBoundaries = <String, int>{};
   final partialReasonCounts = <String, int>{};
   final endOfInputConstructs = <String, int>{};
+  final partialCauseCounts = <String, int>{};
+  final endOfInputCauses = <String, int>{};
+  final failureCauseCounts = <String, int>{};
 
   for (final file in files) {
     final relative = _relativePath(file.path, inputs.path);
@@ -144,9 +147,19 @@ Future<void> main(List<String> args) async {
               (count) => count + 1,
               ifAbsent: () => 1,
             );
+            partialCauseCounts.update(
+              reason.cause,
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            );
             if (reason.endOfInput) {
               endOfInputConstructs.update(
                 reason.construct,
+                (count) => count + 1,
+                ifAbsent: () => 1,
+              );
+              endOfInputCauses.update(
+                reason.cause,
                 (count) => count + 1,
                 ifAbsent: () => 1,
               );
@@ -161,10 +174,17 @@ Future<void> main(List<String> args) async {
                   value.errors.isEmpty ? '' : value.errors.first.toString();
             totals[kind]!.partial++;
             if (!roundTrip) totals[kind]!.roundTripFailures++;
-          case Failure<ParseError, SqlParsed>(:final furthest):
+          case final Failure<ParseError, SqlParsed> failure:
+            final failureReason = labelFailure(kind, failure);
+            failureCauseCounts.update(
+              failureReason.keyword,
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            );
             result
               ..['result'] = 'failure'
-              ..['message'] = furthest.toString();
+              ..['message'] = failureReason.error
+              ..['failureReason'] = failureReason.toJson();
             totals[kind]!.failure++;
         }
       } else {
@@ -210,6 +230,9 @@ Future<void> main(List<String> args) async {
     partialReasonCounts,
     endOfInputConstructs,
   );
+  final causeSummary = _causeSummary(partialCauseCounts);
+  final endOfInputCauseSummary = _endOfInputCauseSummary(endOfInputCauses);
+  final failureSummary = _failureSummary(failureCauseCounts);
   final inputsManifest = manifest['inputs'];
   final summary = <String, Object?>{
     'reference': {
@@ -227,6 +250,9 @@ Future<void> main(List<String> args) async {
     'checks': checks,
     'partialBoundaries': boundarySummary,
     'partialReasons': reasonSummary,
+    'partialCauses': causeSummary,
+    'endOfInputByCause': endOfInputCauseSummary,
+    'failureCauses': failureSummary,
   };
 
   final document = <String, Object?>{
@@ -239,6 +265,9 @@ Future<void> main(List<String> args) async {
     'checks': checks,
     'partialBoundaries': boundarySummary,
     'partialReasons': reasonSummary,
+    'partialCauses': causeSummary,
+    'endOfInputByCause': endOfInputCauseSummary,
+    'failureCauses': failureSummary,
     'results': results,
   };
   await File(
@@ -273,6 +302,28 @@ Future<void> main(List<String> args) async {
     final row = entry! as Map<String, Object?>;
     stdout.writeln(
       '  ${(row['construct']! as String).padRight(24)} ${row['count']}',
+    );
+  }
+  stdout.writeln('partial causes:');
+  for (final entry in (causeSummary['top']! as List<Object?>)) {
+    final row = entry! as Map<String, Object?>;
+    stdout.writeln(
+      '  ${(row['cause']! as String).padRight(32)} ${row['count']}',
+    );
+  }
+  stdout.writeln('  ${'other'.padRight(32)} ${causeSummary['other']}');
+  stdout.writeln('end of input by cause:');
+  for (final entry in (endOfInputCauseSummary['byCause']! as List<Object?>)) {
+    final row = entry! as Map<String, Object?>;
+    stdout.writeln(
+      '  ${(row['cause']! as String).padRight(24)} ${row['count']}',
+    );
+  }
+  stdout.writeln('failure causes:');
+  for (final entry in (failureSummary['byKeyword']! as List<Object?>)) {
+    final row = entry! as Map<String, Object?>;
+    stdout.writeln(
+      '  ${(row['keyword']! as String).padRight(16)} ${row['count']}',
     );
   }
 
@@ -368,6 +419,50 @@ Map<String, Object?> _reasonSummary(
     'endOfInputByConstruct': [
       for (final entry in endEntries)
         {'construct': entry.key, 'count': entry.value},
+    ],
+  };
+}
+
+Map<String, Object?> _causeSummary(Map<String, int> counts) {
+  final entries =
+      counts.entries.toList()..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+  return {
+    'total': entries.fold<int>(0, (sum, entry) => sum + entry.value),
+    'top': [
+      for (final entry in entries.take(15))
+        {'cause': entry.key, 'count': entry.value},
+    ],
+    'other': entries.skip(15).fold<int>(0, (sum, entry) => sum + entry.value),
+  };
+}
+
+Map<String, Object?> _endOfInputCauseSummary(Map<String, int> counts) {
+  final entries =
+      counts.entries.toList()..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+  return {
+    'total': entries.fold<int>(0, (sum, entry) => sum + entry.value),
+    'byCause': [
+      for (final entry in entries) {'cause': entry.key, 'count': entry.value},
+    ],
+  };
+}
+
+Map<String, Object?> _failureSummary(Map<String, int> counts) {
+  final entries =
+      counts.entries.toList()..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+  return {
+    'total': entries.fold<int>(0, (sum, entry) => sum + entry.value),
+    'byKeyword': [
+      for (final entry in entries) {'keyword': entry.key, 'count': entry.value},
     ],
   };
 }

@@ -259,6 +259,31 @@ def _other_marker(text: str) -> str:
     return "unknown"
 
 
+def _cause_of(own: dict) -> str:
+    reason = own.get("reason")
+    if isinstance(reason, dict) and reason.get("cause"):
+        return reason["cause"]
+    failure = own.get("failureReason")
+    if isinstance(failure, dict) and failure.get("keyword"):
+        return failure["keyword"]
+    return "unclassified"
+
+
+def _is_fallback_cause(cause: str) -> bool:
+    return cause.startswith(
+        (
+            "identifier ",
+            "symbol ",
+            "literal",
+            "number",
+            "unclosed ",
+            "other",
+            "unknown",
+            "unclassified",
+        )
+    )
+
+
 def _gap_features(rows: list[dict]) -> dict:
     gap = [row for row in rows if not row["ours"] and row["sqlglot"]]
     counts = Counter(_feature_name(row["text"]) for row in gap)
@@ -267,9 +292,35 @@ def _gap_features(rows: list[dict]) -> dict:
     other_top = other_counts.most_common(10)
     marker_counts = Counter(_other_marker(row["text"]) for row in other)
     marker_unknown = marker_counts.get("unknown", 0)
+    gap_causes = Counter(row["cause"] for row in gap)
+    other_causes = Counter(row["cause"] for row in other)
     return {
         "count": len(gap),
+        "gapByCause": {
+            "count": len(gap),
+            "byCause": [
+                {"cause": cause, "count": count}
+                for cause, count in gap_causes.most_common()
+            ],
+            "unclassified": sum(
+                count
+                for cause, count in gap_causes.items()
+                if _is_fallback_cause(cause)
+            ),
+        },
         "byFirstFeature": dict(counts.most_common()),
+        "otherByCause": {
+            "count": len(other),
+            "byCause": [
+                {"cause": cause, "count": count}
+                for cause, count in other_causes.most_common()
+            ],
+            "unclassified": sum(
+                count
+                for cause, count in other_causes.items()
+                if _is_fallback_cause(cause)
+            ),
+        },
         "otherBreakdown": {
             "count": len(other),
             "top": [
@@ -289,11 +340,11 @@ def _gap_features(rows: list[dict]) -> dict:
             "unknown": marker_unknown,
         },
         "definition": (
-            "Query-class statements we reject and SQLGlot accepts, bucketed "
-            "by the first matching unsupported feature. A statement with "
-            "several missing features counts once. The otherBreakdown buckets "
-            "the unnamed remainder by the first token after SELECT or WITH; "
-            "otherByMarker runs a second marker pass over the same statements."
+            "Query-class statements we reject and SQLGlot accepts. gapByCause "
+            "groups all of them by the per-statement cause; otherByCause "
+            "groups the first-feature 'other' subset. byFirstFeature is the "
+            "secondary cross-check. otherBreakdown and otherByMarker are "
+            "diagnostic views of the same subset."
         ),
     }
 
@@ -436,6 +487,7 @@ def main() -> int:
                 "file": statement["file"],
                 "index": statement["index"],
                 "class": own["class"],
+                "cause": _cause_of(own),
                 "ours": own["result"] == "success",
                 "oursResult": own["result"],
                 "sqlglot": glot_ok,
@@ -505,6 +557,7 @@ def main() -> int:
                     "class",
                     "ours",
                     "oursResult",
+                    "cause",
                     "sqlglot",
                     "sqlfluff",
                     "error",
