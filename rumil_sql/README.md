@@ -41,17 +41,17 @@ One statement per input, optional trailing `;`.
 | Statement | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr] [ORDER BY item, ...] [LIMIT (ALL \| expr)]` |
 | Select item | `*`, `qualifiedName.*`, `expr [[AS] alias]` |
 | Relation | table, `(query)`, `(relation)`, `VALUES` inline table, or table function; `[NATURAL] [INNER \| CROSS \| LEFT \| RIGHT \| FULL \| SEMI \| ANTI] JOIN` with `ON` or `USING`; aliases with optional column lists; comma-separated relation lists; `LATERAL` |
-| Expression | literals, column references, function calls, parentheses, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `functionCall OVER (...)` |
+| Expression | literals, column references, function calls, parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `functionCall OVER (...)` |
 | Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, and `INTERVAL` values with units or a `TO` range |
 | Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, and other identifiers with optional numeric parameters |
 | Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
 Out of scope in this increment: CTEs, set operations, `PIVOT`/`UNPIVOT`,
 `LATERAL VIEW`, `TABLESAMPLE`, `QUALIFY`, `NEAREST BY`, higher-order functions
-and lambdas, `ARRAY`/`MAP`/`STRUCT` constructors, `EXISTS`, subqueries inside
-expressions, binary hex literals, interval arithmetic semantics, timezone
-conversion, DDL, DML, and Databricks commands. `GROUP BY ALL` is Databricks-only
-and is not in Spark 4.2.1; it is not implemented.
+and lambdas, `ARRAY`/`MAP`/`STRUCT` constructors, `LIKE`/`ILIKE`
+`ANY`/`SOME`/`ALL`, binary hex literals, interval arithmetic semantics,
+timezone conversion, DDL, DML, and Databricks commands. `GROUP BY ALL` is
+Databricks-only and is not in Spark 4.2.1; it is not implemented.
 
 ## Tree shape
 

@@ -33,6 +33,9 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.betweenExpr,
   SqlSyn.inExpr,
   SqlSyn.likeExpr,
+  SqlSyn.existsExpr,
+  SqlSyn.inSubquery,
+  SqlSyn.scalarSubquery,
   SqlSyn.caseExpr,
   SqlSyn.castExpr,
   SqlSyn.functionCall,
@@ -86,13 +89,13 @@ SqlSelect? lowerStatement(SqlGreen statement, SqlDialect dialect) {
   return SqlSelect(
     dialect: dialect,
     quantifier: _lowerQuantifier(select),
-    items: _lowerSelectItems(select),
+    items: _lowerSelectItems(select, dialect),
     from: _lowerFrom(clauses, dialect),
-    where: _lowerClauseExpression(clauses, SqlSyn.whereClause),
-    groupBy: _lowerClauseExpressions(clauses, SqlSyn.groupByClause),
-    having: _lowerClauseExpression(clauses, SqlSyn.havingClause),
-    orderBy: _lowerSortKeys(clauses),
-    limit: _lowerLimit(clauses),
+    where: _lowerClauseExpression(clauses, SqlSyn.whereClause, dialect),
+    groupBy: _lowerClauseExpressions(clauses, SqlSyn.groupByClause, dialect),
+    having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
+    orderBy: _lowerSortKeys(clauses, dialect),
+    limit: _lowerLimit(clauses, dialect),
   );
 }
 
@@ -103,33 +106,36 @@ SqlQuantifier _lowerQuantifier(SqlGreen selectClause) {
   return SqlQuantifier.none;
 }
 
-SqlLimit? _lowerLimit(List<SqlGreen> clauses) {
+SqlLimit? _lowerLimit(List<SqlGreen> clauses, SqlDialect dialect) {
   final clause = firstOfKind(clauses, SqlSyn.limitClause);
   if (clause == null) return null;
   final children = childrenOf(clause);
   if (hasKeyword(children, 'all')) return const SqlLimitAll();
-  final expression = _lowerFirstExpression(children);
+  final expression = _lowerFirstExpression(children, dialect);
   return expression == null ? null : SqlLimitExpression(expression);
 }
 
-List<SqlSelectItem> _lowerSelectItems(SqlGreen selectClause) {
+List<SqlSelectItem> _lowerSelectItems(
+  SqlGreen selectClause,
+  SqlDialect dialect,
+) {
   final items = <SqlSelectItem>[];
   for (final child in childrenOf(selectClause)) {
     if (syntaxKindOf(child) != SqlSyn.selectItem) continue;
-    final item = _lowerSelectItem(child);
+    final item = _lowerSelectItem(child, dialect);
     if (item != null) items.add(item);
   }
   return items;
 }
 
-SqlSelectItem? _lowerSelectItem(SqlGreen node) {
+SqlSelectItem? _lowerSelectItem(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final star = firstOfKind(children, SqlSyn.starExpr);
   if (star != null) {
     final qualifier = _lowerStarQualifier(star);
     return SqlStarItem(qualifier);
   }
-  final expression = _lowerFirstExpression(children);
+  final expression = _lowerFirstExpression(children, dialect);
   if (expression == null) return null;
   return SqlExpressionItem(expression, _lowerAlias(children));
 }
@@ -194,9 +200,9 @@ SqlRelation? _lowerRelation(SqlGreen node, SqlDialect dialect) {
 SqlRelation? _lowerRelationPrimary(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final inline = firstOfKind(children, SqlSyn.inlineTable);
-  if (inline != null) return _lowerInlineTable(inline);
+  if (inline != null) return _lowerInlineTable(inline, dialect);
   final function = firstOfKind(children, SqlSyn.tableFunction);
-  if (function != null) return _lowerTableFunction(function);
+  if (function != null) return _lowerTableFunction(function, dialect);
   final statement = firstOfKind(children, SqlSyn.statement);
   if (statement != null) {
     final subquery = lowerStatement(statement, dialect);
@@ -245,7 +251,7 @@ SqlJoin? _lowerJoin(SqlGreen node, SqlRelation left, SqlDialect dialect) {
 
   final criteriaNode = firstOfKind(children, SqlSyn.joinCriteria);
   final criteria =
-      criteriaNode == null ? null : _lowerJoinCriteria(criteriaNode);
+      criteriaNode == null ? null : _lowerJoinCriteria(criteriaNode, dialect);
   if (criteriaNode != null && criteria == null) return null;
   return SqlJoin(
     kind,
@@ -257,10 +263,10 @@ SqlJoin? _lowerJoin(SqlGreen node, SqlRelation left, SqlDialect dialect) {
   );
 }
 
-SqlJoinCriteria? _lowerJoinCriteria(SqlGreen node) {
+SqlJoinCriteria? _lowerJoinCriteria(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   if (hasKeyword(children, 'on')) {
-    final expression = _lowerFirstExpression(children);
+    final expression = _lowerFirstExpression(children, dialect);
     return expression == null ? null : SqlJoinCriteria.on(expression);
   }
   if (hasKeyword(children, 'using')) {
@@ -271,17 +277,17 @@ SqlJoinCriteria? _lowerJoinCriteria(SqlGreen node) {
   return null;
 }
 
-SqlInlineTable? _lowerInlineTable(SqlGreen node) {
+SqlInlineTable? _lowerInlineTable(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final rows = <List<SqlExpression>>[];
   for (final child in children) {
     if (syntaxKindOf(child) != SqlSyn.inlineRow) continue;
-    rows.add(_lowerExpressions(childrenOf(child)));
+    rows.add(_lowerExpressions(childrenOf(child), dialect));
   }
   return SqlInlineTable(rows, _lowerTableAlias(children));
 }
 
-SqlTableFunction? _lowerTableFunction(SqlGreen node) {
+SqlTableFunction? _lowerTableFunction(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
   final name = nameNode == null ? null : _lowerName(nameNode);
@@ -289,7 +295,7 @@ SqlTableFunction? _lowerTableFunction(SqlGreen node) {
   final args = firstOfKind(children, SqlSyn.functionArgs);
   return SqlTableFunction(
     name,
-    args == null ? const [] : _lowerExpressions(childrenOf(args)),
+    args == null ? const [] : _lowerExpressions(childrenOf(args), dialect),
     _lowerTableAlias(children),
   );
 }
@@ -318,36 +324,41 @@ List<String> _lowerColumnNames(SqlGreen? node) {
   return names;
 }
 
-SqlExpression? _lowerClauseExpression(List<SqlGreen> clauses, SqlSyn kind) {
+SqlExpression? _lowerClauseExpression(
+  List<SqlGreen> clauses,
+  SqlSyn kind,
+  SqlDialect dialect,
+) {
   final clause = firstOfKind(clauses, kind);
   if (clause == null) return null;
-  return _lowerFirstExpression(childrenOf(clause));
+  return _lowerFirstExpression(childrenOf(clause), dialect);
 }
 
 List<SqlExpression> _lowerClauseExpressions(
   List<SqlGreen> clauses,
   SqlSyn kind,
+  SqlDialect dialect,
 ) {
   final clause = firstOfKind(clauses, kind);
   if (clause == null) return const [];
-  return _lowerExpressions(childrenOf(clause));
+  return _lowerExpressions(childrenOf(clause), dialect);
 }
 
-List<SqlSortKey> _lowerSortKeys(List<SqlGreen> clauses) {
+List<SqlSortKey> _lowerSortKeys(List<SqlGreen> clauses, SqlDialect dialect) {
   final clause = firstOfKind(clauses, SqlSyn.orderByClause);
   if (clause == null) return const [];
   final keys = <SqlSortKey>[];
   for (final child in childrenOf(clause)) {
     if (syntaxKindOf(child) != SqlSyn.sortItem) continue;
-    final key = _lowerSortKey(child);
+    final key = _lowerSortKey(child, dialect);
     if (key != null) keys.add(key);
   }
   return keys;
 }
 
-SqlSortKey? _lowerSortKey(SqlGreen node) {
+SqlSortKey? _lowerSortKey(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
-  final expression = _lowerFirstExpression(children);
+  final expression = _lowerFirstExpression(children, dialect);
   if (expression == null) return null;
   final direction =
       hasKeyword(children, 'desc')
@@ -358,25 +369,31 @@ SqlSortKey? _lowerSortKey(SqlGreen node) {
   return SqlSortKey(expression, direction);
 }
 
-List<SqlExpression> _lowerExpressions(List<SqlGreen> children) {
+List<SqlExpression> _lowerExpressions(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
   final result = <SqlExpression>[];
   for (final child in children) {
-    final expression = lowerExpression(child);
+    final expression = lowerExpression(child, dialect);
     if (expression != null) result.add(expression);
   }
   return result;
 }
 
-SqlExpression? _lowerFirstExpression(List<SqlGreen> children) {
+SqlExpression? _lowerFirstExpression(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
   for (final child in children) {
-    final expression = lowerExpression(child);
+    final expression = lowerExpression(child, dialect);
     if (expression != null) return expression;
   }
   return null;
 }
 
 /// Lower one green node to an expression, or null if it is not one.
-SqlExpression? lowerExpression(SqlGreen green) {
+SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
   final kind = syntaxKindOf(green);
   if (kind == null || !expressionKinds.contains(kind)) return null;
   final children = childrenOf(green);
@@ -402,23 +419,23 @@ SqlExpression? lowerExpression(SqlGreen green) {
     case SqlSyn.starExpr:
       return SqlStar(_lowerStarQualifier(green));
     case SqlSyn.parenExpr:
-      return _lowerFirstExpression(children);
+      return _lowerFirstExpression(children, dialect);
     case SqlSyn.unaryExpr:
       final operator =
           children.isEmpty ? null : significantText(children.first);
-      final operand = _lowerFirstExpression(children);
+      final operand = _lowerFirstExpression(children, dialect);
       return operator == null || operand == null
           ? null
           : SqlUnary(canonicalOperator(operator), operand);
     case SqlSyn.binaryExpr:
-      return _lowerBinary(children);
+      return _lowerBinary(children, dialect);
     case SqlSyn.isNullExpr:
-      final operand = _lowerFirstExpression(children);
+      final operand = _lowerFirstExpression(children, dialect);
       return operand == null
           ? null
           : SqlIsNull(operand, negated: hasKeyword(children, 'not'));
     case SqlSyn.betweenExpr:
-      final bounds = _lowerExpressions(children);
+      final bounds = _lowerExpressions(children, dialect);
       if (bounds.length < 3) return null;
       return SqlBetween(
         bounds[0],
@@ -427,15 +444,36 @@ SqlExpression? lowerExpression(SqlGreen green) {
         negated: hasKeyword(children, 'not'),
       );
     case SqlSyn.inExpr:
-      final values = _lowerExpressions(children);
+      final values = _lowerExpressions(children, dialect);
       if (values.length < 2) return null;
       return SqlIn(
         values.first,
         values.sublist(1),
         negated: hasKeyword(children, 'not'),
       );
+    case SqlSyn.existsExpr:
+      final queryNode = firstOfKind(children, SqlSyn.statement);
+      final query =
+          queryNode == null ? null : lowerStatement(queryNode, dialect);
+      return query == null ? null : SqlExists(query);
+    case SqlSyn.inSubquery:
+      final operand = _lowerFirstExpression(children, dialect);
+      final queryNode = firstOfKind(children, SqlSyn.statement);
+      final query =
+          queryNode == null ? null : lowerStatement(queryNode, dialect);
+      if (operand == null || query == null) return null;
+      return SqlInSubquery(
+        operand,
+        query,
+        negated: hasKeyword(children, 'not'),
+      );
+    case SqlSyn.scalarSubquery:
+      final queryNode = firstOfKind(children, SqlSyn.statement);
+      final query =
+          queryNode == null ? null : lowerStatement(queryNode, dialect);
+      return query == null ? null : SqlScalarSubquery(query);
     case SqlSyn.likeExpr:
-      final operand = _lowerFirstExpression(children);
+      final operand = _lowerFirstExpression(children, dialect);
       final pattern = firstTextOfKind(children, SqlTok.string);
       if (operand == null || pattern == null) return null;
       return SqlLike(
@@ -444,40 +482,42 @@ SqlExpression? lowerExpression(SqlGreen green) {
         negated: hasKeyword(children, 'not'),
       );
     case SqlSyn.caseExpr:
-      return _lowerCase(children);
+      return _lowerCase(children, dialect);
     case SqlSyn.castExpr:
-      return _lowerCast(children);
+      return _lowerCast(children, dialect);
     case SqlSyn.functionCall:
-      return _lowerFunctionCall(children);
+      return _lowerFunctionCall(children, dialect);
     default:
       return null;
   }
 }
 
-SqlExpression? _lowerBinary(List<SqlGreen> children) {
+SqlExpression? _lowerBinary(List<SqlGreen> children, SqlDialect dialect) {
   if (children.length < 3) return null;
-  final left = lowerExpression(children[0]);
-  final right = lowerExpression(children[2]);
+  final left = lowerExpression(children[0], dialect);
+  final right = lowerExpression(children[2], dialect);
   final operator = significantText(children[1]);
   if (left == null || right == null || operator == null) return null;
   return SqlBinary(canonicalOperator(operator), left, right);
 }
 
-SqlExpression? _lowerCase(List<SqlGreen> children) {
+SqlExpression? _lowerCase(List<SqlGreen> children, SqlDialect dialect) {
   final branches = <SqlWhen>[];
   for (final child in children) {
     if (syntaxKindOf(child) != SqlSyn.whenClause) continue;
-    final parts = _lowerExpressions(childrenOf(child));
+    final parts = _lowerExpressions(childrenOf(child), dialect);
     if (parts.length >= 2) branches.add(SqlWhen(parts[0], parts[1]));
   }
   final elseClause = firstOfKind(children, SqlSyn.elseClause);
   final otherwise =
-      elseClause == null ? null : _lowerFirstExpression(childrenOf(elseClause));
+      elseClause == null
+          ? null
+          : _lowerFirstExpression(childrenOf(elseClause), dialect);
   return SqlCase(branches, otherwise);
 }
 
-SqlExpression? _lowerCast(List<SqlGreen> children) {
-  final operand = _lowerFirstExpression(children);
+SqlExpression? _lowerCast(List<SqlGreen> children, SqlDialect dialect) {
+  final operand = _lowerFirstExpression(children, dialect);
   final typeName = firstOfKind(children, SqlSyn.typeName);
   if (operand == null || typeName == null) return null;
   final type = _lowerType(typeName);
@@ -604,7 +644,7 @@ SqlType? _lowerType(SqlGreen node) {
   return SqlType(decodeIdentifier(name), numbers);
 }
 
-SqlExpression? _lowerFunctionCall(List<SqlGreen> children) {
+SqlExpression? _lowerFunctionCall(List<SqlGreen> children, SqlDialect dialect) {
   final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
   if (nameNode == null) return null;
   final name = _lowerName(nameNode);
@@ -615,7 +655,7 @@ SqlExpression? _lowerFunctionCall(List<SqlGreen> children) {
   if (args != null) {
     final argChildren = childrenOf(args);
     star = firstOfKind(argChildren, SqlSyn.starExpr) != null;
-    if (!star) arguments = _lowerExpressions(argChildren);
+    if (!star) arguments = _lowerExpressions(argChildren, dialect);
   }
   final window = firstOfKind(children, SqlSyn.windowSpec);
   return SqlFunctionCall(
@@ -623,11 +663,11 @@ SqlExpression? _lowerFunctionCall(List<SqlGreen> children) {
     distinct: hasKeyword(children, 'distinct'),
     star: star,
     arguments: arguments,
-    window: window == null ? null : _lowerWindow(window),
+    window: window == null ? null : _lowerWindow(window, dialect),
   );
 }
 
-SqlWindow? _lowerWindow(SqlGreen node) {
+SqlWindow? _lowerWindow(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final partitionBy = firstOfKind(children, SqlSyn.windowPartitionBy);
   final orderBy = firstOfKind(children, SqlSyn.windowOrderBy);
@@ -635,16 +675,16 @@ SqlWindow? _lowerWindow(SqlGreen node) {
     partitionBy:
         partitionBy == null
             ? const []
-            : _lowerExpressions(childrenOf(partitionBy)),
-    orderBy: orderBy == null ? const [] : _lowerSortKeysIn(orderBy),
+            : _lowerExpressions(childrenOf(partitionBy), dialect),
+    orderBy: orderBy == null ? const [] : _lowerSortKeysIn(orderBy, dialect),
   );
 }
 
-List<SqlSortKey> _lowerSortKeysIn(SqlGreen clause) {
+List<SqlSortKey> _lowerSortKeysIn(SqlGreen clause, SqlDialect dialect) {
   final keys = <SqlSortKey>[];
   for (final child in childrenOf(clause)) {
     if (syntaxKindOf(child) != SqlSyn.sortItem) continue;
-    final key = _lowerSortKey(child);
+    final key = _lowerSortKey(child, dialect);
     if (key != null) keys.add(key);
   }
   return keys;

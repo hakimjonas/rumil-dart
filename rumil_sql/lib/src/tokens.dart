@@ -226,6 +226,15 @@ enum SqlSyn {
   /// `CASE ... END`
   caseExpr,
 
+  /// `EXISTS (query)`
+  existsExpr,
+
+  /// `expr [NOT] IN (query)`
+  inSubquery,
+
+  /// `(query)` in an expression position.
+  scalarSubquery,
+
   /// `WHEN condition THEN result`
   whenClause,
 

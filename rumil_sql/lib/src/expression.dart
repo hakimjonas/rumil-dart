@@ -116,11 +116,18 @@ const Set<String> aliasStopWords = {
 /// Expression and atom parsers for one dialect.
 final class SqlExpressions {
   /// Builds the expression parsers for [dialect].
-  SqlExpressions(this.dialect);
+  ///
+  /// The [query] provider breaks the cycle between the expression grammar
+  /// and the statement grammar: a subquery in an expression is parsed by the
+  /// statement's own `query` parser, resolved lazily through `defer`.
+  SqlExpressions(this.dialect, this._query);
 
   /// The dialect these parsers were built for. No rule diverges between
   /// [SqlDialect.spark] and [SqlDialect.databricks] yet.
   final SqlDialect dialect;
+
+  /// Provides the statement-level query parser.
+  final SqlGreenParser Function() _query;
 
   /// The full expression parser.
   late final SqlGreenParser expression = _or;
@@ -138,7 +145,16 @@ final class SqlExpressions {
             (pair) =>
                 GreenTree<SqlTok, SqlSyn>(SqlSyn.unaryExpr, [pair.$1, pair.$2]),
           ) |
+      _exists |
       _predicate;
+
+  /// `EXISTS (query)`.
+  late final SqlGreenParser _exists = sqlNode(SqlSyn.existsExpr, [
+    singlePart(_keyword('exists')),
+    singlePart(symbolToken('(')),
+    singlePart(defer<ParseError, SqlGreen>(_query)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
 
   // ---- Predicates ----
 
@@ -207,23 +223,51 @@ final class SqlExpressions {
     'in',
   ).flatMap(
     (inToken) => symbolToken('(').flatMap(
-      (open) => greenSeq([
-        singlePart(defer(() => expression)),
-        manyParts(pairParts(symbolToken(','), defer(() => expression))),
-      ]).flatMap(
-        (items) => expectToken(SqlTok.rparen, symbolToken(')')).map(
-          (close) =>
-              (SqlGreen operand, SqlGreen? notKeyword) =>
-                  GreenTree<SqlTok, SqlSyn>(SqlSyn.inExpr, [
-                    operand,
-                    if (notKeyword != null) notKeyword,
-                    inToken,
-                    open,
-                    ...items,
-                    close,
-                  ]),
-        ),
-      ),
+      (open) => _inSubqueryBody(inToken, open) | _inListBody(inToken, open),
+    ),
+  );
+
+  Parser<ParseError, SqlPredicateBuilder> _inSubqueryBody(
+    SqlGreen inToken,
+    SqlGreen open,
+  ) => defer<ParseError, SqlGreen>(_query).flatMap(
+    (query) =>
+        !_isCleanQuery(query)
+            ? failure<ParseError, SqlPredicateBuilder>(
+              CustomError('subquery', Location.zero),
+            )
+            : expectToken(SqlTok.rparen, symbolToken(')')).map(
+              (close) =>
+                  (SqlGreen operand, SqlGreen? notKeyword) =>
+                      GreenTree<SqlTok, SqlSyn>(SqlSyn.inSubquery, [
+                        operand,
+                        if (notKeyword != null) notKeyword,
+                        inToken,
+                        open,
+                        query,
+                        close,
+                      ]),
+            ),
+  );
+
+  Parser<ParseError, SqlPredicateBuilder> _inListBody(
+    SqlGreen inToken,
+    SqlGreen open,
+  ) => greenSeq([
+    singlePart(defer(() => expression)),
+    manyParts(pairParts(symbolToken(','), defer(() => expression))),
+  ]).flatMap(
+    (items) => expectToken(SqlTok.rparen, symbolToken(')')).map(
+      (close) =>
+          (SqlGreen operand, SqlGreen? notKeyword) =>
+              GreenTree<SqlTok, SqlSyn>(SqlSyn.inExpr, [
+                operand,
+                if (notKeyword != null) notKeyword,
+                inToken,
+                open,
+                ...items,
+                close,
+              ]),
     ),
   );
 
@@ -504,11 +548,26 @@ final class SqlExpressions {
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
-  late final SqlGreenParser _parenExpression = sqlNode(SqlSyn.parenExpr, [
-    singlePart(symbolToken('(')),
-    singlePart(defer(() => expression)),
-    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
-  ]);
+  late final SqlGreenParser _parenExpression =
+      sqlNode(SqlSyn.scalarSubquery, [
+        singlePart(symbolToken('(')),
+        singlePart(
+          defer<ParseError, SqlGreen>(_query).flatMap(
+            (query) =>
+                !_isCleanQuery(query)
+                    ? failure<ParseError, SqlGreen>(
+                      CustomError('subquery', Location.zero),
+                    )
+                    : succeed<ParseError, SqlGreen>(query),
+          ),
+        ),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.parenExpr, [
+        singlePart(symbolToken('(')),
+        singlePart(defer(() => expression)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
 
   late final SqlGreenParser _nameOrCall = qualifiedNameParser.flatMap(
     (name) => _callWith(name) | succeed<ParseError, SqlGreen>(name),
@@ -715,3 +774,24 @@ GreenTree<SqlTok, SqlSyn> _binaryNode(
   SqlGreen left,
   SqlGreen right,
 ) => GreenTree<SqlTok, SqlSyn>(SqlSyn.binaryExpr, [left, operator, right]);
+
+/// Whether [green] contains no recovery markers.
+///
+/// A recovered query is not a valid subquery; the dispatch falls back to the
+/// expression list or parenthesized expression.
+bool _isCleanQuery(SqlGreen green) {
+  final stack = <SqlGreen>[green];
+  while (stack.isNotEmpty) {
+    final node = stack.removeLast();
+    switch (node) {
+      case GreenMissing<SqlTok, SqlSyn>():
+      case GreenUnexpected<SqlTok, SqlSyn>():
+        return false;
+      case GreenTree<SqlTok, SqlSyn>(:final children):
+        stack.addAll(children);
+      case GreenToken<SqlTok, SqlSyn>():
+        break;
+    }
+  }
+  return true;
+}

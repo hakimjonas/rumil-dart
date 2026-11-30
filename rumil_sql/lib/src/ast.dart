@@ -430,6 +430,48 @@ final class SqlIn extends SqlExpression {
   String toString() => 'SqlIn($operand, $values, negated: $negated)';
 }
 
+/// `expr [NOT] IN (query)`.
+final class SqlInSubquery extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// The subquery.
+  final SqlSelect query;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates an IN-subquery test.
+  const SqlInSubquery(this.operand, this.query, {this.negated = false});
+
+  @override
+  String toString() => 'SqlInSubquery($operand, $query, negated: $negated)';
+}
+
+/// `EXISTS (query)`.
+final class SqlExists extends SqlExpression {
+  /// The subquery.
+  final SqlSelect query;
+
+  /// Creates an EXISTS test.
+  const SqlExists(this.query);
+
+  @override
+  String toString() => 'SqlExists($query)';
+}
+
+/// `(query)` in an expression position.
+final class SqlScalarSubquery extends SqlExpression {
+  /// The subquery.
+  final SqlSelect query;
+
+  /// Creates a scalar subquery.
+  const SqlScalarSubquery(this.query);
+
+  @override
+  String toString() => 'SqlScalarSubquery($query)';
+}
+
 /// `expr [NOT] LIKE pattern`.
 final class SqlLike extends SqlExpression {
   /// The tested expression.

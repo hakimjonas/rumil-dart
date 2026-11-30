@@ -48,8 +48,16 @@ recursively.
 | `inline-table.sql` | `inline-table.sql`, `inline-table-no-alias.sql`, `inline-table-rows.sql` |
 | `table-valued-functions.sql` | `table-function.sql`, `table-function-alias.sql` |
 | `columnresolution-negative.sql` | `join-multiple.sql` |
+| `subquery/exists-subquery/exists-count-bug.sql` | `subquery-exists.sql`, `subquery-not-exists.sql`, `subquery-exists-select.sql` |
+| `subquery/exists-subquery/exists-in-join-condition.sql` | `subquery-exists-join.sql` |
+| `subquery/in-subquery/in-nullability.sql` | `subquery-in.sql`, `subquery-not-in.sql` |
+| `subquery/in-subquery/in-null-semantics.sql` | `subquery-in-select.sql` |
+| `subquery/in-subquery/in-count-bug.sql` | `subquery-in-expression.sql` |
+| `subquery/scalar-subquery/scalar-subquery-group-by.sql` | `subquery-scalar-group-by.sql` |
+| `subquery/scalar-subquery/scalar-subquery-count-bug.sql` | `subquery-scalar-select.sql` |
+| `subquery/resolution-edge-cases.sql` | `subquery-resolution.sql` |
 
-80 files, 31 upstream sources.
+91 files, 39 upstream sources.
 
 ## Exclusions
 

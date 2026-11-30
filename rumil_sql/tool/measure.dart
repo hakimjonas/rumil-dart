@@ -113,6 +113,11 @@ int astNodes(Object? value, [Set<Object>? seen]) {
     return 1 + astNodes(value.operand) + astNodes(value.values);
   }
   if (value is SqlLike) return 1 + astNodes(value.operand);
+  if (value is SqlExists) return 1 + astNodes(value.query);
+  if (value is SqlInSubquery) {
+    return 1 + astNodes(value.operand) + astNodes(value.query);
+  }
+  if (value is SqlScalarSubquery) return 1 + astNodes(value.query);
   if (value is SqlCase) {
     return 1 + astNodes(value.branches) + astNodes(value.otherwise);
   }

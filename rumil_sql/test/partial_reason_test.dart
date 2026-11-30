@@ -80,11 +80,7 @@ void main() {
   });
 
   test('EXISTS is named as a subquery', () {
-    expect(causeFor('SELECT * FROM t WHERE EXISTS (SELECT 1)'), 'subquery');
-    expect(
-      causeFor('select * from values (1) where exists (select 1)'),
-      'subquery',
-    );
+    expect(causeFor('SELECT * FROM t WHERE EXISTS (SELECT 1) AND'), 'subquery');
   });
 
   test('a shift is named instead of expression', () {

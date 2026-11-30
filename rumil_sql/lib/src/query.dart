@@ -32,14 +32,16 @@ import 'tokens.dart';
 /// whole grammar, and the parsers are immutable after construction.
 final class SqlGrammar {
   /// Builds the grammar for [dialect].
-  SqlGrammar(this.dialect) : expressions = SqlExpressions(dialect);
+  SqlGrammar(this.dialect) {
+    expressions = SqlExpressions(dialect, () => query);
+  }
 
   /// The dialect this grammar was built for. No rule diverges between
   /// [SqlDialect.spark] and [SqlDialect.databricks] in this increment.
   final SqlDialect dialect;
 
   /// The expression grammar used by this statement grammar.
-  final SqlExpressions expressions;
+  late final SqlExpressions expressions;
 
   /// One statement and the trailing input, if any.
   late final SqlGreenParser document = sqlNode(SqlSyn.document, [
