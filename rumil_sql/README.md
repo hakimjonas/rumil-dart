@@ -5,9 +5,13 @@ green concrete syntax tree and a typed AST from one character-level parse.
 
 **Status: experimental spike.** Version 0.0.1, `publish_to: none`. The subset is
 one SELECT statement; see `SPIKE.md` for the architecture measurements and
-`CONFORMANCE.md` for the pinned Spark 4.2.1 acceptance baseline.
+`CONFORMANCE.md` for the pinned Spark 4.2.1 parser-outcome baseline.
 
 The parser accepts SELECT statements only; DDL and DML are not supported.
+`CONFORMANCE.md` reports the per-class acceptance parity against Spark's own
+`sql-tests/results`, the false accepts and false rejects, and the grammar
+coverage matrix. The differential against SQLGlot and SQLFluff is a secondary
+cross-check.
 
 ## Two outputs, one parse
 
@@ -89,10 +93,13 @@ dart test
 ```
 
 `tool/measure.dart` reproduces the corpus timings and node counts in `SPIKE.md`.
-`tool/fetch_reference.dart` and `tool/l0.dart` reproduce the pinned reference and
-the L0 table in `CONFORMANCE.md`; `tool/differential.py` reproduces the L1
-agreement table. `test/corpus/` holds 43 queries copied from Apache Spark's SQL
-test inputs; see `test/corpus/README.md` for the file mapping.
+`tool/fetch_reference.dart` fetches the pinned grammar, inputs, results, analyzer
+results, and parser suites. `tool/l0.dart`, `tool/oracle.dart`, and
+`tool/grammar_matrix.dart` reproduce the L0 table, the Spark-oracle parity
+tables, and the grammar matrix in `CONFORMANCE.md`; `tool/differential.py`
+reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 91
+queries copied from Apache Spark's SQL test inputs; see
+`test/corpus/README.md` for the file mapping.
 
 ## License
 

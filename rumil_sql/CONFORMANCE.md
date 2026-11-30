@@ -1,12 +1,14 @@
 # Spark SQL conformance
 
 This document records the conformance baseline for `rumil_sql` against Apache
-Spark 4.2.1. It covers what the parser accepts, what it does not attempt, how its
-acceptance compares with SQLGlot and SQLFluff on the same statements, and the
-coverage gate for the SELECT subset.
+Spark 4.2.1. The oracle is Spark's own recorded parser outcome: a query whose
+result block is a `ParseException` was rejected by Spark's parser, and every
+other block was accepted. SQLGlot and SQLFluff remain a secondary cross-check.
 
 The parser is SELECT-only. It does not parse DDL, DML, commands, or the query
-features listed under [Known gaps](#known-gaps).
+features listed under [Known gaps](#known-gaps). The per-class parity table and
+the grammar matrix measure the distance to the full language; the 100% gate is
+the finish line, not the current state.
 
 ## Pinned reference
 
@@ -15,466 +17,724 @@ features listed under [Known gaps](#known-gaps).
 | Repository | `apache/spark` |
 | Tag | `v4.2.1` |
 | Commit | `617618396087429b5627a86ce933bb0f5d6645cb` |
-| Lexer | `SqlBaseLexer.g4`, 15,961 bytes, SHA-256 `08dd0747c33d2ec7d9e070a3e3404ea6e6d11c9160ed3e179df5f7abd9f19842` |
-| Parser | `SqlBaseParser.g4`, 79,742 bytes, SHA-256 `22f8da9555b632e8fa7ae8a1fb46f74be20f8e788e78d14d08097235952b06e2` |
-| Inputs | `sql/core/src/test/resources/sql-tests/inputs`, 207 top-level entries (197 `.sql` files and 10 directories), 350 `.sql` files recursively, 2,385,621 bytes |
-| Inputs tree digest | SHA-256 over the sorted `path<TAB>file-sha256` listing: `ac6e28830d4dea859331ff04df31efbdd31c191c5a633895f5f3ba710d5e6b53` |
+| Parser grammar | `SqlBaseParser.g4`, 79,742 bytes, SHA-256 `22f8da9555b632e8fa7ae8a1fb46f74be20f8e788e78d14d08097235952b06e2` |
+| Lexer grammar | `SqlBaseLexer.g4`, 15,961 bytes, SHA-256 `08dd0747c33d2ec7d9e070a3e3404ea6e6d11c9160ed3e179df5f7abd9f19842` |
+| Inputs | 350 `.sql` files, 2,385,621 bytes, tree SHA-256 `ac6e28830d4dea859331ff04df31efbdd31c191c5a633895f5f3ba710d5e6b53` |
+| Results | 349 `.out` files, 5,704,195 bytes, tree SHA-256 `78a3d9d059fa412e02066c335a1c44af79f84b98baef1c65eea73fc10f7250ba` |
+| Analyzer results | 344 `.out` files, 9,421,743 bytes, tree SHA-256 `37ff22b649e63cb27ca3a5f8a44cfa07c4187252e553f804d760d9e0d7bd88fd` |
+| Parser suites | 15 `.scala` files, 523,649 bytes, tree SHA-256 `c0add0747ebd987fbd2ec44eebd7b5b1ecedcd8e48364cd6224c9cf2147c25c2` |
 
 `tool/fetch_reference.dart` performs a blobless shallow clone of the tag,
-sparse-checks out the two grammar files and the inputs directory, verifies the
-commit, and writes the manifest to `.reference/manifest.json`. `.reference/` is
-gitignored; the grammar is not vendored.
+sparse-checks out the grammar, inputs, results, analyzer results, and parser
+suites, verifies the commit, and writes `.reference/manifest.json` with a
+SHA-256 per artifact and a digest per tree. `.reference/` is gitignored; no
+Spark artifact is vendored. The 7 `.java21` result variants in the results tree
+are not fetched. The pinned tag has 349 `.out` result files, not the 208
+recorded in the earlier baseline note. The lexer has 482 non-fragment rules plus
+6 fragments (488 rules total), not 462.
 
-The defect sites named in the previous hardening charter were checked against
-these files before the parser was changed:
-
-| Defect | Pinned location |
-|---|---|
-| Numeric suffixes | `SqlBaseLexer.g4:609-645` (`BIGINT_LITERAL`, `SMALLINT_LITERAL`, `TINYINT_LITERAL`, `FLOAT_LITERAL`, `DOUBLE_LITERAL`, `BIGDECIMAL_LITERAL`) |
-| `setQuantifier` | `SqlBaseParser.g4:1040-1043` (`DISTINCT | ALL`) |
-| `LIMIT` | `SqlBaseParser.g4:770` (`LIMIT (ALL | limit=expression)`) |
-| Identifier | `SqlBaseParser.g4:37` and `:1729-1732` (`identifier` admits `strictNonReserved` when `SQL_standard_keyword_behavior` is false) |
+The parser grammar has 283 rules and 1,550 alternatives when each rule is split
+at its top-level `|`; 1,224 of those are continuation lines.
 
 ## Method
 
 1. `tool/l0.dart` walks the pinned inputs in sorted order and splits each file
-   into statements with `splitSqlStatements` from `lib/src/split.dart`. The
-   splitter tracks single- and double-quoted strings, raw strings, backtick
-   identifiers, dollar quoting, line comments, and block comments, so a `;`
-   inside any of those contexts does not end a statement.
-2. The split is written to `conformance/out/statements.jsonl` as
-   `{file, index, text}`. The Dart harness and the Python differential read the
-   same file.
-3. Each statement is classified by its first keyword after leading comments:
-   `SELECT`, `WITH`, `CREATE`/`ALTER`/`DROP` (DDL),
-   `INSERT`/`UPDATE`/`DELETE`/`MERGE` (DML), `SET`, `DESCRIBE`/`SHOW`, and
-   other. `SELECT` and `WITH` form the query class; they are reported separately
-   and together.
-4. L0 runs `parseSql` on the query class. A statement is accepted only when the
-   result is `Success`; `Partial` and `Failure` count as not accepted. Every
-   `Partial` gets a three-part reason: nearest construct, expected token, and
-   cause. The cause is classified from a 40-character backward window and a
-   24-character forward window around the first error, with syntax markers
-   before function names. Every `Failure` gets a `failureReason` with the
-   statement keyword (`WITH` becomes `CTE`) and the first error text.
-5. L1 runs the same statements through SQLGlot's `spark` dialect and SQLFluff's
-   `sparksql` dialect. A tool accepts a statement when its parse raises no
-   exception. L1 measures acceptance agreement, not AST equality.
+   with `splitSqlStatements` from `lib/src/split.dart`. The splitter tracks
+   single- and double-quoted strings, raw strings, backtick identifiers, dollar
+   quoting, line comments, and block comments.
+2. `tool/oracle.dart` parses every `-- !query` block in `results/*.out` into the
+   query text, schema, and output. Output whose first non-empty line is
+   `org.apache.spark.sql.catalyst.parser.ParseException` is a rejection; every
+   other output is an acceptance (rows, a schema, an analyzed plan, or a later
+   analysis error).
+3. Blocks are aligned to the split statements per input file. Comments are
+   stripped from both texts outside quoted strings and whitespace is collapsed.
+   A direct positional match is used when the counts and texts agree; otherwise a
+   longest-common-subsequence match preserves order and reports every unmatched
+   item. No pair is guessed.
+4. Every labelled statement is parsed with `parseSql`. `Success` is an
+   acceptance; `Partial` and `Failure` are rejections, matching the L0 rule.
+5. `tool/grammar_matrix.dart` enumerates the pinned parser and lexer rules and
+   alternatives, attributes rules to statement classes by reachability from the
+   `statement` alternatives, and records a status per rule.
+6. `test/parser_suite_test.dart` runs the transcribed Spark parser-suite reject
+   cases. Rejections pass; the recorded false accepts are pinned separately.
 
-Generated outputs go to `conformance/out/`, which is gitignored. Only the
-summary in `conformance/expected.json` is committed. It records the by-class
-counts, the three L0 checks, the inputs tree digest, the statement count, the
-SHA-256 of `statements.jsonl`, `partialCauses`, `endOfInputByCause`,
-`failureCauses`, and the secondary partial fields. The CI `conformance` job
-fetches the pinned tag and runs `tool/l0.dart --check`, which fails when the
-current summary differs from `expected.json`. L1 is run manually.
+## Oracle coverage and alignment
 
-## L0: parse acceptance
-
-The 350 input files produce 18,836 non-empty statements.
-
-| Class | Statements | Success | Partial | Failure | Skipped | Acceptance |
-|---|---:|---:|---:|---:|---:|---:|
-| select | 12,134 | 9,697 | 2,437 | 0 | 0 | 79.9% |
-| with | 276 | 0 | 0 | 276 | 0 | 0.0% |
-| query | 12,410 | 9,697 | 2,437 | 276 | 0 | 78.1% |
-| ddl | 2,091 | 0 | 0 | 0 | 2,091 | out of scope |
-| dml | 958 | 0 | 0 | 0 | 958 | out of scope |
-| set | 624 | 0 | 0 | 0 | 624 | out of scope |
-| describe | 173 | 0 | 0 | 0 | 173 | out of scope |
-| other | 2,580 | 0 | 0 | 0 | 2,580 | out of scope |
-| total | 18,836 | 9,697 | 2,437 | 276 | 6,426 | |
-
-SELECT acceptance is 9,697 of 12,134 (79.9%). WITH/CTE acceptance is 0 of 276.
-The combined query class is 9,697 of 12,410 (78.1%). The 276 WITH statements all
-fail at the statement root: the parser has no CTE rule. The 6,426 non-query
-statements are skipped, not failed.
-
-L0 checks, all zero:
-
-| Check | Count |
+| Measure | Count |
 |---|---:|
-| Round-trip failures (`GreenNodeOps.toSource` differs from input) | 0 |
-| `Success` without a non-null AST | 0 |
-| `Success` with a non-empty error list | 0 |
+| Result blocks | 19,296 |
+| Blocks matched to statements | 16,551 |
+| Unmatched blocks | 2,745 |
+| Unmatched statements | 2,285 |
+| Labelled statements | 16,551 |
+| Spark accepted | 16,278 |
+| Spark rejected (`ParseException`) | 273 |
 
-Every one of the 9,697 `Success` statements round-trips exactly, lowers to a
-non-null `SqlSelect`, and has no structural errors.
+Unmatched blocks by reason: 2,618 `config-variant`, 125 `scripting-harness`, 2
+`text-mismatch`. Unmatched statements by reason: 2,280 `scripting-harness`, 4
+`text-mismatch`, 1 `ignored-input`.
 
-### Partial causes
+- `config-variant`: 41 inputs contain only `--IMPORT`/`--SET` directives. Their
+  results repeat another input under a different Spark configuration. They are
+  not labelled because the same statement can have a different outcome under
+  the variant; the default-configuration result is the oracle.
+- `scripting-harness`: `scripting/randomly_generated_scripts.sql` is run by the
+  SQL scripting suite, not `SQLQueryTestSuite`. Its 2,280 statements and 125
+  blocks are a different runner and are excluded.
+- `ignored-input`: `ignored.sql` is deliberately not run by the suite.
+- `text-mismatch`: `comments.sql` and `postgreSQL/comments.sql` contain nested
+  and unclosed block comments. Spark's parser and the splitter disagree on where
+  the comment ends, so 4 statements and 2 blocks do not pair. The statements are
+  reported, not forced.
 
-Each `Partial` carries a three-part label from `tool/partial_reason.dart`:
-the nearest enclosing construct in the green tree (`nodeAt(errorOffset)` plus
-ancestors over the clause and expression kinds), the expected token or a
-construct-specific fallback, and a cause classified from a 40-character backward
-window plus a 24-character forward window around the first error. The cause is
-the primary view; construct and expected remain in the per-statement `reason`
-object and in the secondary `partialReasons` summary.
+The analyzer results are a cross-check for accepted query statements. Blocks
+were paired by normalized text, not by index. 19,171 analyzer blocks compared
+with the results: 19,171 agree, 0 disagree. The analyzed plan exists for every
+block that the results label accepted.
 
-The 2,437 `Partial` statements, top 15 causes plus the remainder:
+## Per-class parity
 
-| Cause | Statements |
-|---|---:|
-| `set operation` | 406 |
-| `subquery` | 200 |
-| `COLLATE` | 194 |
-| `grouping sets` | 132 |
-| `hex/binary` | 124 |
-| `lambda` | 103 |
-| `WITHIN GROUP` | 96 |
-| `FILTER` | 87 |
-| `window frame` | 78 |
-| `subscript` | 77 |
-| `pivot` | 60 |
-| `interval` | 57 |
-| `predicate` | 57 |
-| `EXTRACT` | 52 |
-| `ILIKE` | 48 |
-| Other | 666 |
-| total | 2,437 |
+Parity is `(trueAccept + trueReject) / labelled`, not the acceptance rate. A
+false accept is a statement Spark's parser rejects and `parseSql` accepts; a
+false reject is the reverse.
 
-The subquery increment moved `subquery` partials from 793 to 200 and the
-corresponding gap from 790 to 197. The 525 newly accepted statements are the
-EXISTS, IN-subquery, and scalar-subquery forms. The remaining subquery causes
-are subqueries inside set operations, CTEs, or other unsupported constructs.
-Set operations rose from 380 to 406 because statements that now parse the
-subquery reach the next unsupported construct.
+| Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| select | 12134 | 11952 | 182 | 9598 | 83 | 99 | 2354 | 79.78% |
+| with | 276 | 272 | 4 | 0 | 4 | 0 | 272 | 1.45% |
+| ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
+| dml | 865 | 865 | 0 | 0 | 0 | 0 | 865 | 0.00% |
+| set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
+| describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
+| other | 743 | 695 | 48 | 0 | 48 | 0 | 695 | 6.46% |
+| total | 16551 | 16278 | 273 | 9598 | 174 | 99 | 6680 | 59.04% |
 
-The cause classifier checks syntax markers before function names, so
-`to_csv(named_struct('n', 1, X'00'))` is `hex/binary`, not `named_struct`.
-`EXISTS`/`IN (query)`/`(query)` are lowered as `subquery` causes; there is no
-separate cause label for the three forms.
+SELECT acceptance is 9,697 of 12,134 (79.9%); the 99 false accepts are part of
+that count, so parity is 79.78%. The query class (SELECT and WITH) is 9,598 true
+accepts and 87 true rejects of 12,410, a parity of 78.04%; WITH contributes 4
+true rejects and 272 false rejects. The overall parity is 59.04% because the
+parser does not attempt the 4,141 labelled non-query statements and rejects
+almost all of them.
 
-The former 1,172 "end of input" cases, top 15 causes plus the remainder:
+## False accepts
 
-| Cause | Statements |
-|---|---:|
-| `COLLATE` | 171 |
-| `subquery` | 163 |
-| `lambda` | 103 |
-| `hex/binary` | 94 |
-| `set operation` | 88 |
-| `window frame` | 78 |
-| `pivot` | 58 |
-| `EXTRACT` | 52 |
-| `inline table` | 30 |
-| `identifier offset` | 27 |
-| `try_cast` | 27 |
-| `subscript` | 23 |
-| `identifier range` | 22 |
-| `typed literal` | 22 |
-| `udf` | 20 |
-| Other | 197 |
-| total | 1,172 |
+The parser accepts 99 statements that Spark's parser rejects. All are SELECT
+statements. The full list is in `conformance/out/oracle.json`; the per-category
+samples follow.
 
-The largest end-of-input cause is now COLLATE, followed by subquery and lambda.
-
-The old construct-and-expected labels remain in `partialReasons` for continuity.
-The first recovery boundary remains a secondary field:
-
-| First recovery boundary | Statements |
-|---|---:|
-| End of input | 1,172 |
-| `,` | 204 |
-| Skipped region (no clause boundary) | 203 |
-| `union` | 197 |
-| `)` | 163 |
-| `from` | 104 |
-| `group` | 102 |
-| `where` | 92 |
-| `except` | 89 |
-| `intersect` | 35 |
-| Other | 76 |
-| total | 2,437 |
-
-### Interval classification correction
-
-The residual `interval` gap is 55. Most of those statements are
-`EXTRACT(... FROM INTERVAL ...)` forms, so the 52 `EXTRACT` gap overlaps this
-bucket rather than naming a separate missing interval feature. The legacy
-single-string form `INTERVAL '1 day'` is rejected by Spark 4.2.1
-(`_LEGACY_ERROR_TEMP_0029` in `results/interval.sql.out`); SQLGlot and SQLFluff
-accept it. That is tool leniency, not a parser gap, and it is not implemented.
-The first-feature typed/interval marker is 123 in the current table (140 before
-this increment); the same caveat applies to it.
-
-### Failure causes
-
-Every `Failure` carries a `failureReason` with the statement keyword and the
-first error text. The aggregate:
-
-| Cause | Statements |
-|---|---:|
-| CTE (`WITH` at the statement root) | 276 |
-| other | 0 |
-| total | 276 |
-
-All 276 failures start with `WITH` and fail at the statement root; the parser
-has no CTE rule, and every failure reports the same first error text
-(`keyword "select" at 1:1`). The charter expected a 244 CTE + 32 other split.
-That split is not reproducible on the pinned corpus with the available reason
-data: there is no statement-class or first-error distinction between the 276.
-The measured split is recorded here. A different definition of "other" would
-need a named signal; none is present.
-
-
-## L1: differential acceptance
-
-Pinned tools:
-
-| Tool | Version | Dialect |
-|---|---|---|
-| SQLGlot | 30.35.0 | `spark` |
-| SQLFluff | 4.5.0 | `sparksql` |
-| Python | 3.14.10 | |
-| rumil_sql | 0.0.1, `tool/l0.dart` | |
-
-Query class, 12,410 statements:
-
-| Pair | Both accept | Both reject | Left only | Right only | Agreement |
-|---|---:|---:|---:|---:|---:|
-| ours vs SQLGlot | 9,678 | 157 | 19 | 2,556 | 79.3% |
-| ours vs SQLFluff | 9,555 | 730 | 142 | 1,983 | 82.9% |
-| SQLGlot vs SQLFluff | 11,466 | 104 | 768 | 72 | 93.2% |
-
-All-statement agreement is not used as a headline. 6,426 of the 18,836
-statements are non-query classes that the parser does not attempt; including
-them measures the skipped classes, not the SELECT subset.
-
-### Three-way acceptance
-
-The pairwise tables overlap. The three-way table separates the 2,556
-SQLGlot-accepted gaps from the 1,927 that both tools accept:
-
-| Ours | SQLGlot | SQLFluff | Statements |
-|---:|---:|---:|---:|
-| accept | accept | accept | 9,539 |
-| accept | accept | reject | 139 |
-| accept | reject | accept | 16 |
-| accept | reject | reject | 3 |
-| reject | accept | accept | 1,927 |
-| reject | accept | reject | 629 |
-| reject | reject | accept | 56 |
-| reject | reject | reject | 101 |
-| | | total | 12,410 |
-
-The 2,556 gap (we reject, SQLGlot accepts) is 1,927 both-tools-accept plus 629
-SQLGlot-only. The 768 SQLGlot-only pairwise count includes 139 statements that
-we accept and SQLFluff rejects. The 1,927 figure is a subset of the 2,556, not a
-separate gap.
-
-## Disagreements
-
-Counts are for the query class.
-
-| Category | Count | Meaning |
+| Category | Count | Sample statements |
 |---|---:|---|
-| Unsupported by us | 2,556 | We reject, SQLGlot accepts. 1,927 are accepted by both tools. |
-| Unsupported by the tool | 142 | We accept, SQLFluff rejects. |
-| Tool strictness | 3 | We accept, both tools reject; the Spark grammar accepts them. |
-| SQLGlot only, we reject | 629 | SQLGlot accepts, SQLFluff and we reject. |
-| SQLFluff only, we reject | 56 | SQLFluff accepts, SQLGlot and we reject. |
+| typed date/time literal | 43 | `date.sql:2` select date '2020-01-01中文'<br>`date.sql:6` -- invalid: year field must have at least 4 digits select date'015'<br>`date.sql:7` -- invalid: month field can have at most 2 digits select date'2021-4294967297-11' |
+| interval literal | 36 | `cast.sql:42` SELECT CAST(interval 3 month 1 hour AS string)<br>`interval.sql:1` select interval 4 month 2 weeks 3 microseconds * 1.5<br>`interval.sql:38` select -interval -1 month 1 day -1 second |
+| numeric range / suffix | 6 | `literals.sql:4` -- out of range byte select 128Y<br>`literals.sql:7` -- out of range short select 32768S<br>`literals.sql:10` -- out of range long select 9223372036854775808L |
+| IDENTIFIER(...) / hint | 5 | `identifier-clause.sql:83` -- Error conditions SELECT IDENTIFIER('c 1') FROM VALUES(1) AS T(`c 1`)<br>`identifier-clause.sql:84` SELECT IDENTIFIER('') FROM VALUES(1) AS T(``)<br>`identifier-clause.sql:94` SELECT IDENTIFIER((SELECT 'col1', 'col2')) FROM VALUES(1,2) |
+| inline table arity | 4 | `inline-table.sql:13` -- error reporting: different number of columns select * from values ("one", 2.0), ("two") as data(a, b)<br>`inline-table.sql:15` -- error reporting: number aliases different from number data values select * from values ("one"), ("two") as <br>`udf/udf-inline-table.sql:11` -- error reporting: different number of columns select udf(a), udf(b) from values ("one", 2.0), ("two") as dat |
+| cast / type validation | 2 | `cast.sql:144` -- cast double colon syntax negative tests SELECT '2147483648' :: BINT<br>`cast.sql:145` SELECT '2147483648' :: SELECT |
+| LATERAL join constraint | 2 | `join-lateral.sql:17` SELECT * FROM t1 NATURAL JOIN LATERAL (SELECT c1 + c2 AS c2)<br>`join-lateral.sql:18` SELECT * FROM t1 JOIN LATERAL (SELECT c1 + c2 AS c2) USING (c2) |
+| unclosed comment | 1 | `comments.sql:11` --QUERY-DELIMITER-END  -- the first case of unclosed bracketed comment --QUERY-DELIMITER-START /*abc*/ select  |
 
-The three-way table is the disjoint partition. The category rows overlap: the
-three tool-strictness statements are part of the 142 that we accept and SQLFluff
-rejects, and the 1,927 both-tools-accept statements are part of the 2,556
-SQLGlot-accepted gap.
+The typed-literal group includes invalid date, time, and timestamp fields
+(`date 'mar 11 2016'`, `time '24:00:00'`, `timestamp '2016-33-11 20:54:00.000'`),
+embedded non-ASCII text (`date '2020-01-01中文'`), and the `dateadd`/`date_diff`
+unit-string forms that Spark rejects at parse time. The interval group is mostly
+invalid multi-unit and `TO`-range strings, negative interval signs, and the
+`INTERVAL '1' YEAR TO SECOND` form. The numeric group is out-of-range `Y`, `S`,
+`L`, `F`, `D`, and `BD` literals. The inline-table group has a row with a
+different arity from its alias list. The two `cast` cases are `:: BINT` and
+`:: SELECT`; the results show `ParseException`, so the earlier claim that Spark
+accepted them at parse time was wrong. The two `LATERAL` cases use a natural
+join or a `USING` clause that Spark rejects at parse time.
 
-### Unsupported by us
+These are validation gaps, not missing grammar. Fixing them is part of the
+query-class 100% stage; this increment records them and does not change the
+parser.
 
-The 2,556 query-class statements that we reject and SQLGlot accepts, grouped by
-the per-statement cause:
+## False rejects
 
-| Cause | Statements |
+The parser rejects 6,680 statements that Spark's parser accepts: 2,354 SELECT,
+272 WITH, 2,055 DDL, 865 DML, 273 SET, 166 DESCRIBE, and 695 other. The
+non-query classes are not implemented, so every accepted statement in them is a
+false reject. The SELECT causes are the distance to the query-class gate:
+
+| Cause | Statements | Sample |
+|---|---:|---|
+| `set operation` | 404 | `decimalArithmeticOperations.sql:22` |
+| `subquery` | 199 | `collations-aliases.sql:23` |
+| `COLLATE` | 194 | `collations-basic.sql:11` |
+| `grouping sets` | 132 | `group-analytics.sql:12` |
+| `hex/binary` | 123 | `binary.sql:0` |
+| `lambda` | 103 | `higher-order-functions.sql:1` |
+| `WITHIN GROUP` | 96 | `listagg-collations.sql:0` |
+| `FILTER` | 86 | `group-by-filter.sql:4` |
+| `subscript` | 77 | `array.sql:2` |
+| `window frame` | 76 | `percentiles.sql:26` |
+| `pivot` | 60 | `pipe-operators.sql:135` |
+| `predicate` | 54 | `like-all.sql:1` |
+| `EXTRACT` | 52 | `extract.sql:1` |
+| `ILIKE` | 46 | `ilike-all.sql:1` |
+| `nulls ordering` | 44 | `order-by-all.sql:6` |
+| `literal` | 41 | `literals.sql:50` |
+| `identifier offset` | 37 | `postgreSQL/limit.sql:3` |
+| `inline table` | 36 | `hll.sql:21` |
+| `window` | 36 | `identifier-clause.sql:128` |
+| `interval` | 35 | `extract.sql:102` |
+| `try_cast` | 27 | `try_cast.sql:0` |
+| `udf` | 26 | `udf/udf-count.sql:1` |
+| other | 370 | |
+| total | 2354 | |
+
+A statement can carry several gaps; the causes are the first partial cause from
+`tool/partial_reason.dart` or the first failure keyword, so the increments
+overlap. Set operations are the largest single cause (404), followed by
+subqueries (199), `COLLATE` (194), grouping sets (132), hex/binary literals
+(123), lambdas (103), `WITHIN GROUP` (96), `FILTER` (86), subscripts (77),
+window frames (76), `PIVOT` (60), predicates (54), `EXTRACT` (52), `ILIKE` (46),
+and `NULLS FIRST/LAST` (44).
+
+The false-reject samples are in `conformance/out/oracle.json` (50 samples, up to
+8 per class) and every per-statement label is in
+`conformance/out/oracle-statements.jsonl`.
+
+## Parser suites
+
+`test/parser_suite_test.dart` transcribes the reject cases from the pinned
+parser suites. A case is a `parseException(...)` call with a literal argument.
+`ExpressionParserSuite` fragments are wrapped in `SELECT` because that suite
+parses expressions, not statements.
+
+| Measure | Count |
 |---|---:|
-| `set operation` | 406 |
-| `CTE` | 274 |
-| `subquery` | 197 |
-| `COLLATE` | 194 |
-| `grouping sets` | 132 |
-| `hex/binary` | 118 |
-| `lambda` | 103 |
-| `WITHIN GROUP` | 94 |
-| `FILTER` | 87 |
-| `window frame` | 78 |
-| `subscript` | 60 |
-| `predicate` | 57 |
-| `pivot` | 56 |
-| `interval` | 55 |
-| `EXTRACT` | 52 |
-| Other | 593 |
-| total | 2,556 |
+| Transcribed | 84 |
+| Runnable | 79 |
+| Skipped | 5 |
+| Rejected by `parseSql` | 62 |
+| Known false accepts | 17 |
+| Unexpected accepts | 0 |
 
-Of the 593 "other", 213 use a fallback cause. The subquery increment reduced
-the `subquery` gap from 790 to 197; set operations are now the largest gap
-because statements that parse the subquery reach the next unsupported
-construct.
+The 5 skipped cases are table-schema fragments (`a`, `a INT b long`, and three
+similar strings from `TableSchemaParserSuite`). They are not SQL statements, so
+running them through `parseSql` would test the statement entry point rather than
+the schema grammar.
 
-The first-feature markers remain as a secondary cross-check:
+The 17 known false accepts:
 
-| First missing feature | Statements |
-|---|---:|
-| Other | 424 |
-| Set operation | 410 |
-| CTE (`WITH`) | 244 |
-| `COLLATE` expression | 180 |
-| Hex/binary or adjacent string literals | 158 |
-| Subquery in expression | 148 |
-| Inline table (`FROM VALUES`) | 125 |
-| Typed date/time or `INTERVAL` literal | 120 |
-| Grouping sets, `CUBE`, or `ROLLUP` | 98 |
-| Lambda or named argument | 94 |
-| Window frame | 86 |
-| Table column alias list | 74 |
-| `FILTER (WHERE ...)` | 72 |
-| `LATERAL VIEW`, `PIVOT`, `UNPIVOT`, `TABLESAMPLE`, or `QUALIFY` | 69 |
-| Join | 61 |
-| `EXTRACT(field FROM ...)` | 52 |
-| CTE in a subquery | 51 |
-| Subscript | 23 |
-| Complex type (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`) | 22 |
-| Shift operators | 15 |
-| Simple `CASE` | 9 |
-| `!` negation or empty `IN` list | 8 |
-| Multiple `FROM` relations | 6 |
-| Double-quoted identifier | 5 |
-| `DISTRIBUTE BY`, `SORT BY`, or `CLUSTER BY` | 2 |
-
-The category is the first marker that matches. A statement with several missing
-features counts once. The typed/interval marker is 120; the interval caveat
-above applies to it.
-
-The 424 first-feature "other" statements, by cause:
-
-| Cause | Statements |
-|---|---:|
-| `WITHIN GROUP` | 53 |
-| `predicate` | 42 |
-| `literal` | 37 |
-| `ILIKE` | 36 |
-| `window` | 31 |
-| `try_cast` | 25 |
-| `nulls ordering` | 24 |
-| `symbol \|` | 22 |
-| `udf` | 22 |
-| `transform` | 21 |
-| `CTE` | 13 |
-| `fromClause` | 11 |
-| `identifier range` | 11 |
-| `struct` | 10 |
-| `case` | 9 |
-| Other | 57 |
-| total | 424 |
-
-Of the 424 statements, 106 use a fallback cause; the 57 shown as "Other" are
-the tail beyond the top 15. The cause pass lowers the unclassified remainder
-from the marker pass's 325 to 106.
-
-Tertiary diagnostics over the same 424 statements, by first token after
-`SELECT` or `WITH`:
-
-| First token | Statements |
-|---|---:|
-| `company` | 48 |
-| `'` | 45 |
-| `transform` | 26 |
-| `employee_name` | 25 |
-| `try_cast` | 25 |
-| `a` | 21 |
-| `*` | 19 |
-| `udf` | 18 |
-| `count` | 17 |
-| `1` | 17 |
-| Other | 163 |
-| total | 424 |
-
-A marker-family pass:
-
-| Marker | Statements |
-|---|---:|
-| function `transform` | 31 |
-| function `try_cast` | 25 |
-| function `udf` | 25 |
-| function `struct` | 10 |
-| function `array` | 6 |
-| function `named_struct` | 1 |
-| function `map` | 1 |
-| unknown | 325 |
-| total | 424 |
-
-The marker families also include `from_json`, `to_json`, `date_add`,
-`date_sub`, `regexp_*`, `=>`/`->`, subscript, `COLLATE`, `EXCEPT`, `REPLACE`,
-window frames, `X'`/`B'`, and adjacent string literals; none matched in this
-remainder. The marker pass is diagnostic; the cause table above is the primary
-view.
-
-### Tool strictness
-
-Three statements are accepted by `rumil_sql` and rejected by both references.
-They are not parser defects:
-
-| Statement | Why the grammar accepts it |
+| Suite:line | Statement |
 |---|---|
-| `SELECT '2147483648' :: BINT` | `primitiveType` includes `unsupportedType=identifier` (`SqlBaseParser.g4:1515-1519`), so any identifier is a syntactically valid type name. Spark analysis rejects the unknown type. |
-| `SELECT '2147483648' :: SELECT` | The same rule: a keyword is an identifier for `primitiveType`. Analysis rejects it. |
-| `SELECT * FROM testdata LIMIT key > 3` | `LIMIT` takes an expression in `SqlBaseParser.g4:770`; the expression is not foldable, and Spark analysis rejects it. |
+| `ErrorParserSuite:286` | `SELECT cast(1 as badtype)` |
+| `ErrorParserSuite:292` | `SELECT cast('a' as CHAR)` |
+| `ErrorParserSuite:297` | `SELECT cast('a' as Varchar)` |
+| `ErrorParserSuite:302` | `SELECT cast('a' as Character)` |
+| `ExpressionParserSuite:542` | `SELECT timestamP_LTZ '2016-33-11 20:54:00.000'` |
+| `ExpressionParserSuite:558` | `SELECT tImEstAmp_Ntz '2016-33-11 20:54:00.000'` |
+| `ExpressionParserSuite:574` | `SELECT DAtE 'mar 11 2016'` |
+| `ExpressionParserSuite:587` | `SELECT timestamP '2016-33-11 20:54:00.000'` |
+| `ExpressionParserSuite:602` | `SELECT timestamP '2016-33-11 20:54:00.000'` |
+| `ExpressionParserSuite:752` | `SELECT 1000Y` |
+| `ExpressionParserSuite:767` | `SELECT 40000S` |
+| `ExpressionParserSuite:782` | `SELECT 78732472347982492793712334L` |
+| `ExpressionParserSuite:797` | `SELECT -1.8E308D` |
+| `ExpressionParserSuite:809` | `SELECT 1.8E308D` |
+| `ExpressionParserSuite:827` | `SELECT 1.20E-38BD` |
+| `ExpressionParserSuite:1084` | `SELECT interval '10' month to second` |
+| `ExpressionParserSuite:1249` | `SELECT time '12-13.14'` |
 
-SQLGlot and SQLFluff reject these at parse time. The difference is tool
-strictness or parse-versus-analysis, not a grammar difference. No new
-"we accept, Spark grammar rejects" case is known.
+Each is pinned as an accepted case in the test with a `knownFalseAccept` flag.
+The gate counts them as failures; a fix flips the flag and the test fails until
+the list is updated. Cases whose SQL is computed in the suite (`parseException(sql)`
+where `sql` is a `val`, a string interpolation, or a plan-equality assertion) are
+not transcribed. `PlanParserSuite` is excluded because its reject assertions
+accompany plan-equality checks. `SqlScriptingParserSuite` is excluded because its
+cases are script blocks, not single statements. `PivotParserSuite` and
+`UnpivotParserSuite` contain no literal `parseException` cases; their assertions
+are plan-equality checks.
 
-### Unsupported by the tool
+## Grammar matrix
 
-We accept 53 query statements that SQLFluff rejects. They are Spark forms
-SQLFluff does not cover, for example `CAST(... AS byte)`, `:: byte`, `AS null`,
-and `GROUP BY` with an alias. The three parser-accepted statements above are also
-in this set.
+The matrix is generated by `tool/grammar_matrix.dart` from the pinned grammar.
+The implemented set is a hand audit of `lib/src` against the pinned rules; the
+rule and alternative counts are mechanical. `tested` means an implemented rule
+whose construct keyword appears in the Dart test suite. `partial` means some
+alternatives are handled. `missing` means none are.
 
-### Tool-to-tool differences
+| Parser | Count |
+|---|---:|
+| Rules | 283 |
+| Alternatives (top-level split) | 1,550 |
+| Tested | 49 |
+| Implemented, untested | 5 |
+| Partial | 12 |
+| Missing | 217 |
 
-The three-way table gives the counts. SQLGlot accepts 718 query statements that
-both we and SQLFluff reject; SQLFluff accepts 62 that both we and SQLGlot reject.
-Observed SQLGlot-only forms include `CAST(... AS byte)`, `LEN`, and `GROUP BY`
-with a select alias. Observed SQLFluff-only forms include `WINDOW ... AS` and
-`IDENTIFIER(...)`. Neither tool is treated as the oracle.
+| Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| select | 145 | 38 | 4 | 12 | 91 | 28.97% |
+| with | 19 | 6 | 3 | 1 | 9 | 47.37% |
+| ddl | 199 | 39 | 4 | 12 | 144 | 21.61% |
+| dml | 163 | 38 | 4 | 12 | 109 | 25.77% |
+| set | 145 | 38 | 4 | 12 | 91 | 28.97% |
+| describe | 149 | 38 | 4 | 12 | 95 | 28.19% |
+| other | 249 | 41 | 5 | 12 | 191 | 18.47% |
+
+Coverage counts `tested` and `implemented` as covered; `partial` and `missing`
+are not. A rule can belong to several classes, so the class rows overlap. The
+select row has 91 missing rules, mostly grouping sets, window frames, pivots,
+lateral views, complex types, hints, and the expression forms listed under the
+false rejects. The DDL row has 144 missing rules; DML 109; other 191.
+
+### Parser rules
+
+| Rule | Alts | Impl | Status | Classes |
+|---|---:|---:|---|---|
+| `compoundOrSingleStatement` | 2 | 0 | missing |  |
+| `singleCompoundStatement` | 1 | 0 | missing |  |
+| `beginEndCompoundBlock` | 1 | 0 | missing |  |
+| `compoundBody` | 1 | 0 | missing |  |
+| `compoundStatement` | 13 | 0 | missing |  |
+| `setStatementInsideSqlScript` | 2 | 0 | missing |  |
+| `sqlStateValue` | 1 | 0 | missing |  |
+| `declareConditionStatement` | 1 | 0 | missing |  |
+| `conditionValue` | 4 | 0 | missing |  |
+| `conditionValues` | 1 | 0 | missing |  |
+| `declareHandlerStatement` | 1 | 0 | missing |  |
+| `whileStatement` | 1 | 0 | missing |  |
+| `ifElseStatement` | 1 | 0 | missing |  |
+| `repeatStatement` | 1 | 0 | missing |  |
+| `leaveStatement` | 1 | 0 | missing |  |
+| `iterateStatement` | 1 | 0 | missing |  |
+| `caseStatement` | 2 | 0 | missing |  |
+| `loopStatement` | 1 | 0 | missing |  |
+| `forStatement` | 1 | 0 | missing |  |
+| `singleStatement` | 1 | 1 | tested |  |
+| `beginLabel` | 1 | 0 | missing |  |
+| `endLabel` | 1 | 0 | missing |  |
+| `singleExpression` | 1 | 1 | tested |  |
+| `singleTableIdentifier` | 1 | 1 | tested |  |
+| `singleMultipartIdentifier` | 1 | 1 | tested |  |
+| `singleFunctionIdentifier` | 1 | 1 | tested |  |
+| `singleDataType` | 1 | 1 | tested |  |
+| `singleTableSchema` | 1 | 0 | missing |  |
+| `singlePathElementList` | 1 | 0 | missing |  |
+| `singleRoutineParamList` | 1 | 0 | missing |  |
+| `statement` | 92 | 1 | tested | other |
+| `materializedView` | 1 | 0 | missing | other |
+| `streamingTable` | 1 | 0 | missing | other |
+| `createPipelineDatasetHeader` | 1 | 0 | missing | other |
+| `streamRelationPrimary` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `setResetStatement` | 13 | 0 | missing | other |
+| `pathElement` | 6 | 0 | missing | other |
+| `executeImmediate` | 1 | 0 | missing | other |
+| `executeImmediateUsing` | 2 | 0 | missing | other |
+| `timezone` | 2 | 0 | missing | other |
+| `configKey` | 1 | 0 | missing | other |
+| `configValue` | 1 | 0 | missing | other |
+| `unsupportedHiveNativeCommands` | 44 | 0 | missing | other |
+| `createTableHeader` | 1 | 0 | missing | other |
+| `replaceTableHeader` | 1 | 0 | missing | other |
+| `clusterBySpec` | 1 | 0 | missing | ddl, other |
+| `bucketSpec` | 1 | 0 | missing | other |
+| `skewSpec` | 1 | 0 | missing | other |
+| `locationSpec` | 1 | 0 | missing | ddl, other |
+| `schemaBinding` | 1 | 0 | missing | ddl, other |
+| `commentSpec` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `singleQuery` | 1 | 1 | tested |  |
+| `query` | 1 | 0 | partial | ddl, describe, dml, other, select, set, with |
+| `insertInto` | 6 | 0 | missing | dml, other |
+| `partitionSpecLocation` | 1 | 0 | missing | ddl, other |
+| `partitionSpec` | 1 | 0 | missing | ddl, describe, dml, other |
+| `partitionVal` | 2 | 0 | missing | ddl, describe, dml, other |
+| `createPipelineFlowHeader` | 1 | 0 | missing | other |
+| `namespace` | 3 | 0 | missing | ddl, describe, other |
+| `namespaces` | 3 | 0 | missing | describe, other |
+| `variable` | 2 | 0 | missing | ddl, other |
+| `describeFuncName` | 7 | 0 | missing | other |
+| `describeColName` | 1 | 0 | missing | other |
+| `ctes` | 1 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `namedQuery` | 1 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `tableProvider` | 1 | 0 | missing | ddl, dml, other |
+| `createTableClauses` | 1 | 0 | missing | other |
+| `propertyList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `property` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `propertyKey` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `propertyKeyOrStringLit` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `propertyKeyOrStringLitNoCoalesce` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `propertyValue` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `expressionPropertyList` | 1 | 0 | missing | other |
+| `expressionProperty` | 2 | 0 | missing | other |
+| `constantList` | 1 | 0 | missing | other |
+| `nestedConstantList` | 1 | 0 | missing | other |
+| `createFileFormat` | 2 | 0 | missing | ddl, dml, other |
+| `fileFormat` | 2 | 0 | missing | ddl, dml, other |
+| `storageHandler` | 1 | 0 | missing | ddl, dml, other |
+| `resource` | 1 | 0 | missing | ddl, other |
+| `dmlStatementNoWith` | 5 | 0 | missing | dml, other |
+| `identifierReference` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `catalogIdentifierReference` | 3 | 0 | missing |  |
+| `queryOrganization` | 1 | 0 | partial | ddl, describe, dml, other, select, set |
+| `multiInsertQueryBody` | 1 | 0 | missing | dml, other |
+| `queryTerm` | 6 | 1 | tested | ddl, describe, dml, other, select, set |
+| `queryPrimary` | 5 | 3 | tested | ddl, describe, dml, other, select, set |
+| `sortItem` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `fromStatement` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `fromStatementBody` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `querySpecification` | 2 | 1 | partial | ddl, describe, dml, other, select, set |
+| `transformClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `selectClause` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `setClause` | 1 | 0 | missing | dml, other |
+| `matchedClause` | 1 | 0 | missing | dml, other |
+| `notMatchedClause` | 1 | 0 | missing | dml, other |
+| `notMatchedBySourceClause` | 1 | 0 | missing | dml, other |
+| `matchedAction` | 3 | 0 | missing | dml, other |
+| `notMatchedAction` | 2 | 0 | missing | dml, other |
+| `notMatchedBySourceAction` | 2 | 0 | missing | dml, other |
+| `exceptClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `assignmentList` | 1 | 0 | missing | dml, other |
+| `assignment` | 1 | 0 | missing | dml, other |
+| `whereClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `havingClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `qualifyClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `hint` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `hintStatement` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `fromClause` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `temporalClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `changesClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `streamChangesClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `aggregationClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `groupByClause` | 2 | 1 | partial | ddl, describe, dml, other, select, set |
+| `groupingAnalytics` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `groupingElement` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `groupingSet` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `pivotClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `pivotColumn` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `pivotValue` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotNullClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotOperator` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotSingleValueColumnClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotMultiValueColumnClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotColumnSet` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotValueColumn` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotNameColumn` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotColumnAndAlias` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotColumn` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unpivotAlias` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `lateralView` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `watermarkClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `setQuantifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `relation` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `relationExtension` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
+| `joinRelation` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `joinType` | 7 | 7 | tested | ddl, describe, dml, other, select, set |
+| `joinCriteria` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `nearestByClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `sample` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `sampleMethod` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `identifierList` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
+| `identifierSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
+| `orderedIdentifierList` | 1 | 0 | missing | other |
+| `orderedIdentifier` | 1 | 0 | missing | other |
+| `identifierCommentList` | 1 | 0 | missing | ddl, other |
+| `identifierComment` | 1 | 0 | missing | ddl, other |
+| `relationPrimary` | 7 | 5 | partial | ddl, describe, dml, other, select, set |
+| `optionsClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `identifiedByClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `inlineTable` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `functionTableSubqueryArgument` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
+| `tableArgumentPartitioning` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `functionTableNamedArgumentExpression` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `functionTableReferenceArgument` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `functionTableArgument` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `tableFunctionCall` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `tableFunctionCallWithTrailingClauses` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `tableAlias` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `rowFormat` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `multipartIdentifierList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `multipartIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `multipartIdentifierPropertyList` | 1 | 0 | missing | ddl, other |
+| `multipartIdentifierProperty` | 1 | 0 | missing | ddl, other |
+| `tableIdentifier` | 1 | 1 | tested | ddl, other |
+| `functionIdentifier` | 1 | 1 | tested |  |
+| `namedExpression` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `namedExpressionSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `partitionFieldList` | 1 | 0 | missing | other |
+| `partitionField` | 2 | 0 | missing | other |
+| `transform` | 2 | 0 | missing | other |
+| `transformArgument` | 2 | 0 | missing | other |
+| `expression` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `namedArgumentExpression` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `functionArgument` | 2 | 1 | tested | ddl, describe, dml, other, select, set |
+| `expressionSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `booleanExpression` | 5 | 5 | tested | ddl, describe, dml, other, select, set |
+| `predicate` | 9 | 5 | tested | ddl, describe, dml, other, select, set |
+| `errorCapturingNot` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `valueExpression` | 9 | 9 | tested | ddl, describe, dml, other, select, set |
+| `shiftOperator` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
+| `datetimeUnit` | 11 | 11 | tested | ddl, describe, dml, other, select, set |
+| `primaryExpression` | 30 | 10 | partial | ddl, describe, dml, other, select, set |
+| `semiStructuredExtractionPath` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `jsonPathIdentifier` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `jsonPathBracketedIdentifier` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `jsonPathFirstPart` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
+| `jsonPathParts` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `literalType` | 8 | 6 | tested | ddl, describe, dml, other, select, set |
+| `constant` | 8 | 6 | tested | ddl, describe, dml, other, select, set |
+| `namedParameterMarker` | 1 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `comparisonOperator` | 8 | 8 | tested | ddl, describe, dml, other, select, set |
+| `arithmeticOperator` | 11 | 11 | tested | other |
+| `predicateOperator` | 4 | 4 | implemented | other |
+| `booleanValue` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `interval` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `errorCapturingMultiUnitsInterval` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `multiUnitsInterval` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `errorCapturingUnitToUnitInterval` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unitToUnitInterval` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `intervalValue` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `unitInMultiUnits` | 20 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unitInUnitToUnit` | 6 | 0 | missing | ddl, describe, dml, other, select, set |
+| `colPosition` | 2 | 0 | missing | ddl, other |
+| `collationSpec` | 1 | 0 | missing | ddl, other |
+| `collateClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `nonTrivialPrimitiveType` | 9 | 0 | missing | ddl, describe, dml, other, select, set |
+| `trivialPrimitiveType` | 18 | 0 | missing | ddl, describe, dml, other, select, set |
+| `withLocalTimeZone` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `withoutTimeZone` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `primitiveType` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
+| `dataType` | 4 | 1 | tested | ddl, describe, dml, other, select, set |
+| `qualifiedColTypeWithPositionList` | 1 | 0 | missing | ddl, other |
+| `qualifiedColTypeWithPosition` | 1 | 0 | missing | ddl, other |
+| `colDefinitionDescriptorWithPosition` | 4 | 0 | missing | ddl, other |
+| `defaultExpression` | 1 | 0 | missing | ddl, other |
+| `variableDefaultExpression` | 1 | 0 | missing | other |
+| `colTypeList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `colType` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `tableElementList` | 1 | 0 | missing | other |
+| `tableElement` | 2 | 0 | missing | other |
+| `colDefinitionList` | 1 | 0 | missing | ddl, other |
+| `colDefinition` | 1 | 0 | missing | ddl, other |
+| `colDefinitionOption` | 5 | 0 | missing | ddl, other |
+| `generationExpression` | 2 | 0 | missing | ddl, other |
+| `identityColSpec` | 1 | 0 | missing | ddl, other |
+| `sequenceGeneratorOption` | 2 | 0 | missing | ddl, other |
+| `sequenceGeneratorStartOrStep` | 2 | 0 | missing | ddl, other |
+| `complexColTypeList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `complexColType` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `codeLiteral` | 1 | 0 | missing | ddl, other |
+| `routineCharacteristics` | 1 | 0 | missing | ddl, other |
+| `routineLanguage` | 1 | 0 | missing | ddl, other |
+| `specificName` | 1 | 0 | missing | ddl, other |
+| `deterministic` | 2 | 0 | missing | ddl, other |
+| `sqlDataAccess` | 4 | 0 | missing | ddl, other |
+| `nullCall` | 2 | 0 | missing | ddl, other |
+| `rightsClause` | 2 | 0 | missing | ddl, other |
+| `whenClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `windowClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `namedWindow` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `windowSpec` | 3 | 0 | partial | ddl, describe, dml, other, select, set |
+| `windowFrame` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `frameBound` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
+| `qualifiedNameList` | 1 | 0 | missing |  |
+| `functionName` | 6 | 1 | tested | ddl, describe, dml, other, select, set |
+| `qualifiedName` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `errorCapturingIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
+| `errorCapturingIdentifierExtra` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
+| `identifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
+| `simpleIdentifier` | 2 | 2 | implemented | ddl, describe, dml, other, select, set, with |
+| `strictIdentifier` | 5 | 3 | implemented | ddl, describe, dml, other, select, set, with |
+| `simpleStrictIdentifier` | 4 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `quotedIdentifier` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `backQuotedIdentifier` | 1 | 0 | missing | other |
+| `number` | 10 | 10 | implemented | ddl, describe, dml, other, select, set |
+| `integerValue` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `columnConstraintDefinition` | 1 | 0 | missing | ddl, other |
+| `columnConstraint` | 3 | 0 | missing | ddl, other |
+| `tableConstraintDefinition` | 1 | 0 | missing | ddl, other |
+| `tableConstraint` | 3 | 0 | missing | ddl, other |
+| `checkConstraint` | 1 | 0 | missing | ddl, other |
+| `uniqueSpec` | 2 | 0 | missing | ddl, other |
+| `uniqueConstraint` | 1 | 0 | missing | ddl, other |
+| `referenceSpec` | 1 | 0 | missing | ddl, other |
+| `foreignKeyConstraint` | 1 | 0 | missing | ddl, other |
+| `constraintCharacteristic` | 2 | 0 | missing | ddl, other |
+| `enforcedCharacteristic` | 2 | 0 | missing | ddl, other |
+| `relyCharacteristic` | 2 | 0 | missing | ddl, other |
+| `alterColumnSpecList` | 1 | 0 | missing | ddl, other |
+| `alterColumnSpec` | 1 | 0 | missing | ddl, other |
+| `alterColumnAction` | 6 | 0 | missing | ddl, other |
+| `singleStringLitWithoutMarker` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `singleStringLit` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `parameterMarker` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `stringLit` | 1 | 1 | implemented | ddl, describe, dml, other, select, set, with |
+| `comment` | 2 | 0 | missing | other |
+| `version` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `operatorPipeRightSide` | 13 | 0 | missing | ddl, describe, dml, other, select, set |
+| `operatorPipeSetAssignmentSeq` | 345 | 0 | missing | ddl, describe, dml, other, select, set |
+| `strictNonReserved` | 425 | 1 | tested | ddl, describe, dml, other, select, set, with |
+
+### Lexer rules
+
+| Lexer | Count |
+|---|---:|
+| Rules | 488 |
+| Non-fragment | 482 |
+| Fragments | 6 |
+| Tested | 209 |
+| Implemented, untested | 260 |
+| Partial | 2 |
+| Missing | 11 |
+
+The lexer status is per rule, not per token use. Keyword rules are lexable
+because the lexer treats a bare word as a keyword only where the parser consumes
+it; `tested` means the keyword appears in the test suite. Symbol rules are
+implemented when every literal alternative is in `sqlSymbols` in
+`lib/src/lexer.dart`. The counts cover the 482 non-fragment rules.
+
+**tested** (209)
+
+```text
+SEMICOLON, LEFT_PAREN, RIGHT_PAREN, COMMA, DOT, ADD, AFTER, AGGREGATE, ALL, ALTER, ANALYZE, AND,
+ANTI, ANY, ARRAY, AS, ASC, AT, BETWEEN, BINARY, BOOLEAN, BOTH, BY, CACHE, CALL, CASE, CAST, CHANGE,
+CHANGES, CHAR, CHARACTER, CHECK, CLOSE, COLUMN, COLUMNS, COMMENT, COMMIT, CONDITION, CONTAINS,
+CONTINUE, CREATE, CROSS, DAY, DATA, DATE, DEC, DECIMAL, DELETE, DESC, DESCRIBE, DIRECTORY, DISTINCT,
+DIV, DO, DOUBLE, DROP, ELSE, END, ESCAPE, EXACT, EXISTS, EXIT, EXTRACT, FALSE, FIRST, FOR, FROM,
+FULL, FUNCTION, FUNCTIONS, GROUP, HAVING, BINARY_HEX, HOUR, IDENTIFIER_KW, IF, IMPORT, IN, INCLUDE,
+INDEX, INDEXES, INNER, INPUT, INSERT, INTERVAL, INT, INTEGER, INTO, IS, ITEMS, JOIN, JSON, KEY, LAST,
+LATERAL, LEADING, LEAVE, LEFT, LEVEL, LIKE, ILIKE, LIMIT, LIST, LOCAL, LOCATION, LOCK, LOGICAL, LONG,
+MAP, MATCHED, MAX, MERGE, MONTH, NAME, NATURAL, NEXT, NO, NONE, NOT, NULL, NULLS, OF, OFFSET, ON,
+ONLY, OPEN, OR, ORDER, OUT, OUTER, OVER, PARTITION, PATH, QUERY, RANGE, READ, RECOVER, REPLACE,
+RETURN, RIGHT, ROW, ROWS, SECOND, SELECT, SEMI, SET, SETMINUS, SETS, SHOW, SINGLE, SORT, SORTED,
+SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES,
+TEMPORARY, THEN, TIME, TIMESTAMP, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRIM, TRUE, TYPE,
+UNKNOWN, UPDATE, USE, USING, VALUE, VALUES, VOID, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, YEAR,
+ZONE, EQ, NSEQ, NEQ, NEQJ, LT, GT, PLUS, MINUS, ASTERISK, SLASH, PERCENT, TILDE, AMPERSAND, PIPE,
+CONCAT_PIPE, DOUBLE_COLON, IDENTIFIER, WS, UNRECOGNIZED
+```
+
+**implemented** (260)
+
+```text
+ALWAYS, ANY_VALUE, APPROX, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BEGIN, BERNOULLI, BIGINT,
+BINDING, BUCKET, BUCKETS, BYTE, CALLED, CASCADE, CATALOG, CATALOGS, CLEAR, CLUSTER, CLUSTERED,
+CODEGEN, COLLATE, COLLATION, COLLATIONS, COLLECTION, COMPACT, COMPACTIONS, COMPENSATION, COMPUTE,
+CONCATENATE, CONSTRAINT, COST, CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE, CURRENT_PATH,
+CURRENT_SCHEMA, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR, DAYS, DAYOFYEAR, DATABASE,
+DATABASES, DATEADD, DATE_ADD, DATEDIFF, DATE_DIFF, DBPROPERTIES, DECLARE, DEFAULT, DEFAULT_PATH,
+DEFINED, DEFINER, DELAY, DELIMITED, DETERMINISTIC, DFS, DIRECTORIES, DISTANCE, DISTRIBUTE, ELSEIF,
+ENFORCED, ESCAPED, EVOLUTION, EXCEPT, EXCHANGE, EXCLUDE, EXCLUSIVE, EXPLAIN, EXPORT, EXTEND,
+EXTENDED, EXTERNAL, FETCH, FIELDS, FILTER, FILEFORMAT, FLOAT, FLOW, FOLLOWING, FOREIGN, FORMAT,
+FORMATTED, FOUND, GENERATED, GEOGRAPHY, GEOMETRY, GLOBAL, GRANT, GROUPING, HANDLER, HOURS,
+IDENTIFIED, IDENTITY, IGNORE, IMMEDIATE, INCLUSIVE, INCREMENT, INPATH, INPUTFORMAT, INSENSITIVE,
+INTERSECT, INVOKER, ITERATE, KEYS, LANGUAGE, LAZY, LINES, LOAD, LOCKS, LOOP, MACRO, MATERIALIZED,
+MEASURE, METRICS, MICROSECOND, MICROSECONDS, MILLISECOND, MILLISECONDS, MINUTE, MINUTES, MODIFIES,
+MONTHS, MSCK, NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NEAREST, NUMERIC, NORELY, OPTION,
+OPTIONS, OUTPUTFORMAT, OVERLAPS, OVERLAY, OVERWRITE, PARTITIONED, PARTITIONS, PERCENTLIT, PIVOT,
+PLACING, POSITION, PRECEDING, PRIMARY, PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, QUALIFY,
+QUARTER, READS, REAL, RECORDREADER, RECORDWRITER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH,
+RELY, RENAME, REPAIR, REPEAT, REPEATABLE, RESET, RESPECT, RESTRICT, RETURNS, REVOKE, RLIKE, ROLE,
+ROLES, ROLLBACK, ROLLUP, SECONDS, SCHEMA, SCHEMAS, SECURITY, SEPARATED, SERDE, SERDEPROPERTIES,
+SESSION_USER, SHORT, SIMILARITY, SKEWED, SMALLINT, SOME, SQLEXCEPTION, STATISTICS, STORED, STRATIFY,
+STREAM, STREAMING, SYSTEM, SYSTEM_TIME, SYSTEM_VERSION, SYSTEM_PATH, TABLESAMPLE, TARGET,
+TBLPROPERTIES, TERMINATED, TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF, TINYINT, EXECUTE, TOUCH,
+TRANSACTION, TRANSACTIONS, TRANSFORM, TRUNCATE, TRY_CAST, UNARCHIVE, UNBOUNDED, UNCACHE, UNION,
+UNIQUE, UNLOCK, UNPIVOT, UNSET, UNTIL, USER, VARCHAR, VAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS,
+WATERMARK, WEEK, WEEKS, WHILE, YEARS, HAT, HENT_START, HENT_END, STRING_LITERAL,
+BEGIN_DOLLAR_QUOTED_STRING, DOUBLEQUOTED_STRING, BIGINT_LITERAL, SMALLINT_LITERAL, TINYINT_LITERAL,
+INTEGER_VALUE, EXPONENT_VALUE, DECIMAL_VALUE, FLOAT_LITERAL, DOUBLE_LITERAL, BIGDECIMAL_LITERAL,
+BACKQUOTED_IDENTIFIER, SIMPLE_COMMENT, BRACKETED_COMMENT, DOLLAR_QUOTED_STRING_BODY,
+END_DOLLAR_QUOTED_STRING
+```
+
+**partial** (2)
+
+```text
+LTE, GTE
+```
+
+**missing** (11)
+
+```text
+LEFT_BRACKET, RIGHT_BRACKET, BANG, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, OPERATOR_PIPE,
+COLON, ARROW, FAT_ARROW, QUESTION
+```
+
+Fragments: `DOLLAR_QUOTED_TAG`, `DECIMAL_DIGITS`, `EXPONENT`, `DIGIT`, `LETTER`,
+`UNICODE_LETTER`. They are implemented as helpers of the rules above.
+The full per-rule table, including line numbers and literal alternatives, is
+written to `conformance/out/grammar-matrix.md` by the tool. That directory is
+gitignored; the tables above are the committed matrix.
 
 ## Coverage gate
 
-`tool/gate.dart` asserts the merge gate. It reads
-`conformance/out/l0.json`, `conformance/out/differential.json`, and the committed
-`conformance/expected.json`; it fails closed if the outputs were produced from a
-different pin (commit, inputs tree digest, statement count, or statement
-SHA-256), then prints the five gated checks. `--json` writes machine output. It
-exits 0 only when every gate passes.
+`tool/gate.dart` asserts the merge criterion. It reads `conformance/out/l0.json`,
+`oracle.json`, `grammar-matrix.json`, and the committed `conformance/expected.json`;
+it fails closed when the outputs were produced from a different pin, then checks
+the per-class parity, the parser-suite cases, the grammar coverage, and the L0
+structural invariants. `--json` writes machine output. It exits 0 only when every
+check passes.
 
-| Gate | Threshold | Current | Result |
-|---|---|---:|---|
-| Query-class acceptance | at least 80.0% (9,928 of 12,410), `Success` only | 9,697 (78.1%) | FAIL |
-| SQLFluff agreement, query class | at least 80.0% | 82.9% | PASS |
+| Check group | Threshold | Current | Result |
+|---|---|---|---|
+| SELECT parity | 100%, zero false accepts and rejects | 79.78%, 99 false accepts, 2,354 false rejects | FAIL |
+| WITH parity | 100%, zero false accepts and rejects | 1.45%, 0 false accepts, 272 false rejects | FAIL |
+| DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
+| DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 865 false rejects | FAIL |
+| SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
+| DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 6.46%, 0 false accepts, 695 false rejects | FAIL |
+| Parser-suite false accepts | 0 | 17 known, 0 unexpected | FAIL |
+| Grammar coverage, select | 100% of 145 rules | 28.97% | FAIL |
+| Grammar coverage, with | 100% of 19 rules | 47.37% | FAIL |
+| Grammar coverage, ddl | 100% of 199 rules | 21.61% | FAIL |
+| Grammar coverage, dml | 100% of 163 rules | 25.77% | FAIL |
+| Grammar coverage, set | 100% of 145 rules | 28.97% | FAIL |
+| Grammar coverage, describe | 100% of 149 rules | 28.19% | FAIL |
+| Grammar coverage, other | 100% of 249 rules | 18.47% | FAIL |
+| Parser rule count | 283 | 283 | PASS |
+| Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
 | `Success` without AST | 0 | 0 | PASS |
 | `Success` with errors | 0 | 0 | PASS |
 
-The command exits 1 today. Ungated: SQLGlot agreement is 79.3%, and SELECT-only
-acceptance is 9,697 of 12,134 (79.9%). The distance to the L0 gate is 231
-additional `Success` statements; SELECT-only needs 10 more to reach 80.0%.
-SQLFluff crossed 80%; the query gate did not.
+The command exits 1 today. The gate rows are the whole merge criterion; the CI
+job is a regression check, not the 100% gate.
 
-Two further merge conditions are checked by the test suite and the differential
-review, not by `tool/gate.dart`:
+The CI `conformance` job fetches the pinned tag, runs `tool/l0.dart --check`,
+`tool/oracle.dart --check`, and `tool/grammar_matrix.dart --check`, then the
+package tests. A change in the labels, alignment, parity, or grammar status
+fails the job until `expected.json` is deliberately regenerated with
+`--write-expected`. The 100% gate is run before merge, not in CI, because the
+baseline does not meet it.
 
-- The curated AST suite passes, with no new wrong-AST `Success`.
-- There are no new "we accept, Spark grammar rejects" cases beyond the
-  documented parse-versus-analysis set.
+The SQLGlot/SQLFluff differential is a secondary cross-check. It is reported but
+not gated and carries no percentage threshold. On the query class, SQLGlot
+agreement is 79.25% and SQLFluff agreement is 82.88%. Neither tool is an oracle.
 
-The CI `conformance` job runs `tool/l0.dart --check`, the drift check against
-`expected.json`. It does not run the 80% gate. The merge decision runs
-`tool/gate.dart` after a manual differential run.
+## Program plan
 
-```bash
-dart run tool/gate.dart
-dart run tool/gate.dart --json
-```
+The staging is by statement class. Each class finishes with the same three
+checks: 100% acceptance parity, zero false accepts and false rejects, and 100%
+grammar coverage of the rules reachable from the class. The parser-suite reject
+cases are the fourth check. The full language is the finish line.
+
+1. Query class to 100%.
+   - Close the 99 false accepts: validate typed date/time/timestamp literals,
+     interval formats and ranges, numeric suffix ranges, inline-table arity,
+     `IDENTIFIER(...)` and hint forms, and the `LATERAL` join constraints.
+   - Implement set operations (404 false rejects).
+   - Implement the next causes in order: subqueries (199), `COLLATE` (194),
+     grouping sets (132), hex/binary literals (123), lambdas (103), `WITHIN
+     GROUP` (96), `FILTER` (86), subscripts (77), window frames (76), `PIVOT`
+     (60), predicates (54), `EXTRACT` (52), `ILIKE` (46), `NULLS` ordering (44),
+     and the long tail.
+   - Add parser-suite reject cases as each construct lands.
+2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
+3. DML to 100%: 865 labelled statements, all accepted by Spark.
+4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
+
+The increments overlap because a statement can carry several gaps. The cause
+counts are a first-gap view, not a partition. The next feature increment is the
+set-operation work, because it is the largest single cause in the Spark gap; the
+99 false accepts are a separate correctness increment.
 
 ## Known gaps
 
@@ -482,7 +742,7 @@ The parser implements one SELECT statement with these clauses: `SELECT [ALL |
 DISTINCT]`, `FROM` relation lists with joins, `WHERE`, `GROUP BY`, `HAVING`,
 `ORDER BY`, and `LIMIT ALL | expression`.
 
-Not implemented in this increment:
+Not implemented:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
 - CTEs and set operations.
@@ -493,57 +753,21 @@ Not implemented in this increment:
   lambdas.
 - `LIKE`/`ILIKE` `ANY`/`SOME`/`ALL` lists and quantified comparisons not in
   Spark 4.2.1.
-- Interval arithmetic semantics and timezone conversion. The parser records the
-  literal and type forms; it does not evaluate them.
+- Interval arithmetic semantics and timezone conversion.
 - The legacy single-string interval form `INTERVAL '1 day'`, which Spark 4.2.1
   rejects (`_LEGACY_ERROR_TEMP_0029`).
-- `GROUP BY ALL`. Spark 4.2.1 has no `GROUP BY ALL` rule, so lowering `ALL` as a
-  column is correct for this grammar. It is a Databricks dialect gap, not a
-  Spark divergence.
-- `SQL_standard_keyword_behavior=true`. The parser models Spark's default
-  `false`: `identifier` admits `strictNonReserved` (`SqlBaseParser.g4:37`,
-  `:1729-1732`), and `FROM` is in `nonReserved`, so `AS from` is valid Spark
-  syntax. The ANSI keyword mode is not modelled.
+- `SQL_standard_keyword_behavior=true`. The parser models the default `false`.
 
-Implemented and tested in this increment:
+The 99 false accepts are validation gaps inside the implemented subset; they are
+not missing grammar. The earlier "tool strictness" set is corrected: the results
+show `ParseException` for `SELECT '2147483648' :: BINT` and
+`SELECT '2147483648' :: SELECT`, so the parser is lenient there, not Spark.
 
-- `EXISTS (query)` as a boolean expression, with `NOT EXISTS` through the
-  existing `NOT` prefix.
-- `expr [NOT] IN (query)`, lowered to `SqlInSubquery`; the list form stays
-  `SqlIn`.
-- `(query)` as a scalar subquery, lowered to `SqlScalarSubquery`.
-- Correlated and nested subqueries; subqueries may use the current FROM, join,
-  and inline-table grammar.
-- The expression parser receives the statement query parser through a lazy
-  provider, wrapped in `defer`.
-
-Implemented in the previous increments:
-
-- FROM relation lists: `FROM a, b JOIN c`.
-- Joins: bare/`INNER`, `CROSS`, `LEFT`/`RIGHT`/`FULL [OUTER]`,
-  `[LEFT] SEMI`, `[LEFT] ANTI`, `NATURAL`, `ON`, and `USING`.
-- Inline tables: `VALUES (...), (...)` with optional aliases and column lists.
-- Table-valued functions such as `range(10)` with aliases and column lists.
-- Table aliases with optional column lists, and strict aliases that reject the
-  `strictNonReserved` words.
-- `LATERAL` relations and `JOIN LATERAL`.
-- Parenthesized relations with aliases, represented by `SqlAliasedRelation`.
-- Typed `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMP_NTZ`, and `TIMESTAMP_LTZ`
-  literals, lowered to `SqlTypedLiteral`.
-- `INTERVAL` multi-unit and `TO`-range literals, lowered to the sealed
-  `SqlInterval` (`SqlIntervalMulti`, `SqlIntervalRange`).
-- Type grammar for `INTERVAL [unit [TO unit]]`,
-  `TIMESTAMP [WITH LOCAL TIME ZONE | WITHOUT TIME ZONE]`,
-  `TIME[(p)] [WITHOUT TIME ZONE]`, and `DATE`.
-- Cause markers for `WITHIN GROUP`, `ILIKE`, and `EXTRACT`.
-- Numeric suffixes `L`, `S`, `Y`, `F`, `D`, and `BD` are part of the number
-  token; `SqlNumber.raw` keeps the source text. Lowercase forms such as `1l`
-  remain identifiers.
-- `SELECT ALL` and `SELECT DISTINCT` lower to `SqlQuantifier.all` and
-  `SqlQuantifier.distinct`.
-- `LIMIT ALL` lowers to `SqlLimitAll`; `LIMIT expression` lowers to
-  `SqlLimitExpression`.
-- `AS` aliases accept any identifier; bare aliases keep the clause stop set.
+The splitter classifies a statement that starts with `WITH` as `with`, including
+`WITH ... INSERT`; Spark treats the latter as DML. The 276 `with` statements
+follow the splitter bucket. The grammar matrix attributes the DML alternative to
+`dml`; the two views differ for this form. The difference is reported here
+because the per-class table uses the splitter classes.
 
 ## Reproduce
 
@@ -552,61 +776,41 @@ cd rumil_sql
 printf 'dependency_overrides:\n  rumil:\n    path: ../rumil\n' > pubspec_overrides.yaml
 dart pub get
 
-# Fetch and verify the pinned reference.
 dart run tool/fetch_reference.dart
+dart run tool/l0.dart                    # splits, parses, writes l0.json
+dart run tool/oracle.dart                # labels, aligns, parses, writes oracle.json
+dart run tool/grammar_matrix.dart        # writes grammar-matrix.json and .md
+dart run tool/l0.dart --check
+dart run tool/oracle.dart --check
+dart run tool/grammar_matrix.dart --check
 
-# Split statements and run L0. Outputs go to conformance/out/.
-dart run tool/l0.dart
-dart run tool/l0.dart --check          # compare with conformance/expected.json
-dart run tool/l0.dart --write-expected # update expected.json deliberately
-
-# L1 differential. The tools are not repo dependencies.
-python3 -m venv /tmp/opencode/sql-diff-venv
-/tmp/opencode/sql-diff-venv/bin/pip install sqlglot==30.35.0 sqlfluff==4.5.0
-/tmp/opencode/sql-diff-venv/bin/python tool/differential.py
-
-# Merge gate. Expected exit 1 until the coverage gate passes.
-dart run tool/gate.dart
+dart run tool/gate.dart                  # exits 1 until every class is at 100%
 dart run tool/gate.dart --json
 
-# Package gates.
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 dart test
 dart doc
 ```
 
-`tool/differential.py` takes about two minutes for 18,836 statements on one
-core. The script records a 20-second per-statement timeout; no statement hit it
-in this run. It writes the statement SHA-256 and the reference alongside the
-per-statement outcomes so `tool/gate.dart` can reject mismatched outputs.
-
-The CI `conformance` job fetches the pinned tag with `tool/fetch_reference.dart`
-and runs `tool/l0.dart --check`. A mismatch with `conformance/expected.json`
-fails the job. The 80% gate is not a CI job until it passes; the merge decision
-runs `tool/gate.dart` after the manual differential.
+`tool/differential.py` remains the secondary SQLGlot/SQLFluff run. It needs a
+Python environment with `sqlglot==30.35.0` and `sqlfluff==4.5.0`; it is not a CI
+dependency.
 
 ## History
 
-This file replaced the master-based coverage figure in `SPIKE.md`. The earlier
-figure (689 of 1,014 SELECT statements, 68.0%) came from 18 files fetched from
-`apache/spark@master` on 2026-11-29. That is a 7.8% sample of the master input
-directory and a different grammar (108,506-byte parser, 325 rules). It is kept
-in `SPIKE.md` as a historical measurement only.
+The baseline at commit 9848d39 reported 318 tests and a differential gate of
+78.1% query acceptance and 82.9% SQLFluff agreement. That gate measured
+agreement with two third-party parsers, not with Spark. This increment replaces
+it with Spark's recorded parser outcomes. The differential remains as a
+cross-check and carries no threshold.
 
-Increment 1 (typed date/time literals and `INTERVAL`) moved query acceptance
-from 6,888 of 12,410 (55.5%) to 7,763 (62.6%), and SQLFluff agreement from
-61.7% to 68.5%. The statement SHA-256 did not change: the increment changes
-parsing, not statement splitting.
+The L0 tables are unchanged: 18,836 statements; 9,697 `Success`, 2,437
+`Partial`, 276 `Failure`, and 6,426 skipped. The L0 checks remain zero. The
+statement SHA-256 remains
+`3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2`.
 
-Increment 2 (relation grammar) moved query acceptance to 9,172 of 12,410
-(73.9%) and SQLFluff agreement to 78.7%. The SQLGlot gap fell from 4,487 to
-3,081, and the join, inline-table, and unclosed-relation causes left the top
-rows. The statement SHA-256 again did not change.
+Increments 1-3 moved SELECT acceptance from 6,888 to 9,697 statements. The
+subquery increment moved it from 9,172 to 9,697. Those numbers are acceptance
+rates, not parity; the oracle tables above are the primary measure.
 
-Increment 3 (subqueries in expressions) moved query acceptance to 9,697 of
-12,410 (78.1%) and SQLFluff agreement to 82.9%. SQLFluff crossed the 80% gate;
-the query gate remains 231 statements short. SELECT-only acceptance is 9,697 of
-12,134 (79.9%), 10 statements short of its own 80% mark. The SQLGlot gap fell
-from 3,081 to 2,556, and the subquery cause fell from 790 to 197. The statement
-SHA-256 did not change.

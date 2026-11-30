@@ -340,18 +340,17 @@ Future<void> main(List<String> args) async {
       return;
     }
     final expected = jsonDecode(await expectedFile.readAsString());
-    if (_sameJson(summary, expected)) {
-      stdout.writeln('summary matches $_expected');
+    final section = expected is Map<String, Object?> ? expected['l0'] : null;
+    if (_sameJson(summary, section)) {
+      stdout.writeln('summary matches $_expected (l0)');
     } else {
-      stderr.writeln('summary differs from $_expected');
-      _reportDifferences(summary, expected);
+      stderr.writeln('summary differs from $_expected (l0)');
+      _reportDifferences(summary, section);
       failed = true;
     }
   } else if (writeExpected) {
-    await File(
-      _expected,
-    ).writeAsString('${const JsonEncoder.withIndent('  ').convert(summary)}\n');
-    stdout.writeln('wrote $_expected');
+    await _writeExpected(summary);
+    stdout.writeln('wrote $_expected (l0)');
   } else {
     stdout.writeln(
       'wrote $_output/l0.json; use --write-expected to update $_expected '
@@ -360,6 +359,18 @@ Future<void> main(List<String> args) async {
   }
 
   if (failed) exitCode = 1;
+}
+
+Future<void> _writeExpected(Map<String, Object?> summary) async {
+  final file = File(_expected);
+  final document =
+      file.existsSync()
+          ? (jsonDecode(await file.readAsString()) as Map<String, Object?>)
+          : <String, Object?>{};
+  document['l0'] = summary;
+  await file.writeAsString(
+    '${const JsonEncoder.withIndent('  ').convert(document)}\n',
+  );
 }
 
 String _partialBoundary(String text, ParseError error) {

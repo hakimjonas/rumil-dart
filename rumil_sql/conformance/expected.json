@@ -1,526 +1,2068 @@
 {
-  "reference": {
-    "repository": "apache/spark",
-    "tag": "v4.2.1",
-    "commit": "617618396087429b5627a86ce933bb0f5d6645cb",
-    "inputsTreeSha256": "ac6e28830d4dea859331ff04df31efbdd31c191c5a633895f5f3ba710d5e6b53"
-  },
-  "statements": {
-    "count": 18836,
-    "sha256": "3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2"
-  },
-  "byClass": {
-    "select": {
-      "total": 12134,
+  "l0": {
+    "reference": {
+      "repository": "apache/spark",
+      "tag": "v4.2.1",
+      "commit": "617618396087429b5627a86ce933bb0f5d6645cb",
+      "inputsTreeSha256": "ac6e28830d4dea859331ff04df31efbdd31c191c5a633895f5f3ba710d5e6b53"
+    },
+    "statements": {
+      "count": 18836,
+      "sha256": "3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2"
+    },
+    "byClass": {
+      "select": {
+        "total": 12134,
+        "success": 9697,
+        "partial": 2437,
+        "failure": 0,
+        "skipped": 0,
+        "roundTripFailures": 0
+      },
+      "with": {
+        "total": 276,
+        "success": 0,
+        "partial": 0,
+        "failure": 276,
+        "skipped": 0,
+        "roundTripFailures": 0
+      },
+      "ddl": {
+        "total": 2091,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 2091,
+        "roundTripFailures": 0
+      },
+      "dml": {
+        "total": 958,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 958,
+        "roundTripFailures": 0
+      },
+      "set": {
+        "total": 624,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 624,
+        "roundTripFailures": 0
+      },
+      "describe": {
+        "total": 173,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 173,
+        "roundTripFailures": 0
+      },
+      "other": {
+        "total": 2580,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 2580,
+        "roundTripFailures": 0
+      }
+    },
+    "queryClass": {
+      "total": 12410,
       "success": 9697,
       "partial": 2437,
-      "failure": 0,
-      "skipped": 0,
-      "roundTripFailures": 0
-    },
-    "with": {
-      "total": 276,
-      "success": 0,
-      "partial": 0,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
     },
-    "ddl": {
-      "total": 2091,
-      "success": 0,
-      "partial": 0,
-      "failure": 0,
-      "skipped": 2091,
-      "roundTripFailures": 0
+    "checks": {
+      "roundTripFailures": 0,
+      "successWithoutAst": 0,
+      "successWithErrors": 0
     },
-    "dml": {
-      "total": 958,
-      "success": 0,
-      "partial": 0,
-      "failure": 0,
-      "skipped": 958,
-      "roundTripFailures": 0
+    "partialBoundaries": {
+      "total": 2437,
+      "top": [
+        {
+          "boundary": "end of input",
+          "count": 1172
+        },
+        {
+          "boundary": ",",
+          "count": 204
+        },
+        {
+          "boundary": "skipped region",
+          "count": 203
+        },
+        {
+          "boundary": "union",
+          "count": 197
+        },
+        {
+          "boundary": ")",
+          "count": 163
+        },
+        {
+          "boundary": "from",
+          "count": 104
+        },
+        {
+          "boundary": "group",
+          "count": 102
+        },
+        {
+          "boundary": "where",
+          "count": 92
+        },
+        {
+          "boundary": "except",
+          "count": 89
+        },
+        {
+          "boundary": "intersect",
+          "count": 35
+        }
+      ],
+      "other": 76
     },
-    "set": {
-      "total": 624,
-      "success": 0,
-      "partial": 0,
-      "failure": 0,
-      "skipped": 624,
-      "roundTripFailures": 0
+    "partialReasons": {
+      "total": 2437,
+      "top": [
+        {
+          "label": "selectItem: )",
+          "count": 445
+        },
+        {
+          "label": "selectItem: expression",
+          "count": 364
+        },
+        {
+          "label": "statement: set operation",
+          "count": 321
+        },
+        {
+          "label": "functionCall: )",
+          "count": 305
+        },
+        {
+          "label": "groupByClause: expression",
+          "count": 248
+        },
+        {
+          "label": "relation: )",
+          "count": 231
+        },
+        {
+          "label": "whereClause: expression",
+          "count": 94
+        },
+        {
+          "label": "whereClause: )",
+          "count": 89
+        },
+        {
+          "label": "fromClause: )",
+          "count": 83
+        },
+        {
+          "label": "castExpr: )",
+          "count": 61
+        },
+        {
+          "label": "relation: relation",
+          "count": 57
+        },
+        {
+          "label": "orderByClause: expression",
+          "count": 31
+        },
+        {
+          "label": "selectItem: alias/end",
+          "count": 30
+        },
+        {
+          "label": "fromClause: join criteria",
+          "count": 21
+        },
+        {
+          "label": "limitClause: )",
+          "count": 17
+        }
+      ],
+      "other": 40,
+      "endOfInputTotal": 1172,
+      "endOfInputByConstruct": [
+        {
+          "construct": "selectItem",
+          "count": 445
+        },
+        {
+          "construct": "relation",
+          "count": 231
+        },
+        {
+          "construct": "functionCall",
+          "count": 227
+        },
+        {
+          "construct": "whereClause",
+          "count": 89
+        },
+        {
+          "construct": "fromClause",
+          "count": 83
+        },
+        {
+          "construct": "castExpr",
+          "count": 61
+        },
+        {
+          "construct": "limitClause",
+          "count": 17
+        },
+        {
+          "construct": "orderByClause",
+          "count": 13
+        },
+        {
+          "construct": "groupByClause",
+          "count": 4
+        },
+        {
+          "construct": "caseExpr",
+          "count": 1
+        },
+        {
+          "construct": "windowSpec",
+          "count": 1
+        }
+      ]
     },
-    "describe": {
-      "total": 173,
-      "success": 0,
-      "partial": 0,
-      "failure": 0,
-      "skipped": 173,
-      "roundTripFailures": 0
+    "partialCauses": {
+      "total": 2437,
+      "top": [
+        {
+          "cause": "set operation",
+          "count": 406
+        },
+        {
+          "cause": "subquery",
+          "count": 200
+        },
+        {
+          "cause": "COLLATE",
+          "count": 194
+        },
+        {
+          "cause": "grouping sets",
+          "count": 132
+        },
+        {
+          "cause": "hex/binary",
+          "count": 124
+        },
+        {
+          "cause": "lambda",
+          "count": 103
+        },
+        {
+          "cause": "WITHIN GROUP",
+          "count": 96
+        },
+        {
+          "cause": "FILTER",
+          "count": 87
+        },
+        {
+          "cause": "window frame",
+          "count": 78
+        },
+        {
+          "cause": "subscript",
+          "count": 77
+        },
+        {
+          "cause": "pivot",
+          "count": 60
+        },
+        {
+          "cause": "interval",
+          "count": 57
+        },
+        {
+          "cause": "predicate",
+          "count": 57
+        },
+        {
+          "cause": "EXTRACT",
+          "count": 52
+        },
+        {
+          "cause": "ILIKE",
+          "count": 48
+        }
+      ],
+      "other": 666
     },
-    "other": {
-      "total": 2580,
-      "success": 0,
-      "partial": 0,
-      "failure": 0,
-      "skipped": 2580,
-      "roundTripFailures": 0
+    "endOfInputByCause": {
+      "total": 1172,
+      "byCause": [
+        {
+          "cause": "COLLATE",
+          "count": 171
+        },
+        {
+          "cause": "subquery",
+          "count": 163
+        },
+        {
+          "cause": "lambda",
+          "count": 103
+        },
+        {
+          "cause": "hex/binary",
+          "count": 94
+        },
+        {
+          "cause": "set operation",
+          "count": 88
+        },
+        {
+          "cause": "window frame",
+          "count": 78
+        },
+        {
+          "cause": "pivot",
+          "count": 58
+        },
+        {
+          "cause": "EXTRACT",
+          "count": 52
+        },
+        {
+          "cause": "inline table",
+          "count": 30
+        },
+        {
+          "cause": "identifier offset",
+          "count": 27
+        },
+        {
+          "cause": "try_cast",
+          "count": 27
+        },
+        {
+          "cause": "subscript",
+          "count": 23
+        },
+        {
+          "cause": "identifier range",
+          "count": 22
+        },
+        {
+          "cause": "typed literal",
+          "count": 22
+        },
+        {
+          "cause": "udf",
+          "count": 20
+        },
+        {
+          "cause": "interval",
+          "count": 19
+        },
+        {
+          "cause": "fromClause",
+          "count": 12
+        },
+        {
+          "cause": "nulls ordering",
+          "count": 12
+        },
+        {
+          "cause": "symbol <",
+          "count": 12
+        },
+        {
+          "cause": "array",
+          "count": 10
+        },
+        {
+          "cause": "identifier partition",
+          "count": 10
+        },
+        {
+          "cause": "struct",
+          "count": 10
+        },
+        {
+          "cause": "unclosed functionCall",
+          "count": 10
+        },
+        {
+          "cause": "identifier intersect",
+          "count": 9
+        },
+        {
+          "cause": "literal",
+          "count": 9
+        },
+        {
+          "cause": "symbol :",
+          "count": 7
+        },
+        {
+          "cause": "function geography",
+          "count": 6
+        },
+        {
+          "cause": "function geometry",
+          "count": 6
+        },
+        {
+          "cause": "identifier d",
+          "count": 6
+        },
+        {
+          "cause": "CTE",
+          "count": 5
+        },
+        {
+          "cause": "case",
+          "count": 5
+        },
+        {
+          "cause": "join",
+          "count": 5
+        },
+        {
+          "cause": "transform",
+          "count": 5
+        },
+        {
+          "cause": "identifier placing",
+          "count": 4
+        },
+        {
+          "cause": "from_json",
+          "count": 3
+        },
+        {
+          "cause": "identifier format",
+          "count": 3
+        },
+        {
+          "cause": "predicate",
+          "count": 3
+        },
+        {
+          "cause": "shift",
+          "count": 3
+        },
+        {
+          "cause": "unpivot",
+          "count": 3
+        },
+        {
+          "cause": "adjacent strings",
+          "count": 2
+        },
+        {
+          "cause": "identifier as",
+          "count": 2
+        },
+        {
+          "cause": "map",
+          "count": 2
+        },
+        {
+          "cause": "named_struct",
+          "count": 2
+        },
+        {
+          "cause": "unclosed selectItem",
+          "count": 2
+        },
+        {
+          "cause": "FILTER",
+          "count": 1
+        },
+        {
+          "cause": "WITHIN GROUP",
+          "count": 1
+        },
+        {
+          "cause": "identifier by",
+          "count": 1
+        },
+        {
+          "cause": "identifier union",
+          "count": 1
+        },
+        {
+          "cause": "identifier w",
+          "count": 1
+        },
+        {
+          "cause": "lateral view",
+          "count": 1
+        },
+        {
+          "cause": "symbol $",
+          "count": 1
+        }
+      ]
+    },
+    "failureCauses": {
+      "total": 276,
+      "byKeyword": [
+        {
+          "keyword": "CTE",
+          "count": 276
+        }
+      ]
     }
   },
-  "queryClass": {
-    "total": 12410,
-    "success": 9697,
-    "partial": 2437,
-    "failure": 276,
-    "skipped": 0,
-    "roundTripFailures": 0
-  },
-  "checks": {
-    "roundTripFailures": 0,
-    "successWithoutAst": 0,
-    "successWithErrors": 0
-  },
-  "partialBoundaries": {
-    "total": 2437,
-    "top": [
+  "oracle": {
+    "reference": {
+      "repository": "apache/spark",
+      "tag": "v4.2.1",
+      "commit": "617618396087429b5627a86ce933bb0f5d6645cb",
+      "inputsTreeSha256": "ac6e28830d4dea859331ff04df31efbdd31c191c5a633895f5f3ba710d5e6b53",
+      "resultsTreeSha256": "78a3d9d059fa412e02066c335a1c44af79f84b98baef1c65eea73fc10f7250ba",
+      "analyzerResultsTreeSha256": "37ff22b649e63cb27ca3a5f8a44cfa07c4187252e553f804d760d9e0d7bd88fd",
+      "parserSuitesTreeSha256": "c0add0747ebd987fbd2ec44eebd7b5b1ecedcd8e48364cd6224c9cf2147c25c2"
+    },
+    "statements": {
+      "count": 18836,
+      "sha256": "3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2"
+    },
+    "blocks": 19296,
+    "matches": 16551,
+    "alignment": {
+      "matched": 16551,
+      "unmatchedBlocks": {
+        "total": 2745,
+        "byReason": {
+          "config-variant": 2618,
+          "scripting-harness": 125,
+          "text-mismatch": 2
+        }
+      },
+      "unmatchedStatements": {
+        "total": 2285,
+        "byReason": {
+          "scripting-harness": 2280,
+          "text-mismatch": 4,
+          "ignored-input": 1
+        }
+      },
+      "unmatchedBlockSamples": [
+        {
+          "file": "binary_base64.sql",
+          "index": 0,
+          "reason": "config-variant",
+          "text": "SELECT X''"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 1,
+          "reason": "config-variant",
+          "text": "SELECT X'4561736F6E2059616F20323031382D31312D31373A31333A33333A3333'"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 2,
+          "reason": "config-variant",
+          "text": "SELECT CAST('Spark' as BINARY)"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 3,
+          "reason": "config-variant",
+          "text": "SELECT array( X'', X'4561736F6E2059616F20323031382D31312D31373A31333A33333A3333', CAST('Spark' as BINARY))"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 4,
+          "reason": "config-variant",
+          "text": "SELECT to_csv(named_struct('n', 1, 'info', X'4561736F6E2059616F20323031382D31312D31373A31333A33333A3333'))"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 5,
+          "reason": "config-variant",
+          "text": "select to_xml(named_struct('name', binary('Eason'), 'birth', 2018, 'org', binary('Kindergarten Cop')))"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 6,
+          "reason": "config-variant",
+          "text": "SELECT from_xml( to_xml(named_struct('name', binary('Eason'), 'birth', 2018, 'org', binary('Kindergarten Cop'))), 'name STRING, birth INT, org STRING')"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 7,
+          "reason": "config-variant",
+          "text": "SELECT from_xml( to_xml(named_struct('name', binary('Eason'), 'birth', 2018, 'org', binary('Kindergarten Cop'))), 'name binary, birth INT, org binary')"
+        },
+        {
+          "file": "binary_basic.sql",
+          "index": 0,
+          "reason": "config-variant",
+          "text": "SELECT X''"
+        },
+        {
+          "file": "binary_basic.sql",
+          "index": 1,
+          "reason": "config-variant",
+          "text": "SELECT X'4561736F6E2059616F20323031382D31312D31373A31333A33333A3333'"
+        }
+      ],
+      "unmatchedStatementSamples": [
+        {
+          "file": "comments.sql",
+          "index": 7,
+          "reason": "text-mismatch",
+          "text": "* FROM testData"
+        },
+        {
+          "file": "comments.sql",
+          "index": 8,
+          "reason": "text-mismatch",
+          "text": "*/ SELECT 'selected content' AS eighth"
+        },
+        {
+          "file": "postgreSQL/comments.sql",
+          "index": 5,
+          "reason": "text-mismatch",
+          "text": "'embedded' AS x2"
+        },
+        {
+          "file": "postgreSQL/comments.sql",
+          "index": 6,
+          "reason": "text-mismatch",
+          "text": "*/ SELECT Hoo boy. Still two deep... */ Now just one deep... */ 'deeply nested example' AS sixth"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 0,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE products ( product_id INT, product_name STRING, product_category STRING, product_price DOUBLE, product_cost DECIMAL(10, 2), supplier_id INT, supplier_name STRING, supplier_contact STRING,…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 1,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE customers ( customer_id INT, customer_name STRING, customer_email STRING, customer_phone STRING, customer_address_1 STRING, customer_address_2 STRING, customer_city STRING, customer_state…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 2,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE orders ( order_id INT, customer_id INT, order_date TIMESTAMP, order_status STRING, order_total DOUBLE, order_tax DOUBLE, order_discount DOUBLE, order_shipping DOUBLE, order_shipping_addre…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 3,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE order_items ( order_item_id INT, order_id INT, product_id INT, item_quantity INT, item_price_per_unit DOUBLE, item_discount DOUBLE, item_tax DOUBLE, item_total DOUBLE, item_status STRING,…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 4,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE employees ( employee_id INT, employee_name STRING, employee_email STRING, employee_phone STRING, employee_position STRING, employee_department STRING, employee_hire_date TIMESTAMP, employ…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 5,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE suppliers ( supplier_id INT, supplier_name STRING, supplier_contact STRING, supplier_contact_role STRING, supplier_contact_email STRING, supplier_contact_phone_1 STRING, supplier_contact_…"
+        }
+      ]
+    },
+    "byClass": {
+      "select": {
+        "total": 12134,
+        "sparkAccepted": 11952,
+        "sparkRejected": 182,
+        "trueAccept": 9598,
+        "trueReject": 83,
+        "falseAccept": 99,
+        "falseReject": 2354,
+        "parity": 0.7978407779792319
+      },
+      "with": {
+        "total": 276,
+        "sparkAccepted": 272,
+        "sparkRejected": 4,
+        "trueAccept": 0,
+        "trueReject": 4,
+        "falseAccept": 0,
+        "falseReject": 272,
+        "parity": 0.014492753623188406
+      },
+      "ddl": {
+        "total": 2079,
+        "sparkAccepted": 2055,
+        "sparkRejected": 24,
+        "trueAccept": 0,
+        "trueReject": 24,
+        "falseAccept": 0,
+        "falseReject": 2055,
+        "parity": 0.011544011544011544
+      },
+      "dml": {
+        "total": 865,
+        "sparkAccepted": 865,
+        "sparkRejected": 0,
+        "trueAccept": 0,
+        "trueReject": 0,
+        "falseAccept": 0,
+        "falseReject": 865,
+        "parity": 0.0
+      },
+      "set": {
+        "total": 281,
+        "sparkAccepted": 273,
+        "sparkRejected": 8,
+        "trueAccept": 0,
+        "trueReject": 8,
+        "falseAccept": 0,
+        "falseReject": 273,
+        "parity": 0.028469750889679714
+      },
+      "describe": {
+        "total": 173,
+        "sparkAccepted": 166,
+        "sparkRejected": 7,
+        "trueAccept": 0,
+        "trueReject": 7,
+        "falseAccept": 0,
+        "falseReject": 166,
+        "parity": 0.04046242774566474
+      },
+      "other": {
+        "total": 743,
+        "sparkAccepted": 695,
+        "sparkRejected": 48,
+        "trueAccept": 0,
+        "trueReject": 48,
+        "falseAccept": 0,
+        "falseReject": 695,
+        "parity": 0.06460296096904442
+      }
+    },
+    "overall": {
+      "total": 16551,
+      "sparkAccepted": 16278,
+      "sparkRejected": 273,
+      "trueAccept": 9598,
+      "trueReject": 174,
+      "falseAccept": 99,
+      "falseReject": 6680,
+      "parity": 0.5904174974321793
+    },
+    "composition": {
+      "accepted": {
+        "data-or-empty": 3571,
+        "data": 9622,
+        "analysis-exception": 2364,
+        "other-exception": 691,
+        "plan": 30
+      },
+      "rejected": {
+        "org.apache.spark.sql.catalyst.parser.ParseException": 273
+      }
+    },
+    "falseAccepts": [
       {
-        "boundary": "end of input",
-        "count": 1172
+        "file": "cast.sql",
+        "index": 42,
+        "class": "select",
+        "statement": "\nSELECT CAST(interval 3 month 1 hour AS string)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": ",",
-        "count": 204
+        "file": "cast.sql",
+        "index": 144,
+        "class": "select",
+        "statement": "\n\n-- cast double colon syntax negative tests\nSELECT '2147483648' :: BINT",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": "skipped region",
-        "count": 203
+        "file": "cast.sql",
+        "index": 145,
+        "class": "select",
+        "statement": "\nSELECT '2147483648' :: SELECT",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": "union",
-        "count": 197
+        "file": "comments.sql",
+        "index": 11,
+        "class": "select",
+        "statement": "\n--QUERY-DELIMITER-END\n\n-- the first case of unclosed bracketed comment\n--QUERY-DELIMITER-START\n/*abc*/\nselect 1 as a\n/*\n\n2 as b\n/*abc*/\n, 3 as c\n\n/**/\n",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": ")",
-        "count": 163
+        "file": "date.sql",
+        "index": 2,
+        "class": "select",
+        "statement": "\nselect date '2020-01-01中文'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": "from",
-        "count": 104
+        "file": "date.sql",
+        "index": 6,
+        "class": "select",
+        "statement": "\n\n-- invalid: year field must have at least 4 digits\nselect date'015'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": "group",
-        "count": 102
+        "file": "date.sql",
+        "index": 7,
+        "class": "select",
+        "statement": "\n-- invalid: month field can have at most 2 digits\nselect date'2021-4294967297-11'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": "where",
-        "count": 92
+        "file": "date.sql",
+        "index": 88,
+        "class": "select",
+        "statement": "\n\nselect dateadd('MICROSECOND', 1001, timestamp'2022-02-25 01:02:03.123')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": "except",
-        "count": 89
+        "file": "date.sql",
+        "index": 89,
+        "class": "select",
+        "statement": "\nselect date_add('QUARTER', 5, date'2022-02-25')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       },
       {
-        "boundary": "intersect",
-        "count": 35
+        "file": "date.sql",
+        "index": 100,
+        "class": "select",
+        "statement": "\n\nselect date_diff('MILLISECOND', timestamp'2022-02-25 01:02:03.456', timestamp'2022-02-25 01:02:03.455')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "date.sql",
+        "index": 101,
+        "class": "select",
+        "statement": "\nselect datediff('YEAR', date'2022-02-25', date'2023-02-25')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 83,
+        "class": "select",
+        "statement": "\n\n-- Error conditions\nSELECT IDENTIFIER('c 1') FROM VALUES(1) AS T(`c 1`)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 84,
+        "class": "select",
+        "statement": "\nSELECT IDENTIFIER('') FROM VALUES(1) AS T(``)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 94,
+        "class": "select",
+        "statement": "\nSELECT IDENTIFIER((SELECT 'col1', 'col2')) FROM VALUES(1,2)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 230,
+        "class": "select",
+        "statement": "\nSELECT /*+ IDENTIFIER('BROADCAST')(hint_test) */ * FROM hint_test",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 231,
+        "class": "select",
+        "statement": "\nSELECT /*+ IDENTIFIER('MERGE')(hint_test) */ * FROM hint_test",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "inline-table.sql",
+        "index": 13,
+        "class": "select",
+        "statement": "\n\n-- error reporting: different number of columns\nselect * from values (\"one\", 2.0), (\"two\") as data(a, b)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "inline-table.sql",
+        "index": 15,
+        "class": "select",
+        "statement": "\n\n-- error reporting: number aliases different from number data values\nselect * from values (\"one\"), (\"two\") as data(a, b)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 1,
+        "class": "select",
+        "statement": "\nselect interval 4 month 2 weeks 3 microseconds * 1.5",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 38,
+        "class": "select",
+        "statement": "\nselect -interval -1 month 1 day -1 second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 44,
+        "class": "select",
+        "statement": "\nselect +interval -1 month 1 day -1 second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 95,
+        "class": "select",
+        "statement": "\nselect interval 1 year 2 month 3 week 4 day 5 hour 6 minute 7 seconds 8 millisecond 9 microsecond",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 99,
+        "class": "select",
+        "statement": "\nselect interval '30' year '25' month '-100' day '40' hour '80' minute '299.889987299' second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 115,
+        "class": "select",
+        "statement": "\n\n-- invalid day-time string intervals\nselect interval '20 15:40:32.99899999' day to hour",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 116,
+        "class": "select",
+        "statement": "\nselect interval '20 15:40:32.99899999' day to minute",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 117,
+        "class": "select",
+        "statement": "\nselect interval '15:40:32.99899999' hour to minute",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 118,
+        "class": "select",
+        "statement": "\nselect interval '15:40.99899999' hour to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 119,
+        "class": "select",
+        "statement": "\nselect interval '15:40' hour to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 120,
+        "class": "select",
+        "statement": "\nselect interval '20 40:32.99899999' minute to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 133,
+        "class": "select",
+        "statement": "\nselect interval 1 year to month",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 134,
+        "class": "select",
+        "statement": "\nselect interval '1' year to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 149,
+        "class": "select",
+        "statement": "\nSELECT INTERVAL '178956970-8' YEAR TO MONTH",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 178,
+        "class": "select",
+        "statement": "\nselect interval '-\\t2-2\\t' year to month",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 180,
+        "class": "select",
+        "statement": "\nselect interval '\\n-\\t10\\t 12:34:46.789\\t' day to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 200,
+        "class": "select",
+        "statement": "\n\nselect interval '1 day 2' day",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 201,
+        "class": "select",
+        "statement": "\nselect interval 'interval 1' day",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 227,
+        "class": "select",
+        "statement": "\n\nSELECT INTERVAL '106751992 04' DAY TO HOUR",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 228,
+        "class": "select",
+        "statement": "\nSELECT INTERVAL '-106751992 04' DAY TO HOUR",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 229,
+        "class": "select",
+        "statement": "\nSELECT INTERVAL '2562047789:00' HOUR TO MINUTE",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 230,
+        "class": "select",
+        "statement": "\nSELECT INTERVAL '-2562047789:00' HOUR TO MINUTE",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 231,
+        "class": "select",
+        "statement": "\nSELECT INTERVAL '153722867281:54.775808' MINUTE TO SECOND",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "interval.sql",
+        "index": 232,
+        "class": "select",
+        "statement": "\nSELECT INTERVAL '-153722867281:54.775808' MINUTE TO SECOND",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "join-lateral.sql",
+        "index": 17,
+        "class": "select",
+        "statement": "\nSELECT * FROM t1 NATURAL JOIN LATERAL (SELECT c1 + c2 AS c2)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "join-lateral.sql",
+        "index": 18,
+        "class": "select",
+        "statement": "\nSELECT * FROM t1 JOIN LATERAL (SELECT c1 + c2 AS c2) USING (c2)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "literals.sql",
+        "index": 4,
+        "class": "select",
+        "statement": "\n\n-- out of range byte\nselect 128Y",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "literals.sql",
+        "index": 7,
+        "class": "select",
+        "statement": "\n\n-- out of range short\nselect 32768S",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "literals.sql",
+        "index": 10,
+        "class": "select",
+        "statement": "\n\n-- out of range long\nselect 9223372036854775808L",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "literals.sql",
+        "index": 19,
+        "class": "select",
+        "statement": "\nselect -3.4028235E39f",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "literals.sql",
+        "index": 23,
+        "class": "select",
+        "statement": "\n-- very large decimals (overflowing double).\nselect 1E309, -1E309",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "literals.sql",
+        "index": 35,
+        "class": "select",
+        "statement": "\n-- invalid date\nselect date 'mar 11 2016'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "literals.sql",
+        "index": 37,
+        "class": "select",
+        "statement": "\n-- invalid timestamp\nselect timestamp '2016-33-11 20:54:00.000'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "literals.sql",
+        "index": 40,
+        "class": "select",
+        "statement": "\n\n-- out of range big decimal\nselect 1.20E-38BD",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 21,
+        "class": "select",
+        "statement": "\n-- SELECT date '1/8/1999';\n-- SELECT date '1/18/1999';\n-- SELECT date '18/1/1999';\n-- SELECT date '01/02/03';\n-- SELECT date '19990108';\n-- SELECT date '990108';\n-- SELECT date '1999.008';\n-- SELECT …",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 22,
+        "class": "select",
+        "statement": "\n-- SELECT date '08 Jan 99';\n-- SELECT date '08 Jan 1999';\n-- SELECT date 'Jan 08 99';\n-- SELECT date 'Jan 08 1999';\n-- SELECT date '99 08 Jan';\nSELECT date '1999 08 Jan'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 25,
+        "class": "select",
+        "statement": "\n\n-- SELECT date '99 01 08';\nSELECT date '1999 01 08'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 26,
+        "class": "select",
+        "statement": "\n-- SELECT date '08 01 99';\n-- SELECT date '08 01 1999';\n-- SELECT date '01 08 99';\n-- SELECT date '01 08 1999';\n-- SELECT date '99 08 01';\nSELECT date '1999 08 01'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 28,
+        "class": "select",
+        "statement": "\n-- SELECT date '1999-01-18';\n-- SELECT date '1/8/1999';\n-- SELECT date '1/18/1999';\n-- SELECT date '18/1/1999';\n-- SELECT date '01/02/03';\n-- SELECT date '19990108';\n-- SELECT date '990108';\n-- SELEC…",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 29,
+        "class": "select",
+        "statement": "\n-- SELECT date '08 Jan 99';\n-- SELECT date '08 Jan 1999';\n-- SELECT date 'Jan 08 99';\n-- SELECT date 'Jan 08 1999';\n-- SELECT date '99 08 Jan';\nSELECT date '1999 08 Jan'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 32,
+        "class": "select",
+        "statement": "\n\n-- SELECT date '99 01 08';\nSELECT date '1999 01 08'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 33,
+        "class": "select",
+        "statement": "\n-- SELECT date '08 01 99';\n-- SELECT date '08 01 1999';\n-- SELECT date '01 08 99';\n-- SELECT date '01 08 1999';\n-- SELECT date '99 08 01';\nSELECT date '1999 08 01'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 36,
+        "class": "select",
+        "statement": "\n-- SELECT date '1/8/1999';\n-- SELECT date '1/18/1999';\n-- SELECT date '18/1/1999';\n-- SELECT date '01/02/03';\n-- SELECT date '19990108';\n-- SELECT date '990108';\n-- SELECT date '1999.008';\n-- SELECT …",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 37,
+        "class": "select",
+        "statement": "\n-- SELECT date '08 Jan 99';\n-- SELECT date '08 Jan 1999';\n-- SELECT date 'Jan 08 99';\n-- SELECT date 'Jan 08 1999';\n-- SELECT date '99 08 Jan';\nSELECT date '1999 08 Jan'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 40,
+        "class": "select",
+        "statement": "\n\n-- SELECT date '99 01 08';\nSELECT date '1999 01 08'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/date.sql",
+        "index": 41,
+        "class": "select",
+        "statement": "\n-- SELECT date '08 01 99';\n-- SELECT date '08 01 1999';\n-- SELECT date '01 08 99';\n-- SELECT date '01 08 1999';\n-- SELECT date '99 08 01';\nSELECT date '1999 08 01'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 12,
+        "class": "select",
+        "statement": "\n-- [SPARK-29391] Default year-month units\n-- SELECT interval '1 2' day to hour;\nSELECT interval '1 2:03' day to hour",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 13,
+        "class": "select",
+        "statement": "\nSELECT interval '1 2:03:04' day to hour",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 15,
+        "class": "select",
+        "statement": "\nSELECT interval '1 2:03:04' day to minute",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 16,
+        "class": "select",
+        "statement": "\n-- SELECT interval '1 2' day to second;\nSELECT interval '1 2:03' day to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 18,
+        "class": "select",
+        "statement": "\n-- SELECT interval '1 2' hour to minute;\nSELECT interval '1 2:03' hour to minute",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 19,
+        "class": "select",
+        "statement": "\nSELECT interval '1 2:03:04' hour to minute",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 20,
+        "class": "select",
+        "statement": "\n-- SELECT interval '1 2' hour to second;\nSELECT interval '1 2:03' hour to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 21,
+        "class": "select",
+        "statement": "\nSELECT interval '1 2:03:04' hour to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 22,
+        "class": "select",
+        "statement": "\n-- SELECT interval '1 2' minute to second;\nSELECT interval '1 2:03' minute to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "postgreSQL/interval.sql",
+        "index": 23,
+        "class": "select",
+        "statement": "\nSELECT interval '1 2:03:04' minute to second",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "sql-udf.sql",
+        "index": 116,
+        "class": "select",
+        "statement": "\nSELECT foo9l(DATE '-7', INTERVAL '1' YEAR)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 72,
+        "class": "select",
+        "statement": "\n\n-- invalid time literals\nSELECT TIME'00:00:60'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 73,
+        "class": "select",
+        "statement": "\nSELECT TIME'00:60:00'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 74,
+        "class": "select",
+        "statement": "\nSELECT TIME'24:00:00'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 75,
+        "class": "select",
+        "statement": "\nSELECT TIME'00:00:00 AM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 76,
+        "class": "select",
+        "statement": "\nSELECT TIME'00:00:00 PM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 77,
+        "class": "select",
+        "statement": "\nSELECT TIME'12:00:60 AM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 78,
+        "class": "select",
+        "statement": "\nSELECT TIME'12:00:60 PM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 79,
+        "class": "select",
+        "statement": "\nSELECT TIME'12:60:00 AM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 80,
+        "class": "select",
+        "statement": "\nSELECT TIME'12:60:00 PM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 81,
+        "class": "select",
+        "statement": "\nSELECT TIME'13:00:00 AM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 82,
+        "class": "select",
+        "statement": "\nSELECT TIME'13:00:00 PM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 83,
+        "class": "select",
+        "statement": "\nSELECT TIME'24:00:00 AM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "time.sql",
+        "index": 84,
+        "class": "select",
+        "statement": "\nSELECT TIME'24:00:00 PM'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 1,
+        "class": "select",
+        "statement": "\nselect timestamp '2019-01-01中文'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 2,
+        "class": "select",
+        "statement": "\n\n-- invalid: year too large\nselect timestamp'4294967297'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 3,
+        "class": "select",
+        "statement": "\n-- invalid: minute field can have at most 2 digits\nselect timestamp'2021-01-01T12:30:4294967297.123456'",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 127,
+        "class": "select",
+        "statement": "\n\nselect timestampadd('MONTH', -1, timestamp'2022-02-14 01:02:03')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 128,
+        "class": "select",
+        "statement": "\nselect timestampadd('SECOND', -1, date'2022-02-15')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 133,
+        "class": "select",
+        "statement": "\n\nselect timestampdiff('MINUTE', timestamp'2022-02-14 01:02:03', timestamp'2022-02-14 02:00:03')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 134,
+        "class": "select",
+        "statement": "\nselect timestampdiff('YEAR', date'2022-02-15', date'2023-02-15')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 139,
+        "class": "select",
+        "statement": "\n\nselect timediff('MINUTE', timestamp'2023-02-14 01:02:03', timestamp'2023-02-14 02:00:03')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "timestamp.sql",
+        "index": 140,
+        "class": "select",
+        "statement": "\nselect timediff('YEAR', date'2020-02-15', date'2023-02-15')",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "udf/udf-inline-table.sql",
+        "index": 11,
+        "class": "select",
+        "statement": "\n\n-- error reporting: different number of columns\nselect udf(a), udf(b) from values (\"one\", 2.0), (\"two\") as data(a, b)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
+      },
+      {
+        "file": "udf/udf-inline-table.sql",
+        "index": 13,
+        "class": "select",
+        "statement": "\n\n-- error reporting: number aliases different from number data values\nselect udf(a), udf(b) from values (\"one\"), (\"two\") as data(a, b)",
+        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
+        "ours": "accept"
       }
     ],
-    "other": 76
-  },
-  "partialReasons": {
-    "total": 2437,
-    "top": [
+    "falseRejects": [
       {
-        "label": "selectItem: )",
-        "count": 445
+        "file": "alias-resolution-edge-cases.sql",
+        "index": 0,
+        "class": "ddl",
+        "statement": "CREATE TABLE t1(col1 INT, col2 STRING)",
+        "spark": "",
+        "ours": "reject"
       },
       {
-        "label": "selectItem: expression",
-        "count": 364
+        "file": "alias-resolution-edge-cases.sql",
+        "index": 1,
+        "class": "ddl",
+        "statement": "\nCREATE TABLE t2(col1 STRUCT<a: STRING>, a STRING)",
+        "spark": "",
+        "ours": "reject"
       },
       {
-        "label": "statement: set operation",
-        "count": 321
+        "file": "alias-resolution-edge-cases.sql",
+        "index": 8,
+        "class": "ddl",
+        "statement": "\n\nDROP TABLE t1",
+        "spark": "",
+        "ours": "reject"
       },
       {
-        "label": "functionCall: )",
-        "count": 305
+        "file": "alias-resolution-edge-cases.sql",
+        "index": 9,
+        "class": "ddl",
+        "statement": "\nDROP TABLE t2",
+        "spark": "",
+        "ours": "reject"
       },
       {
-        "label": "groupByClause: expression",
-        "count": 248
+        "file": "array.sql",
+        "index": 0,
+        "class": "ddl",
+        "statement": "-- test cases for array functions\n\ncreate temporary view data as select * from values\n  (\"one\", array(11, 12, 13), array(array(111, 112, 113), array(121, 122, 123))),\n  (\"two\", array(21, 22, 23), arra…",
+        "spark": "",
+        "ours": "reject"
       },
       {
-        "label": "relation: )",
-        "count": 231
+        "file": "array.sql",
+        "index": 2,
+        "class": "select",
+        "statement": "\n\n-- index into array\nselect a, b[0], b[0] + b[1] from data",
+        "spark": "one\t11\t23",
+        "ours": "reject"
       },
       {
-        "label": "whereClause: expression",
-        "count": 94
+        "file": "array.sql",
+        "index": 3,
+        "class": "select",
+        "statement": "\n\n-- index into array of arrays\nselect a, c[0][0] + c[0][0 + 1] from data",
+        "spark": "one\t223",
+        "ours": "reject"
       },
       {
-        "label": "whereClause: )",
-        "count": 89
+        "file": "array.sql",
+        "index": 4,
+        "class": "ddl",
+        "statement": "\n\n\ncreate temporary view primitive_arrays as select * from values (\n  array(true),\n  array(2Y, 1Y),\n  array(2S, 1S),\n  array(2, 1),\n  array(2L, 1L),\n  array(9223372036854775809, 9223372036854775808),\n…",
+        "spark": "",
+        "ours": "reject"
       },
       {
-        "label": "fromClause: )",
-        "count": 83
+        "file": "array.sql",
+        "index": 22,
+        "class": "select",
+        "statement": "\n\nselect array(1, 2, 3)[5]",
+        "spark": "org.apache.spark.SparkArrayIndexOutOfBoundsException",
+        "ours": "reject"
       },
       {
-        "label": "castExpr: )",
-        "count": 61
+        "file": "array.sql",
+        "index": 23,
+        "class": "select",
+        "statement": "\nselect array(1, 2, 3)[-1]",
+        "spark": "org.apache.spark.SparkArrayIndexOutOfBoundsException",
+        "ours": "reject"
       },
       {
-        "label": "relation: relation",
-        "count": 57
+        "file": "array.sql",
+        "index": 52,
+        "class": "select",
+        "statement": "\nselect array_insert(cast(NULL as ARRAY<INT>), 1, 1)",
+        "spark": "NULL",
+        "ours": "reject"
       },
       {
-        "label": "orderByClause: expression",
-        "count": 31
+        "file": "array.sql",
+        "index": 58,
+        "class": "set",
+        "statement": "\n\nset spark.sql.legacy.negativeIndexInArrayInsert=true",
+        "spark": "spark.sql.legacy.negativeIndexInArrayInsert\ttrue",
+        "ours": "reject"
       },
       {
-        "label": "selectItem: alias/end",
-        "count": 30
+        "file": "array.sql",
+        "index": 61,
+        "class": "set",
+        "statement": "\nset spark.sql.legacy.negativeIndexInArrayInsert=false",
+        "spark": "spark.sql.legacy.negativeIndexInArrayInsert\tfalse",
+        "ours": "reject"
       },
       {
-        "label": "fromClause: join criteria",
-        "count": 21
+        "file": "array.sql",
+        "index": 72,
+        "class": "select",
+        "statement": "\nselect array_append(CAST(null AS ARRAY<String>), 'a')",
+        "spark": "NULL",
+        "ours": "reject"
       },
       {
-        "label": "limitClause: )",
-        "count": 17
+        "file": "array.sql",
+        "index": 73,
+        "class": "select",
+        "statement": "\nselect array_append(CAST(null AS ARRAY<String>), CAST(null as String))",
+        "spark": "NULL",
+        "ours": "reject"
+      },
+      {
+        "file": "array.sql",
+        "index": 75,
+        "class": "select",
+        "statement": "\nselect array_append(CAST(array() AS ARRAY<String>), CAST(NULL AS String))",
+        "spark": "[null]",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 20,
+        "class": "ddl",
+        "statement": "\n\n-- test for bit_xor\n--\nCREATE OR REPLACE TEMPORARY VIEW bitwise_test AS SELECT * FROM VALUES\n  (1, 1, 1, 1L),\n  (2, 3, 4, null),\n  (7, 7, 7, 3L) AS bitwise_test(b1, b2, b3, b4)",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "cast.sql",
+        "index": 37,
+        "class": "other",
+        "statement": "\n\nDESC FUNCTION boolean",
+        "spark": "Class: org.apache.spark.sql.catalyst.expressions.Cast",
+        "ours": "reject"
+      },
+      {
+        "file": "cast.sql",
+        "index": 38,
+        "class": "other",
+        "statement": "\nDESC FUNCTION EXTENDED boolean",
+        "spark": "Class: org.apache.spark.sql.catalyst.expressions.Cast",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 0,
+        "class": "ddl",
+        "statement": "-- Create the origin table\nCREATE TABLE test_change(a INT, b STRING, c INT) using parquet",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 1,
+        "class": "other",
+        "statement": "\nDESC test_change",
+        "spark": "a                   \tint",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 3,
+        "class": "other",
+        "statement": "\nDESC test_change",
+        "spark": "a                   \tint",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 5,
+        "class": "other",
+        "statement": "\nDESC test_change",
+        "spark": "a                   \tint",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 7,
+        "class": "other",
+        "statement": "\nDESC test_change",
+        "spark": "a                   \tint",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 10,
+        "class": "other",
+        "statement": "\nDESC test_change",
+        "spark": "a                   \tint",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 14,
+        "class": "other",
+        "statement": "\nDESC test_change",
+        "spark": "a                   \tint                 \tthis is column a",
+        "ours": "reject"
+      },
+      {
+        "file": "charvarchar.sql",
+        "index": 3,
+        "class": "describe",
+        "statement": "\nshow create table char_tbl",
+        "spark": "CREATE TABLE spark_catalog.default.char_tbl (",
+        "ours": "reject"
+      },
+      {
+        "file": "charvarchar.sql",
+        "index": 5,
+        "class": "describe",
+        "statement": "\nshow create table char_tbl2",
+        "spark": "CREATE TABLE spark_catalog.default.char_tbl2 (",
+        "ours": "reject"
+      },
+      {
+        "file": "charvarchar.sql",
+        "index": 11,
+        "class": "describe",
+        "statement": "\nshow create table char_tbl3",
+        "spark": "CREATE TABLE spark_catalog.default.char_tbl3 (",
+        "ours": "reject"
+      },
+      {
+        "file": "charvarchar.sql",
+        "index": 15,
+        "class": "describe",
+        "statement": "\nshow create table char_view",
+        "spark": "CREATE VIEW default.char_view (",
+        "ours": "reject"
+      },
+      {
+        "file": "charvarchar.sql",
+        "index": 49,
+        "class": "dml",
+        "statement": "\ninsert into char_tbl4 select c, c, v, c from str_view",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-aliases.sql",
+        "index": 1,
+        "class": "dml",
+        "statement": "\ninsert into t1 values ('Spark', 'Spark', 'SQL')",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-aliases.sql",
+        "index": 2,
+        "class": "dml",
+        "statement": "\ninsert into t1 values ('aaAaAAaA', 'aaAaAAaA', 'aaAaAAaA')",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-aliases.sql",
+        "index": 3,
+        "class": "dml",
+        "statement": "\ninsert into t1 values ('aaAaAAaA', 'aaAaAAaA', 'aaAaaAaA')",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-aliases.sql",
+        "index": 4,
+        "class": "dml",
+        "statement": "\ninsert into t1 values ('aaAaAAaA', 'aaAaAAaA', 'aaAaaAaAaaAaaAaAaaAaaAaA')",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-aliases.sql",
+        "index": 5,
+        "class": "dml",
+        "statement": "\ninsert into t1 values ('bbAbaAbA', 'bbAbAAbA', 'a')",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-aliases.sql",
+        "index": 6,
+        "class": "dml",
+        "statement": "\ninsert into t1 values ('İo', 'İo', 'İo')",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-aliases.sql",
+        "index": 7,
+        "class": "dml",
+        "statement": "\ninsert into t1 values ('İo', 'İo', 'İo ')",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-aliases.sql",
+        "index": 20,
+        "class": "with",
+        "statement": "\n\n-- Implicit alias in CTE output\nwith cte as (\n  select concat_ws(' ', utf8_lcase, utf8_lcase) from t1\n)\nselect * from cte",
+        "spark": "Hello, world! Nice day. Hello, world! Nice day.",
+        "ours": "reject"
+      },
+      {
+        "file": "collations-basic.sql",
+        "index": 7,
+        "class": "describe",
+        "statement": "\n\n-- describe\ndescribe table t1",
+        "spark": "utf8_binary         \tstring collate UTF8_BINARY",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
+        "index": 6,
+        "class": "set",
+        "statement": "\n\n-- Negative tests: column resolution scenarios with ambiguous cases in join queries\nSET spark.sql.crossJoin.enabled = true",
+        "spark": "spark.sql.crossJoin.enabled\ttrue",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
+        "index": 19,
+        "class": "set",
+        "statement": "\nSET spark.sql.crossJoin.enabled = false",
+        "spark": "spark.sql.crossJoin.enabled\tfalse",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution.sql",
+        "index": 33,
+        "class": "set",
+        "statement": "\n\n-- Scenario: column resolution scenarios in join queries\nSET spark.sql.crossJoin.enabled = true",
+        "spark": "spark.sql.crossJoin.enabled\ttrue",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution.sql",
+        "index": 38,
+        "class": "set",
+        "statement": "\nSET spark.sql.crossJoin.enabled = false",
+        "spark": "spark.sql.crossJoin.enabled\tfalse",
+        "ours": "reject"
+      },
+      {
+        "file": "count.sql",
+        "index": 13,
+        "class": "set",
+        "statement": "\n\n-- legacy behavior: allow calling function count without parameters\nset spark.sql.legacy.allowParameterlessCount=true",
+        "spark": "spark.sql.legacy.allowParameterlessCount\ttrue",
+        "ours": "reject"
+      },
+      {
+        "file": "count.sql",
+        "index": 15,
+        "class": "set",
+        "statement": "\n\n-- count without expressions\nset spark.sql.legacy.allowParameterlessCount=false",
+        "spark": "spark.sql.legacy.allowParameterlessCount\tfalse",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-command.sql",
+        "index": 4,
+        "class": "with",
+        "statement": "\n\n-- INSERT inside WITH\nWITH s AS (SELECT 43 AS col)\nINSERT INTO cte_tbl SELECT * FROM S",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-command.sql",
+        "index": 9,
+        "class": "with",
+        "statement": "\n-- Multi-INSERT\nWITH s AS (SELECT 45 AS col)\nFROM s\nINSERT INTO cte_tbl SELECT col\nINSERT INTO cte_tbl2 SELECT col",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-nested.sql",
+        "index": 0,
+        "class": "with",
+        "statement": "-- CTE in CTE definition\nWITH t as (\n  WITH t2 AS (SELECT 1)\n  SELECT * FROM t2\n)\nSELECT * FROM t",
+        "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-nested.sql",
+        "index": 6,
+        "class": "with",
+        "statement": "\n\n-- CTE in CTE definition shadows outer\nWITH\n  t AS (SELECT 1),\n  t2 AS (\n    WITH t AS (SELECT 2)\n    SELECT * FROM t\n  )\nSELECT * FROM t2",
+        "spark": "2",
+        "ours": "reject"
       }
     ],
-    "other": 40,
-    "endOfInputTotal": 1172,
-    "endOfInputByConstruct": [
-      {
-        "construct": "selectItem",
-        "count": 445
-      },
-      {
-        "construct": "relation",
-        "count": 231
-      },
-      {
-        "construct": "functionCall",
-        "count": 227
-      },
-      {
-        "construct": "whereClause",
-        "count": 89
-      },
-      {
-        "construct": "fromClause",
-        "count": 83
-      },
-      {
-        "construct": "castExpr",
-        "count": 61
-      },
-      {
-        "construct": "limitClause",
-        "count": 17
-      },
-      {
-        "construct": "orderByClause",
-        "count": 13
-      },
-      {
-        "construct": "groupByClause",
-        "count": 4
-      },
-      {
-        "construct": "caseExpr",
-        "count": 1
-      },
-      {
-        "construct": "windowSpec",
-        "count": 1
-      }
-    ]
+    "analyzer": {
+      "available": true,
+      "files": 344,
+      "blocks": 19171,
+      "compared": 19171,
+      "agree": 19171,
+      "disagree": 0,
+      "disagreementSamples": []
+    }
   },
-  "partialCauses": {
-    "total": 2437,
-    "top": [
-      {
-        "cause": "set operation",
-        "count": 406
+  "grammar": {
+    "reference": {
+      "repository": "apache/spark",
+      "tag": "v4.2.1",
+      "commit": "617618396087429b5627a86ce933bb0f5d6645cb",
+      "parserSha256": "22f8da9555b632e8fa7ae8a1fb46f74be20f8e788e78d14d08097235952b06e2",
+      "lexerSha256": "08dd0747c33d2ec7d9e070a3e3404ea6e6d11c9160ed3e179df5f7abd9f19842"
+    },
+    "parser": {
+      "ruleCount": 283,
+      "alternativeCount": 1550,
+      "status": {
+        "tested": 49,
+        "implemented": 5,
+        "partial": 12,
+        "missing": 217
       },
-      {
-        "cause": "subquery",
-        "count": 200
-      },
-      {
-        "cause": "COLLATE",
-        "count": 194
-      },
-      {
-        "cause": "grouping sets",
-        "count": 132
-      },
-      {
-        "cause": "hex/binary",
-        "count": 124
-      },
-      {
-        "cause": "lambda",
-        "count": 103
-      },
-      {
-        "cause": "WITHIN GROUP",
-        "count": 96
-      },
-      {
-        "cause": "FILTER",
-        "count": 87
-      },
-      {
-        "cause": "window frame",
-        "count": 78
-      },
-      {
-        "cause": "subscript",
-        "count": 77
-      },
-      {
-        "cause": "pivot",
-        "count": 60
-      },
-      {
-        "cause": "interval",
-        "count": 57
-      },
-      {
-        "cause": "predicate",
-        "count": 57
-      },
-      {
-        "cause": "EXTRACT",
-        "count": 52
-      },
-      {
-        "cause": "ILIKE",
-        "count": 48
+      "byClass": {
+        "select": {
+          "rules": 145,
+          "tested": 38,
+          "implemented": 4,
+          "partial": 12,
+          "missing": 91
+        },
+        "with": {
+          "rules": 19,
+          "tested": 6,
+          "implemented": 3,
+          "partial": 1,
+          "missing": 9
+        },
+        "ddl": {
+          "rules": 199,
+          "tested": 39,
+          "implemented": 4,
+          "partial": 12,
+          "missing": 144
+        },
+        "dml": {
+          "rules": 163,
+          "tested": 38,
+          "implemented": 4,
+          "partial": 12,
+          "missing": 109
+        },
+        "set": {
+          "rules": 145,
+          "tested": 38,
+          "implemented": 4,
+          "partial": 12,
+          "missing": 91
+        },
+        "describe": {
+          "rules": 149,
+          "tested": 38,
+          "implemented": 4,
+          "partial": 12,
+          "missing": 95
+        },
+        "other": {
+          "rules": 249,
+          "tested": 41,
+          "implemented": 5,
+          "partial": 12,
+          "missing": 191
+        }
       }
-    ],
-    "other": 666
-  },
-  "endOfInputByCause": {
-    "total": 1172,
-    "byCause": [
-      {
-        "cause": "COLLATE",
-        "count": 171
-      },
-      {
-        "cause": "subquery",
-        "count": 163
-      },
-      {
-        "cause": "lambda",
-        "count": 103
-      },
-      {
-        "cause": "hex/binary",
-        "count": 94
-      },
-      {
-        "cause": "set operation",
-        "count": 88
-      },
-      {
-        "cause": "window frame",
-        "count": 78
-      },
-      {
-        "cause": "pivot",
-        "count": 58
-      },
-      {
-        "cause": "EXTRACT",
-        "count": 52
-      },
-      {
-        "cause": "inline table",
-        "count": 30
-      },
-      {
-        "cause": "identifier offset",
-        "count": 27
-      },
-      {
-        "cause": "try_cast",
-        "count": 27
-      },
-      {
-        "cause": "subscript",
-        "count": 23
-      },
-      {
-        "cause": "identifier range",
-        "count": 22
-      },
-      {
-        "cause": "typed literal",
-        "count": 22
-      },
-      {
-        "cause": "udf",
-        "count": 20
-      },
-      {
-        "cause": "interval",
-        "count": 19
-      },
-      {
-        "cause": "fromClause",
-        "count": 12
-      },
-      {
-        "cause": "nulls ordering",
-        "count": 12
-      },
-      {
-        "cause": "symbol <",
-        "count": 12
-      },
-      {
-        "cause": "array",
-        "count": 10
-      },
-      {
-        "cause": "identifier partition",
-        "count": 10
-      },
-      {
-        "cause": "struct",
-        "count": 10
-      },
-      {
-        "cause": "unclosed functionCall",
-        "count": 10
-      },
-      {
-        "cause": "identifier intersect",
-        "count": 9
-      },
-      {
-        "cause": "literal",
-        "count": 9
-      },
-      {
-        "cause": "symbol :",
-        "count": 7
-      },
-      {
-        "cause": "function geography",
-        "count": 6
-      },
-      {
-        "cause": "function geometry",
-        "count": 6
-      },
-      {
-        "cause": "identifier d",
-        "count": 6
-      },
-      {
-        "cause": "CTE",
-        "count": 5
-      },
-      {
-        "cause": "case",
-        "count": 5
-      },
-      {
-        "cause": "join",
-        "count": 5
-      },
-      {
-        "cause": "transform",
-        "count": 5
-      },
-      {
-        "cause": "identifier placing",
-        "count": 4
-      },
-      {
-        "cause": "from_json",
-        "count": 3
-      },
-      {
-        "cause": "identifier format",
-        "count": 3
-      },
-      {
-        "cause": "predicate",
-        "count": 3
-      },
-      {
-        "cause": "shift",
-        "count": 3
-      },
-      {
-        "cause": "unpivot",
-        "count": 3
-      },
-      {
-        "cause": "adjacent strings",
-        "count": 2
-      },
-      {
-        "cause": "identifier as",
-        "count": 2
-      },
-      {
-        "cause": "map",
-        "count": 2
-      },
-      {
-        "cause": "named_struct",
-        "count": 2
-      },
-      {
-        "cause": "unclosed selectItem",
-        "count": 2
-      },
-      {
-        "cause": "FILTER",
-        "count": 1
-      },
-      {
-        "cause": "WITHIN GROUP",
-        "count": 1
-      },
-      {
-        "cause": "identifier by",
-        "count": 1
-      },
-      {
-        "cause": "identifier union",
-        "count": 1
-      },
-      {
-        "cause": "identifier w",
-        "count": 1
-      },
-      {
-        "cause": "lateral view",
-        "count": 1
-      },
-      {
-        "cause": "symbol $",
-        "count": 1
+    },
+    "lexer": {
+      "ruleCount": 488,
+      "nonFragmentCount": 482,
+      "fragments": 6,
+      "status": {
+        "tested": 209,
+        "implemented": 260,
+        "partial": 2,
+        "missing": 11
       }
-    ]
-  },
-  "failureCauses": {
-    "total": 276,
-    "byKeyword": [
-      {
-        "keyword": "CTE",
-        "count": 276
-      }
-    ]
+    }
   }
 }

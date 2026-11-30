@@ -1,0 +1,820 @@
+/// Build the Spark 4.2.1 grammar coverage matrix.
+///
+/// Reads the pinned `SqlBaseLexer.g4` and `SqlBaseParser.g4` from
+/// `.reference/grammar/`, enumerates every parser rule and alternative and
+/// every lexer rule, attributes rules to statement classes by reachability
+/// from the `statement` alternatives, and records a status for each rule:
+///
+/// * `tested` — implemented and named by the Dart test suite,
+/// * `implemented` — implemented but not named by a test,
+/// * `partial` — some alternatives implemented,
+/// * `missing` — no alternative implemented.
+///
+/// The implemented set is a hand audit of `lib/src` against the pinned
+/// grammar; the rule and alternative counts are mechanical. Writes
+/// `conformance/out/grammar-matrix.json` and `.md`.
+///
+/// Run from the package root: `dart run tool/grammar_matrix.dart`.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+const String _parserGrammar = '.reference/grammar/SqlBaseParser.g4';
+const String _lexerGrammar = '.reference/grammar/SqlBaseLexer.g4';
+const String _manifest = '.reference/manifest.json';
+const String _output = 'conformance/out/grammar-matrix';
+
+/// One parser rule.
+final class ParserRule {
+  /// Creates a rule.
+  ParserRule({
+    required this.name,
+    required this.line,
+    required this.alternatives,
+    required this.body,
+  });
+
+  /// Rule name.
+  final String name;
+
+  /// One-based line in the grammar.
+  final int line;
+
+  /// Alternative texts.
+  final List<String> alternatives;
+
+  /// The rule body.
+  final String body;
+
+  /// Implemented alternatives from the audit.
+  int implemented = 0;
+
+  /// Whether the rule is only partly implemented.
+  bool partial = false;
+
+  /// Statement classes reachable from this rule.
+  final Set<String> classes = {};
+
+  /// Rule status.
+  String get status {
+    if (implemented == 0 && !partial) return 'missing';
+    if (partial) return 'partial';
+    return tested ? 'tested' : 'implemented';
+  }
+
+  /// Whether a Dart test names the rule's construct.
+  bool tested = false;
+}
+
+/// One lexer rule.
+final class LexerRule {
+  /// Creates a rule.
+  LexerRule({
+    required this.name,
+    required this.line,
+    required this.body,
+    required this.fragment,
+  });
+
+  /// Rule name.
+  final String name;
+
+  /// One-based line.
+  final int line;
+
+  /// Rule body.
+  final String body;
+
+  /// Whether the rule is an ANTLR fragment.
+  final bool fragment;
+
+  /// Literal alternatives, when the rule is a keyword or symbol rule.
+  final List<String> literals = [];
+
+  /// Statement classes that reference the token.
+  final Set<String> classes = {};
+
+  /// `tested`, `implemented`, `partial`, or `missing`.
+  String status = 'missing';
+}
+
+/// Curated parser coverage from the audit of `lib/src`.
+const Map<String, int> _implementedAlternatives = {
+  'singleStatement': 1,
+  'statement': 1,
+  'singleQuery': 1,
+  'singleExpression': 1,
+  'singleTableIdentifier': 1,
+  'singleMultipartIdentifier': 1,
+  'singleFunctionIdentifier': 1,
+  'singleDataType': 1,
+  'queryTerm': 1,
+  'queryPrimary': 3,
+  'querySpecification': 1,
+  'selectClause': 1,
+  'setQuantifier': 2,
+  'namedExpression': 1,
+  'namedExpressionSeq': 1,
+  'expression': 1,
+  'booleanExpression': 5,
+  'predicate': 5,
+  'valueExpression': 9,
+  'primaryExpression': 10,
+  'literalType': 6,
+  'constant': 6,
+  'comparisonOperator': 8,
+  'arithmeticOperator': 11,
+  'predicateOperator': 4,
+  'booleanValue': 2,
+  'interval': 1,
+  'multiUnitsInterval': 1,
+  'unitToUnitInterval': 1,
+  'intervalValue': 1,
+  'datetimeUnit': 11,
+  'primitiveType': 3,
+  'dataType': 1,
+  'whenClause': 1,
+  'functionName': 1,
+  'functionArgument': 1,
+  'expressionSeq': 1,
+  'qualifiedName': 1,
+  'identifier': 2,
+  'simpleIdentifier': 2,
+  'strictIdentifier': 3,
+  'number': 10,
+  'stringLit': 1,
+  'relation': 1,
+  'joinRelation': 2,
+  'joinType': 7,
+  'joinCriteria': 2,
+  'relationPrimary': 5,
+  'inlineTable': 1,
+  'tableAlias': 1,
+  'identifierList': 1,
+  'identifierSeq': 1,
+  'multipartIdentifier': 1,
+  'tableIdentifier': 1,
+  'functionIdentifier': 1,
+  'fromClause': 1,
+  'whereClause': 1,
+  'havingClause': 1,
+  'groupByClause': 1,
+  'sortItem': 1,
+  'errorCapturingIdentifier': 1,
+  'errorCapturingIdentifierExtra': 2,
+  'nonReserved': 1,
+  'strictNonReserved': 1,
+};
+
+/// Rules whose one alternative is only partly handled.
+const Set<String> _partialRules = {
+  'query',
+  'queryOrganization',
+  'querySpecification',
+  'selectClause',
+  'namedExpression',
+  'primaryExpression',
+  'windowSpec',
+  'relation',
+  'relationPrimary',
+  'fromClause',
+  'groupByClause',
+  'sortItem',
+  'nonReserved',
+};
+
+/// Test keywords per parser rule. A rule is `tested` when any keyword appears
+/// in the Dart test suite.
+const Map<String, List<String>> _testKeywords = {
+  'singleStatement': ['parseOk'],
+  'statement': ['parseOk'],
+  'singleQuery': ['parseOk'],
+  'singleExpression': ['parseOk'],
+  'singleTableIdentifier': ['parseOk'],
+  'singleMultipartIdentifier': ['parseOk'],
+  'singleFunctionIdentifier': ['parseOk'],
+  'singleDataType': ['parseOk'],
+  'queryTerm': ['SELECT'],
+  'queryPrimary': ['SELECT', 'VALUES'],
+  'querySpecification': ['FROM'],
+  'selectClause': ['SELECT'],
+  'setQuantifier': ['DISTINCT', 'ALL'],
+  'namedExpression': [' AS '],
+  'namedExpressionSeq': ['SELECT'],
+  'expression': ['CASE'],
+  'booleanExpression': ['AND', 'OR', 'EXISTS'],
+  'predicate': ['BETWEEN', 'LIKE', 'IN'],
+  'valueExpression': ['+', '||'],
+  'primaryExpression': ['CAST', 'CASE'],
+  'literalType': ['DATE', 'TIMESTAMP'],
+  'constant': ['NULL', 'TRUE'],
+  'comparisonOperator': ['<>', '<='],
+  'arithmeticOperator': ['*', '/'],
+  'booleanValue': ['TRUE', 'FALSE'],
+  'interval': ['INTERVAL'],
+  'multiUnitsInterval': ['INTERVAL'],
+  'unitToUnitInterval': ['INTERVAL'],
+  'intervalValue': ['INTERVAL'],
+  'datetimeUnit': ['DAY', 'MONTH'],
+  'primitiveType': ['INT', 'STRING'],
+  'dataType': ['INT', 'STRING'],
+  'whenClause': ['WHEN'],
+  'functionName': ['count('],
+  'functionArgument': ['count('],
+  'expressionSeq': ['count('],
+  'qualifiedName': ['a.b'],
+  'identifier': ['identifier'],
+  'relation': ['FROM'],
+  'joinRelation': ['JOIN'],
+  'joinType': ['JOIN', 'LEFT'],
+  'joinCriteria': ['ON', 'USING'],
+  'relationPrimary': ['FROM', 'VALUES'],
+  'inlineTable': ['VALUES'],
+  'tableAlias': [' AS '],
+  'identifierList': ['USING'],
+  'identifierSeq': ['USING'],
+  'multipartIdentifier': ['a.b'],
+  'tableIdentifier': ['FROM'],
+  'functionIdentifier': ['range('],
+  'fromClause': ['FROM'],
+  'whereClause': ['WHERE'],
+  'havingClause': ['HAVING'],
+  'groupByClause': ['GROUP BY'],
+  'sortItem': ['ORDER BY', 'DESC'],
+  'errorCapturingIdentifier': ['identifier'],
+  'errorCapturingIdentifierExtra': ['identifier'],
+  'nonReserved': [' AS '],
+  'strictNonReserved': [' AS '],
+};
+
+/// Lexer rules handled by `lib/src/lexer.dart` that are not keyword or symbol
+/// rules.
+const Set<String> _implementedLexer = {
+  'SEMICOLON',
+  'STRING_LITERAL',
+  'DOUBLEQUOTED_STRING',
+  'BIGINT_LITERAL',
+  'SMALLINT_LITERAL',
+  'TINYINT_LITERAL',
+  'INTEGER_VALUE',
+  'EXPONENT_VALUE',
+  'DECIMAL_VALUE',
+  'FLOAT_LITERAL',
+  'DOUBLE_LITERAL',
+  'BIGDECIMAL_LITERAL',
+  'IDENTIFIER',
+  'BACKQUOTED_IDENTIFIER',
+  'SIMPLE_COMMENT',
+  'BRACKETED_COMMENT',
+  'WS',
+  'UNRECOGNIZED',
+  'DOLLAR_QUOTED_STRING_BODY',
+  'BEGIN_DOLLAR_QUOTED_STRING',
+  'END_DOLLAR_QUOTED_STRING',
+  'DECIMAL_DIGITS',
+  'EXPONENT',
+  'DIGIT',
+  'LETTER',
+  'DOLLAR_QUOTED_TAG',
+  'UNICODE_LETTER',
+  'HENT_START',
+  'HENT_END',
+  'ARRAY',
+  'MAP',
+  'STRUCT',
+  'GT',
+};
+
+/// Symbols in `lib/src/lexer.dart`.
+const Set<String> _symbols = {
+  '<=>',
+  '<=',
+  '<>',
+  '>=',
+  '!=',
+  '==',
+  '||',
+  '::',
+  '<',
+  '>',
+  '=',
+  '|',
+  '&',
+  '^',
+  '~',
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  '(',
+  ')',
+  ',',
+  '.',
+  ';',
+  "'",
+};
+
+Future<void> main(List<String> args) async {
+  final check = args.contains('--check');
+  final writeExpected = args.contains('--write-expected');
+  if (check && writeExpected) {
+    stderr.writeln('use either --check or --write-expected, not both');
+    exitCode = 2;
+    return;
+  }
+  final parserText = _stripComments(await File(_parserGrammar).readAsString());
+  final lexerText = _stripComments(await File(_lexerGrammar).readAsString());
+  final parserRules = _parserRules(parserText);
+  final lexerRules = _lexerRules(lexerText);
+  final testSource = await _testSource();
+
+  final parserNames = {for (final rule in parserRules) rule.name};
+  _attributeClasses(parserRules, parserNames);
+  for (final rule in parserRules) {
+    rule.implemented = _implementedAlternatives[rule.name] ?? 0;
+    rule.partial = _partialRules.contains(rule.name);
+    final keywords = _testKeywords[rule.name];
+    rule.tested = keywords != null && keywords.any(testSource.contains);
+  }
+
+  final lexerNames = {for (final rule in lexerRules) rule.name};
+  _attributeLexerClasses(parserRules, lexerRules, lexerNames);
+  for (final rule in lexerRules) {
+    final literals = _literals(rule.body);
+    rule.literals.addAll(literals);
+    if (rule.fragment) {
+      rule.status = 'implemented';
+      continue;
+    }
+    if (_implementedLexer.contains(rule.name)) {
+      rule.status =
+          testSource.toLowerCase().contains(rule.name.toLowerCase())
+              ? 'tested'
+              : 'implemented';
+      continue;
+    }
+    final keyword =
+        literals.isNotEmpty &&
+        literals.every((literal) => RegExp(r'^[A-Za-z_]+$').hasMatch(literal));
+    if (keyword) {
+      rule.status =
+          literals.any(
+                (literal) =>
+                    testSource.toLowerCase().contains(literal.toLowerCase()),
+              )
+              ? 'tested'
+              : 'implemented';
+      continue;
+    }
+    if (literals.isNotEmpty) {
+      final supported = literals.where(_symbols.contains).length;
+      rule.status =
+          supported == literals.length
+              ? 'implemented'
+              : supported > 0
+              ? 'partial'
+              : 'missing';
+      if (rule.status == 'implemented' && literals.any(testSource.contains)) {
+        rule.status = 'tested';
+      }
+    }
+  }
+
+  final reference = _reference();
+  final byClass = <String, Map<String, int>>{
+    for (final label in _classLabels)
+      label: {
+        'rules': 0,
+        'tested': 0,
+        'implemented': 0,
+        'partial': 0,
+        'missing': 0,
+      },
+  };
+  for (final rule in parserRules) {
+    for (final label in rule.classes) {
+      final row = byClass[label];
+      if (row == null) continue;
+      row['rules'] = row['rules']! + 1;
+      row[rule.status] = (row[rule.status] ?? 0) + 1;
+    }
+  }
+
+  final parserCounts = _statusCounts(parserRules.map((rule) => rule.status));
+  final lexerCounts = _statusCounts(
+    lexerRules.where((rule) => !rule.fragment).map((rule) => rule.status),
+  );
+  final document = <String, Object?>{
+    'reference': reference,
+    'parser': {
+      'ruleCount': parserRules.length,
+      'alternativeCount': parserRules.fold<int>(
+        0,
+        (sum, rule) => sum + rule.alternatives.length,
+      ),
+      'status': parserCounts,
+      'byClass': byClass,
+      'rules': [
+        for (final rule in parserRules)
+          {
+            'name': rule.name,
+            'line': rule.line,
+            'alternatives': rule.alternatives.length,
+            'implemented': rule.implemented,
+            'status': rule.status,
+            'classes': rule.classes.toList()..sort(),
+          },
+      ],
+    },
+    'lexer': {
+      'ruleCount': lexerRules.length,
+      'nonFragmentCount': lexerRules.where((rule) => !rule.fragment).length,
+      'fragments': lexerRules.where((rule) => rule.fragment).length,
+      'status': lexerCounts,
+      'rules': [
+        for (final rule in lexerRules)
+          {
+            'name': rule.name,
+            'line': rule.line,
+            'fragment': rule.fragment,
+            'status': rule.status,
+            'classes': rule.classes.toList()..sort(),
+            'literals': rule.literals,
+          },
+      ],
+    },
+    'generatedBy': 'tool/grammar_matrix.dart',
+  };
+  await Directory('conformance/out').create(recursive: true);
+  await File(
+    '$_output.json',
+  ).writeAsString('${const JsonEncoder.withIndent('  ').convert(document)}\n');
+  final markdown = _markdown(parserRules, lexerRules, byClass);
+  await File('$_output.md').writeAsString(markdown);
+  stdout.writeln(
+    'parser: ${parserRules.length} rules, '
+    '${(document['parser']! as Map)['alternativeCount']} alternatives, '
+    '$parserCounts',
+  );
+  stdout.writeln(
+    'lexer: ${lexerRules.length} rules '
+    '(${lexerRules.where((rule) => rule.fragment).length} fragments), '
+    '$lexerCounts',
+  );
+  for (final entry in byClass.entries) {
+    stdout.writeln('  ${entry.key.padRight(10)} ${entry.value}');
+  }
+  stdout.writeln('wrote $_output.json and .md');
+
+  final summary = <String, Object?>{
+    'reference': reference,
+    'parser': {
+      'ruleCount': parserRules.length,
+      'alternativeCount':
+          document['parser']! is Map
+              ? (document['parser']! as Map)['alternativeCount']
+              : null,
+      'status': parserCounts,
+      'byClass': byClass,
+    },
+    'lexer': {
+      'ruleCount': lexerRules.length,
+      'nonFragmentCount': lexerRules.where((rule) => !rule.fragment).length,
+      'fragments': lexerRules.where((rule) => rule.fragment).length,
+      'status': lexerCounts,
+    },
+  };
+  if (check) {
+    final expected = await _readExpected();
+    if (expected == null) {
+      exitCode = 1;
+      return;
+    }
+    if (_sameJson(summary, expected['grammar'])) {
+      stdout.writeln('summary matches $_expected (grammar)');
+    } else {
+      stderr.writeln('summary differs from $_expected (grammar)');
+      exitCode = 1;
+    }
+  } else if (writeExpected) {
+    final expected = await _readExpected() ?? <String, Object?>{};
+    expected['grammar'] = summary;
+    await File(_expected).writeAsString(
+      '${const JsonEncoder.withIndent('  ').convert(expected)}\n',
+    );
+    stdout.writeln('wrote $_expected (grammar)');
+  }
+}
+
+const String _expected = 'conformance/expected.json';
+
+Future<Map<String, Object?>?> _readExpected() async {
+  final file = File(_expected);
+  if (!file.existsSync()) {
+    stderr.writeln('missing $_expected');
+    return null;
+  }
+  final decoded = jsonDecode(await file.readAsString());
+  return decoded is Map ? decoded.cast<String, Object?>() : null;
+}
+
+bool _sameJson(Object? left, Object? right) {
+  if (left is Map && right is Map) {
+    if (left.length != right.length) return false;
+    for (final key in left.keys) {
+      if (!right.containsKey(key) || !_sameJson(left[key], right[key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (left is List && right is List) {
+    if (left.length != right.length) return false;
+    for (var i = 0; i < left.length; i++) {
+      if (!_sameJson(left[i], right[i])) return false;
+    }
+    return true;
+  }
+  return left == right;
+}
+
+const List<String> _classLabels = [
+  'select',
+  'with',
+  'ddl',
+  'dml',
+  'set',
+  'describe',
+  'other',
+];
+
+String _stripComments(String source) =>
+    source.replaceAll(RegExp(r'//[^\n]*'), '');
+
+List<ParserRule> _parserRules(String text) {
+  final matches =
+      RegExp(
+        r'^([a-z][A-Za-z0-9_]*)[ \t]*\n?[ \t]*:',
+        multiLine: true,
+      ).allMatches(text).toList();
+  final rules = <ParserRule>[];
+  for (var k = 0; k < matches.length; k++) {
+    final match = matches[k];
+    final end = k + 1 < matches.length ? matches[k + 1].start : text.length;
+    final body =
+        text
+            .substring(match.end, end)
+            .trim()
+            .replaceFirst(RegExp(r';$'), '')
+            .trim();
+    rules.add(
+      ParserRule(
+        name: match.group(1)!,
+        line: _lineAt(text, match.start),
+        alternatives: _alternatives(body),
+        body: body,
+      ),
+    );
+  }
+  return rules;
+}
+
+int _lineAt(String text, int offset) =>
+    text.substring(0, offset).split('\n').length;
+
+List<String> _alternatives(String body) {
+  final alternatives = <String>[];
+  var depth = 0;
+  var start = 0;
+  String? quote;
+  for (var i = 0; i < body.length; i++) {
+    final char = body[i];
+    if (quote != null) {
+      if (char == quote && body[i - 1] != '\\') quote = null;
+      continue;
+    }
+    if (char == "'" || char == '"') {
+      quote = char;
+      continue;
+    }
+    if (char == '(' || char == '[' || char == '{') depth++;
+    if (char == ')' || char == ']' || char == '}') depth--;
+    if (char == '|' && depth == 0) {
+      alternatives.add(body.substring(start, i).trim());
+      start = i + 1;
+    }
+  }
+  alternatives.add(body.substring(start).trim());
+  return alternatives.where((alt) => alt.isNotEmpty).toList();
+}
+
+void _attributeClasses(List<ParserRule> rules, Set<String> names) {
+  final byName = {for (final rule in rules) rule.name: rule};
+  final statement = byName['statement'];
+  if (statement == null) return;
+  for (final alternative in statement.alternatives) {
+    final classes = _statementClasses(alternative);
+    var seeds = _references(alternative, names);
+    if (alternative.trimLeft().startsWith('query')) {
+      seeds = <String>{
+        ..._references(byName['queryTerm']?.body ?? '', names),
+        ..._references(byName['queryOrganization']?.body ?? '', names),
+      };
+      final withSeeds = _references(byName['ctes']?.body ?? '', names)
+        ..add('ctes');
+      _walk(byName, withSeeds, {'with'}, stopAt: const {'query'});
+      if (classes.contains('select')) {
+        _walk(byName, seeds, {'select'});
+        for (final name in seeds) {
+          byName[name]?.classes.add('select');
+        }
+        byName['query']?.classes.addAll({'select', 'with'});
+      }
+      continue;
+    }
+    _walk(byName, seeds, classes);
+  }
+}
+
+Set<String> _statementClasses(String alternative) {
+  final text = alternative.trimLeft();
+  final first =
+      RegExp(r'^[A-Za-z_]+').firstMatch(text)?.group(0)?.toUpperCase();
+  if (first == 'QUERY' || text.startsWith('query')) return {'select', 'with'};
+  if (text.contains('dmlStatementNoWith')) return {'dml'};
+  if (first == 'CREATE' || first == 'ALTER' || first == 'DROP') return {'ddl'};
+  if (first == 'SET') return {'set'};
+  if (first == 'DESCRIBE' || first == 'SHOW') return {'describe'};
+  return {'other'};
+}
+
+void _walk(
+  Map<String, ParserRule> byName,
+  Set<String> seeds,
+  Set<String> classes, {
+  Set<String> stopAt = const {},
+}) {
+  final queue = <String>[...seeds];
+  final seen = <String>{};
+  while (queue.isNotEmpty) {
+    final name = queue.removeLast();
+    if (!seen.add(name)) continue;
+    final rule = byName[name];
+    if (rule == null) continue;
+    rule.classes.addAll(classes);
+    if (stopAt.contains(name)) continue;
+    queue.addAll(_references(rule.body, byName.keys.toSet()));
+  }
+}
+
+Set<String> _references(String body, Set<String> names) {
+  final cleaned = body
+      .replaceAll(RegExp(r'\{[^}]*\}'), ' ')
+      .replaceAll(RegExp(r'#[A-Za-z0-9_]+'), ' ')
+      .replaceAll(RegExp(r"'[^']*'"), ' ');
+  return {
+    for (final match in RegExp(r'\b[a-z][A-Za-z0-9_]*\b').allMatches(cleaned))
+      if (names.contains(match.group(0))) match.group(0)!,
+  };
+}
+
+List<LexerRule> _lexerRules(String text) {
+  final matches =
+      RegExp(
+        r'^(fragment[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*\n?[ \t]*:',
+        multiLine: true,
+      ).allMatches(text).toList();
+  final rules = <LexerRule>[];
+  for (var k = 0; k < matches.length; k++) {
+    final match = matches[k];
+    final end = k + 1 < matches.length ? matches[k + 1].start : text.length;
+    final body =
+        text
+            .substring(match.end, end)
+            .trim()
+            .replaceFirst(RegExp(r';$'), '')
+            .trim();
+    rules.add(
+      LexerRule(
+        name: match.group(2)!,
+        line: _lineAt(text, match.start),
+        body: body,
+        fragment: match.group(1) != null,
+      ),
+    );
+  }
+  return rules;
+}
+
+List<String> _literals(String body) {
+  if (!RegExp(r"^(?:\s*'[^']*'\s*\|?)+$").hasMatch(body)) return const [];
+  return [
+    for (final match in RegExp(r"'([^']*)'").allMatches(body)) match.group(1)!,
+  ];
+}
+
+void _attributeLexerClasses(
+  List<ParserRule> parserRules,
+  List<LexerRule> lexerRules,
+  Set<String> lexerNames,
+) {
+  final byName = {for (final rule in lexerRules) rule.name: rule};
+  for (final parserRule in parserRules) {
+    for (final match in RegExp(
+      r'\b[A-Z][A-Z0-9_]*\b',
+    ).allMatches(parserRule.body)) {
+      final token = match.group(0)!;
+      byName[token]?.classes.addAll(parserRule.classes);
+    }
+  }
+  for (final rule in lexerRules) {
+    for (final match in RegExp(r'\b[A-Z][A-Z0-9_]*\b').allMatches(rule.body)) {
+      final token = match.group(0)!;
+      if (token == rule.name) continue;
+      byName[token]?.classes.addAll(rule.classes);
+    }
+  }
+}
+
+Map<String, Object?> _reference() {
+  final manifest = jsonDecode(File(_manifest).readAsStringSync()) as Map;
+  final grammar = manifest['grammar'] as Map;
+  return {
+    'repository': manifest['repository'],
+    'tag': manifest['tag'],
+    'commit': manifest['commit'],
+    'parserSha256': (grammar['SqlBaseParser.g4'] as Map)['sha256'],
+    'lexerSha256': (grammar['SqlBaseLexer.g4'] as Map)['sha256'],
+  };
+}
+
+Map<String, int> _statusCounts(Iterable<String> statuses) {
+  final counts = <String, int>{
+    'tested': 0,
+    'implemented': 0,
+    'partial': 0,
+    'missing': 0,
+  };
+  for (final status in statuses) {
+    counts[status] = (counts[status] ?? 0) + 1;
+  }
+  return counts;
+}
+
+Future<String> _testSource() async {
+  final buffer = StringBuffer();
+  final directory = Directory('test');
+  if (!directory.existsSync()) return '';
+  await for (final entry in directory.list(recursive: true)) {
+    if (entry is File && entry.path.endsWith('.dart')) {
+      buffer.writeln(await entry.readAsString());
+    }
+  }
+  return buffer.toString();
+}
+
+String _markdown(
+  List<ParserRule> parserRules,
+  List<LexerRule> lexerRules,
+  Map<String, Map<String, int>> byClass,
+) {
+  final out = StringBuffer();
+  out.writeln('## Parser rules');
+  out.writeln();
+  out.writeln('| Rule | Alts | Impl | Status | Classes |');
+  out.writeln('|---|---:|---:|---|---|');
+  for (final rule in parserRules) {
+    out.writeln(
+      '| `${rule.name}` | ${rule.alternatives.length} | '
+      '${rule.implemented} | ${rule.status} | '
+      '${(rule.classes.toList()..sort()).join(', ')} |',
+    );
+  }
+  out.writeln();
+  out.writeln('## Parser coverage by class');
+  out.writeln();
+  out.writeln('| Class | Rules | Tested | Implemented | Partial | Missing |');
+  out.writeln('|---|---:|---:|---:|---:|---:|');
+  for (final entry in byClass.entries) {
+    out.writeln(
+      '| ${entry.key} | ${entry.value['rules']} | ${entry.value['tested']} | '
+      '${entry.value['implemented']} | ${entry.value['partial']} | '
+      '${entry.value['missing']} |',
+    );
+  }
+  out.writeln();
+  out.writeln('## Lexer rules');
+  out.writeln();
+  out.writeln('| Rule | Status | Classes | Literals |');
+  out.writeln('|---|---|---|---|');
+  for (final rule in lexerRules) {
+    final literals = rule.literals.isEmpty ? '' : rule.literals.join(', ');
+    out.writeln(
+      '| `${rule.name}` | ${rule.status} | '
+      '${(rule.classes.toList()..sort()).join(', ')} | $literals |',
+    );
+  }
+  return out.toString();
+}
