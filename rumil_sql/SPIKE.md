@@ -117,11 +117,13 @@ expression.
 The conformance increment fixed the `LIMIT ALL` case this paragraph originally
 described: `LIMIT ALL` now lowers to `SqlLimitAll`, and `SELECT ALL` lowers to
 `SqlQuantifier.all`. `GROUP BY ALL` is absent from Spark 4.2.1; it is
-Databricks-only syntax, so it is not implemented, and it still lowers as a
-column named `ALL`. The `AS` alias branch now consumes `identifierToken` with no
-stop set, so `AS where` parses; bare aliases still use the stop set. That makes
-`AS from` parse too, although Spark rejects a reserved word there.
-`CONFORMANCE.md` records this divergence.
+Databricks-only syntax, so it is not implemented, and lowering `ALL` as a column
+is correct for this grammar. The `AS` alias branch now consumes
+`identifierToken` with no stop set, so `AS where` parses; bare aliases still use
+the stop set. `AS from` also parses, which is valid Spark with the default
+`SQL_standard_keyword_behavior=false`: `identifier` admits `strictNonReserved`,
+and `FROM` is in `nonReserved`. The parser does not model the `true` mode.
+`CONFORMANCE.md` records this dialect limit.
 
 **A dangling operator is not an expression error.** `SELECT a + , b` parses the
 item as `a` and leaves `+ , b` for statement-level recovery, because `chainl1`

@@ -1,8 +1,9 @@
 # Spark SQL conformance
 
 This document records the conformance baseline for `rumil_sql` against Apache
-Spark 4.2.1. It covers what the parser accepts, what it does not attempt, and
-how its acceptance compares with SQLGlot and SQLFluff on the same statements.
+Spark 4.2.1. It covers what the parser accepts, what it does not attempt, how its
+acceptance compares with SQLGlot and SQLFluff on the same statements, and the
+coverage gate for the SELECT subset.
 
 The parser is SELECT-only. It does not parse DDL, DML, commands, or the query
 features listed under [Known gaps](#known-gaps).
@@ -24,8 +25,8 @@ sparse-checks out the two grammar files and the inputs directory, verifies the
 commit, and writes the manifest to `.reference/manifest.json`. `.reference/` is
 gitignored; the grammar is not vendored.
 
-The defect sites named in the charter were checked against these files before
-the parser was changed:
+The defect sites named in the previous hardening charter were checked against
+these files before the parser was changed:
 
 | Defect | Pinned location |
 |---|---|
@@ -41,41 +42,49 @@ the parser was changed:
    splitter tracks single- and double-quoted strings, raw strings, backtick
    identifiers, dollar quoting, line comments, and block comments, so a `;`
    inside any of those contexts does not end a statement.
-2. The split is written to `conformance/statements.jsonl` as
+2. The split is written to `conformance/out/statements.jsonl` as
    `{file, index, text}`. The Dart harness and the Python differential read the
    same file.
 3. Each statement is classified by its first keyword after leading comments:
-   `SELECT`/`WITH` (query), `CREATE`/`ALTER`/`DROP` (DDL),
+   `SELECT`, `WITH`, `CREATE`/`ALTER`/`DROP` (DDL),
    `INSERT`/`UPDATE`/`DELETE`/`MERGE` (DML), `SET`, `DESCRIBE`/`SHOW`, and
-   other.
+   other. `SELECT` and `WITH` form the query class; they are reported separately
+   and together.
 4. L0 runs `parseSql` on the query class. A statement is accepted only when the
-   result is `Success`; `Partial` and `Failure` count as not accepted.
+   result is `Success`; `Partial` and `Failure` count as not accepted. Every
+   `Partial` is also labelled with its first recovery boundary: the first clause
+   keyword or separator at or after the first reported error.
 5. L1 runs the same statements through SQLGlot's `spark` dialect and SQLFluff's
    `sparksql` dialect. A tool accepts a statement when its parse raises no
    exception. L1 measures acceptance agreement, not AST equality.
 
-Outputs are committed: `conformance/statements.jsonl`,
-`conformance/l0.json`, and `conformance/differential.json`. The reference
-inputs and the Python virtual environment are not committed.
+Generated outputs go to `conformance/out/`, which is gitignored. Only the
+summary in `conformance/expected.json` is committed. It records the by-class
+counts, the three L0 checks, the inputs tree digest, the statement count, the
+SHA-256 of `statements.jsonl`, and the recovery-boundary summary. The CI
+`conformance` job fetches the pinned tag and runs `tool/l0.dart --check`, which
+fails when the current summary differs from `expected.json`. L1 is run manually.
 
 ## L0: parse acceptance
 
 The 350 input files produce 18,836 non-empty statements.
 
-| Class | Keywords | Statements | Success | Partial | Failure | Skipped |
-|---|---|---:|---:|---:|---:|---:|
-| query | `SELECT`, `WITH` | 12,410 | 6,888 | 5,246 | 276 | 0 |
-| ddl | `CREATE`, `ALTER`, `DROP` | 2,091 | 0 | 0 | 0 | 2,091 |
-| dml | `INSERT`, `UPDATE`, `DELETE`, `MERGE` | 958 | 0 | 0 | 0 | 958 |
-| set | `SET` | 624 | 0 | 0 | 0 | 624 |
-| describe | `DESCRIBE`, `SHOW` | 173 | 0 | 0 | 0 | 173 |
-| other | all other leading keywords | 2,580 | 0 | 0 | 0 | 2,580 |
-| total | | 18,836 | 6,888 | 5,246 | 276 | 6,426 |
+| Class | Statements | Success | Partial | Failure | Skipped | Acceptance |
+|---|---:|---:|---:|---:|---:|---:|
+| select | 12,134 | 6,888 | 5,246 | 0 | 0 | 56.8% |
+| with | 276 | 0 | 0 | 276 | 0 | 0.0% |
+| query | 12,410 | 6,888 | 5,246 | 276 | 0 | 55.5% |
+| ddl | 2,091 | 0 | 0 | 0 | 2,091 | out of scope |
+| dml | 958 | 0 | 0 | 0 | 958 | out of scope |
+| set | 624 | 0 | 0 | 0 | 624 | out of scope |
+| describe | 173 | 0 | 0 | 0 | 173 | out of scope |
+| other | 2,580 | 0 | 0 | 0 | 2,580 | out of scope |
+| total | 18,836 | 6,888 | 5,246 | 276 | 6,426 | |
 
-Query-class acceptance is 6,888 of 12,410 statements (55.5%). 5,246 statements
-(42.3%) parse as `Partial`: the green tree round-trips but contains recovery
-markers, so the AST is not offered. 276 statements (2.2%) fail to recognize a
-statement at all, almost all of them `WITH` queries.
+SELECT acceptance is 6,888 of 12,134 (56.8%). WITH/CTE acceptance is 0 of 276.
+The combined query class is 6,888 of 12,410 (55.5%). The 276 WITH statements all
+fail at the statement root: the parser has no CTE rule. The 6,426 non-query
+statements are skipped, not failed.
 
 L0 checks, all zero:
 
@@ -86,9 +95,32 @@ L0 checks, all zero:
 | `Success` with a non-empty error list | 0 |
 
 Every one of the 6,888 `Success` statements round-trips exactly, lowers to a
-non-null `SqlSelect`, and has no structural errors. The 6,426 statements in
-DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and other classes are counted as skipped,
-not as parse failures.
+non-null `SqlSelect`, and has no structural errors.
+
+### Partial recovery boundaries
+
+The 5,246 `Partial` statements, by the first clause keyword or separator at or
+after the first reported error:
+
+| First recovery boundary | Statements |
+|---|---:|
+| End of input | 1,904 |
+| `,` | 797 |
+| `join` | 700 |
+| `)` | 533 |
+| Skipped region (no clause boundary) | 521 |
+| `from` | 246 |
+| `union` | 186 |
+| `group` | 102 |
+| `where` | 92 |
+| `except` | 79 |
+| Other | 86 |
+| total | 5,246 |
+
+"End of input" is the largest bucket: the parser stops at an unsupported
+construct and the remaining text is recovered at the end of the statement.
+`join` and `union` are the largest keyword boundaries, which matches the
+feature backlog.
 
 ## L1: differential acceptance
 
@@ -101,18 +133,6 @@ Pinned tools:
 | Python | 3.14.10 | |
 | rumil_sql | 0.0.1, `tool/l0.dart` | |
 
-`left_only` means the left tool accepted and the right tool rejected;
-`right_only` is the converse. Agreement is
-`(both_accept + both_reject) / total`.
-
-All 18,836 statements:
-
-| Pair | Both accept | Both reject | Left only | Right only | Agreement |
-|---|---:|---:|---:|---:|---:|
-| ours vs SQLGlot | 6,875 | 984 | 13 | 10,964 | 41.7% |
-| ours vs SQLFluff | 6,835 | 3,252 | 53 | 8,696 | 53.6% |
-| SQLGlot vs SQLFluff | 15,433 | 899 | 2,406 | 98 | 86.7% |
-
 Query class, 12,410 statements:
 
 | Pair | Both accept | Both reject | Left only | Right only | Agreement |
@@ -121,25 +141,48 @@ Query class, 12,410 statements:
 | ours vs SQLFluff | 6,835 | 819 | 53 | 4,703 | 61.7% |
 | SQLGlot vs SQLFluff | 11,466 | 104 | 768 | 72 | 93.2% |
 
-SQLFluff parity on the statement set the parser attempts is 61.7%. On all
-18,836 statements it is 53.6%, because the parser does not attempt the 6,426
-non-query statements that SQLFluff accepts or rejects on their own terms.
+All-statement agreement is not used as a headline. 6,426 of the 18,836
+statements are non-query classes that the parser does not attempt; including
+them measures the skipped classes, not the SELECT subset.
 
-The all-statement figures are dominated by classes the parser does not
-attempt. The query-class figures are the useful measure of the SELECT subset.
+### Three-way acceptance
+
+The pairwise tables overlap. The three-way table separates the 5,359
+SQLGlot-accepted gaps from the 4,641 that both tools accept:
+
+| Ours | SQLGlot | SQLFluff | Statements |
+|---:|---:|---:|---:|
+| accept | accept | accept | 6,825 |
+| accept | accept | reject | 50 |
+| accept | reject | accept | 10 |
+| accept | reject | reject | 3 |
+| reject | accept | accept | 4,641 |
+| reject | accept | reject | 718 |
+| reject | reject | accept | 62 |
+| reject | reject | reject | 101 |
+| | | total | 12,410 |
+
+The 5,359 gap (we reject, SQLGlot accepts) is 4,641 both-tools-accept plus 718
+SQLGlot-only. The 768 SQLGlot-only pairwise count includes 50 statements that we
+accept and SQLFluff rejects. The 4,641 figure is a subset of the 5,359, not a
+separate gap.
 
 ## Disagreements
 
-Counts below are for the query class unless marked otherwise.
+Counts are for the query class.
 
 | Category | Count | Meaning |
 |---|---:|---|
-| Unsupported by us | 5,359 | We reject a query SQLGlot accepts. 10,964 over all classes. |
-| Unsupported by the tool | 53 | We accept a query SQLFluff rejects. |
-| We reject, both tools accept | 4,641 | Both references accept; the gap is ours. 8,608 over all classes. |
-| Genuine difference | 3 | We accept, both tools reject; the parser is more permissive. |
-| SQLGlot only | 768 | SQLGlot accepts, SQLFluff rejects. 2,406 over all classes. |
-| SQLFluff only | 72 | SQLFluff accepts, SQLGlot rejects. 98 over all classes. |
+| Unsupported by us | 5,359 | We reject, SQLGlot accepts. 4,641 are accepted by both tools. |
+| Unsupported by the tool | 53 | We accept, SQLFluff rejects. |
+| Tool strictness | 3 | We accept, both tools reject; the Spark grammar accepts them. |
+| SQLGlot only, we reject | 718 | SQLGlot accepts, SQLFluff and we reject. |
+| SQLFluff only, we reject | 62 | SQLFluff accepts, SQLGlot and we reject. |
+
+The three-way table is the disjoint partition. The category rows overlap: the
+three tool-strictness statements are part of the 53 that we accept and SQLFluff
+rejects, and the 4,641 both-tools-accept statements are part of the 5,359
+SQLGlot-accepted gap.
 
 ### Unsupported by us
 
@@ -175,43 +218,79 @@ the first missing feature:
 | `DISTRIBUTE BY`, `SORT BY`, or `CLUSTER BY` | 2 |
 
 The category is the first marker that matches. A statement with several missing
-features counts once, which is why the table sums to 5,359 but does not
-partition the gap by every feature it contains. The "other" bucket holds
-constructs that no marker above names.
+features counts once.
 
-### Unsupported by SQLFluff
+The 713 "other" statements, by the first token after `SELECT` or `WITH`:
 
-We accept 53 query statements that SQLFluff rejects. The sample contains
-two kinds:
+| First token | Statements |
+|---|---:|
+| `*` | 188 |
+| `company` | 48 |
+| `'` | 45 |
+| `(` | 33 |
+| `a` | 28 |
+| `transform` | 26 |
+| `udf` | 26 |
+| `employee_name` | 25 |
+| `try_cast` | 25 |
+| `1` | 22 |
+| Other | 247 |
+| total | 713 |
 
-- Spark forms SQLFluff does not accept, for example `CAST(... AS byte)`,
-  `:: byte`, `AS null`, and `GROUP BY` with an alias.
-- Statements where our parser is more permissive, listed under Genuine
-  differences.
+The token buckets point at table-valued functions, higher-order functions, and
+table shapes that the current markers do not name. The `*` bucket is mostly
+`SELECT *` with an unsupported `FROM` form.
 
-### Genuine differences
+### Tool strictness
 
-A genuine difference is a statement we accept and both references reject, or a
-statement where SQLGlot and SQLFluff disagree with each other. Three statements
-fall in the first group; the parser is more permissive than both references:
+Three statements are accepted by `rumil_sql` and rejected by both references.
+They are not parser defects:
 
-| Statement | Cause |
+| Statement | Why the grammar accepts it |
 |---|---|
-| `SELECT '2147483648' :: BINT` | The `::` type name accepts any identifier; `BINT` is not a Spark type. |
-| `SELECT '2147483648' :: SELECT` | The same permissiveness; a keyword is accepted as a type name. |
-| `SELECT * FROM testdata LIMIT key > 3` | Spark parses `LIMIT` as an expression but the analyzer rejects a non-foldable limit. We accept the syntax. |
+| `SELECT '2147483648' :: BINT` | `primitiveType` includes `unsupportedType=identifier` (`SqlBaseParser.g4:1515-1519`), so any identifier is a syntactically valid type name. Spark analysis rejects the unknown type. |
+| `SELECT '2147483648' :: SELECT` | The same rule: a keyword is an identifier for `primitiveType`. Analysis rejects it. |
+| `SELECT * FROM testdata LIMIT key > 3` | `LIMIT` takes an expression in `SqlBaseParser.g4:770`; the expression is not foldable, and Spark analysis rejects it. |
 
-These are recorded as differences, not fixed in this increment. Type-name
-validation and foldability are not part of the four charter fixes. The
-tool-to-tool disagreements in the next section are also genuine differences
-between the references, not parser defects.
+SQLGlot and SQLFluff reject these at parse time. The difference is tool
+strictness or parse-versus-analysis, not a grammar difference. No new
+"we accept, Spark grammar rejects" case is known.
+
+### Unsupported by the tool
+
+We accept 53 query statements that SQLFluff rejects. They are Spark forms
+SQLFluff does not cover, for example `CAST(... AS byte)`, `:: byte`, `AS null`,
+and `GROUP BY` with an alias. The three parser-accepted statements above are also
+in this set.
 
 ### Tool-to-tool differences
 
-SQLGlot accepts 768 query statements that SQLFluff rejects, and SQLFluff accepts
-72 that SQLGlot rejects. Observed SQLGlot-only forms include `CAST(... AS byte)`,
-`LEN`, and `GROUP BY` with a select alias. Observed SQLFluff-only forms include
-`WINDOW ... AS` and `IDENTIFIER(...)`. Neither tool is treated as the oracle.
+The three-way table gives the counts. SQLGlot accepts 718 query statements that
+both we and SQLFluff reject; SQLFluff accepts 62 that both we and SQLGlot reject.
+Observed SQLGlot-only forms include `CAST(... AS byte)`, `LEN`, and `GROUP BY`
+with a select alias. Observed SQLFluff-only forms include `WINDOW ... AS` and
+`IDENTIFIER(...)`. Neither tool is treated as the oracle.
+
+## Coverage gate
+
+The PR is ready to merge only when all of the following hold on the pinned
+inputs:
+
+| Gate | Threshold | Current |
+|---|---|---:|
+| Query-class acceptance | at least 80.0% (9,928 of 12,410), `Success` only | 6,888 (55.5%) |
+| SQLFluff agreement, query class | at least 80.0% | 61.7% |
+| Round-trip failures | 0 | 0 |
+| `Success` without AST or with errors | 0 | 0 |
+| Curated AST suite | all pass; no new wrong-AST `Success` | pass |
+| New "we accept, Spark grammar rejects" cases | 0 beyond the documented parse-versus-analysis set | 0 |
+
+The L0 gate runs in CI. The L1 gate is checked by a manual differential run
+before merge. SELECT and WITH acceptance are reported separately alongside the
+combined query figure; non-query classes are reported, not gated.
+
+The distance to the L0 gate is 3,040 additional `Success` statements. The
+feature backlog is ordered by the gap table.
 
 ## Known gaps
 
@@ -229,15 +308,15 @@ Not implemented in this increment:
 - Typed date/time literals and `INTERVAL`, hex/binary literals, adjacent string
   literals, complex type constructors, subscripts, `COLLATE`, `EXTRACT`, window
   frames, `FILTER (WHERE ...)`, lambdas, and table column alias lists.
-- `GROUP BY ALL`. Spark 4.2.1 has no `GROUP BY ALL` rule; it is Databricks-only
-  syntax. `GROUP BY ALL` still lowers as a column named `ALL`, a known divergence
-  that would need a grammar rule to fix.
-- Reserved-word enforcement for `AS` aliases. The `AS` branch accepts any
-  identifier token, so `AS from` parses; Spark rejects reserved words there.
-  This follows the charter's instruction to use `identifierToken` with no stop
-  set for the `AS` branch.
+- `GROUP BY ALL`. Spark 4.2.1 has no `GROUP BY ALL` rule, so lowering `ALL` as a
+  column is correct for this grammar. It is a Databricks dialect gap, not a
+  Spark divergence.
+- `SQL_standard_keyword_behavior=true`. The parser models Spark's default
+  `false`: `identifier` admits `strictNonReserved` (`SqlBaseParser.g4:37`,
+  `:1729-1732`), and `FROM` is in `nonReserved`, so `AS from` is valid Spark
+  syntax. The ANSI keyword mode is not modelled.
 
-Implemented and tested in this increment:
+Implemented and tested in the previous increment:
 
 - Numeric suffixes `L`, `S`, `Y`, `F`, `D`, and `BD` are part of the number
   token; `SqlNumber.raw` keeps the source text. Lowercase forms such as `1l`
@@ -255,13 +334,15 @@ cd rumil_sql
 printf 'dependency_overrides:\n  rumil:\n    path: ../rumil\n' > pubspec_overrides.yaml
 dart pub get
 
-# Stage A: fetch and verify the pinned reference.
+# Fetch and verify the pinned reference.
 dart run tool/fetch_reference.dart
 
-# Stage C: split statements and run L0.
+# Split statements and run L0. Outputs go to conformance/out/.
 dart run tool/l0.dart
+dart run tool/l0.dart --check          # compare with conformance/expected.json
+dart run tool/l0.dart --write-expected # update expected.json deliberately
 
-# Stage D: L1 differential. The tools are not repo dependencies.
+# L1 differential. The tools are not repo dependencies.
 python3 -m venv /tmp/opencode/sql-diff-venv
 /tmp/opencode/sql-diff-venv/bin/pip install sqlglot==30.35.0 sqlfluff==4.5.0
 /tmp/opencode/sql-diff-venv/bin/python tool/differential.py
@@ -277,9 +358,13 @@ dart doc
 core. The script records a 20-second per-statement timeout; no statement hit it
 in this run.
 
+The CI `conformance` job fetches the pinned tag with `tool/fetch_reference.dart`
+and runs `tool/l0.dart --check`. A mismatch with `conformance/expected.json`
+fails the job. L1 remains a manual run before merge.
+
 ## History
 
-This file replaces the master-based coverage figure in `SPIKE.md`. The earlier
+This file replaced the master-based coverage figure in `SPIKE.md`. The earlier
 figure (689 of 1,014 SELECT statements, 68.0%) came from 18 files fetched from
 `apache/spark@master` on 2026-11-29. That is a 7.8% sample of the master input
 directory and a different grammar (108,506-byte parser, 325 rules). It is kept
