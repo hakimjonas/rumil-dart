@@ -47,10 +47,10 @@ void main() {
     expect(reason.expected, 'expression');
   });
 
-  test('a typed literal labels the select item and alias boundary', () {
-    final reason = reasonFor("SELECT DATE '2020-01-01' AS d FROM t");
+  test('a typed literal cause survives a trailing operator', () {
+    final reason = reasonFor("SELECT DATE '2020-01-01' +");
     expect(reason.construct, 'selectItem');
-    expect(reason.expected, 'alias/end');
+    expect(reason.cause, 'typed literal');
   });
 
   test('the label carries both parts', () {
@@ -72,11 +72,7 @@ void main() {
   });
 
   test('an interval type is named from the backward window', () {
-    expect(causeFor("SELECT CAST('x' AS interval year to month)"), 'interval');
-    expect(
-      causeFor("select cast(interval -'10.123456' second as tinyint)"),
-      'interval',
-    );
+    expect(causeFor('SELECT CAST(x AS INTERVAL YEAR TO)'), 'interval');
   });
 
   test('an inline table is named instead of relation', () {
@@ -106,6 +102,24 @@ void main() {
       causeFor("SELECT to_csv(named_struct('n', 1, X'00'))"),
       'hex/binary',
     );
+  });
+
+  test('WITHIN GROUP is named as a cause', () {
+    expect(
+      causeFor('select listagg(c1) WITHIN GROUP (ORDER BY c1) from t'),
+      'WITHIN GROUP',
+    );
+  });
+
+  test('ILIKE is named as a cause', () {
+    expect(
+      causeFor("select company from t where company ILIKE ALL ('%x%')"),
+      'ILIKE',
+    );
+  });
+
+  test('EXTRACT is named as a cause', () {
+    expect(causeFor('select extract(year from c) from t'), 'EXTRACT');
   });
 
   test('a WITH failure is labelled CTE', () {

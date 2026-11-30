@@ -298,6 +298,9 @@ String _cause(String source, int offset, String construct) {
     return 'window frame';
   }
   if (has(RegExp(r'\bfilter\s*\('))) return 'FILTER';
+  if (has(RegExp(r'\bwithin\s+group\b'))) return 'WITHIN GROUP';
+  if (has(RegExp(r'\bilike\b'))) return 'ILIKE';
+  if (has(RegExp(r'\bextract\s*\('))) return 'EXTRACT';
   if (has(RegExp(r'\bcollate\b'))) return 'COLLATE';
   if (has(RegExp(r'\bpivot\b'))) return 'pivot';
   if (has(RegExp(r'\bunpivot\b'))) return 'unpivot';
