@@ -850,7 +850,7 @@ agreement with two third-party parsers, not with Spark. This increment replaces
 it with Spark's recorded parser outcomes. The differential remains as a
 cross-check and carries no threshold.
 
-The L0 table after increment 4: 18,836 statements; 9,598 `Success`, 2,532
+The L0 table after increment 5: 18,836 statements; 10,117 `Success`, 2,013
 `Partial`, 280 `Failure`, and 6,426 skipped. The L0 checks remain zero. The
 statement SHA-256 remains
 `3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2`.
