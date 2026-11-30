@@ -217,26 +217,33 @@ final class SqlGrammar {
       ]);
 
   /// `AS? alias [(column, ...)]`
-  late final SqlGreenParser tableAliasParser = sqlNode(SqlSyn.tableAlias, [
-    optionalPart(_keyword('as')),
-    singlePart(_tableAliasName),
-    optionalPart(columnList),
-  ]);
+  ///
+  /// `AS` disambiguates, so it accepts any strict identifier, including
+  /// nonReserved words such as `partition`. An implicit alias also stops at
+  /// the clause words in [aliasStopWords].
+  late final SqlGreenParser tableAliasParser =
+      sqlNode(SqlSyn.tableAlias, [
+        singlePart(_keyword('as')),
+        singlePart(strictIdentifierToken()),
+        optionalPart(columnList),
+      ]) |
+      sqlNode(SqlSyn.tableAlias, [
+        singlePart(_implicitTableAliasName),
+        optionalPart(columnList),
+      ]);
 
-  /// A table alias name: a strict identifier that is not a clause or join
-  /// word.
-  late final SqlGreenParser _tableAliasName = strictIdentifierToken().flatMap((
-    green,
-  ) {
-    final text = significantText(green)?.toLowerCase();
-    if (text == null ||
-        (!text.startsWith('`') && aliasStopWords.contains(text))) {
-      return failure<ParseError, SqlGreen>(
-        CustomError('table alias', Location.zero),
-      );
-    }
-    return succeed<ParseError, SqlGreen>(green);
-  });
+  /// A table alias name without `AS`: strict, and not a clause word.
+  late final SqlGreenParser _implicitTableAliasName = strictIdentifierToken()
+      .flatMap((green) {
+        final text = significantText(green)?.toLowerCase();
+        if (text == null ||
+            (!text.startsWith('`') && aliasStopWords.contains(text))) {
+          return failure<ParseError, SqlGreen>(
+            CustomError('table alias', Location.zero),
+          );
+        }
+        return succeed<ParseError, SqlGreen>(green);
+      });
 
   /// `(name, name, ...)` used by table aliases and `USING`.
   late final SqlGreenParser columnList = sqlNode(SqlSyn.columnList, [

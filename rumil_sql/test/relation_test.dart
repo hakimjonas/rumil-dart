@@ -131,6 +131,11 @@ void main() {
       expect(parseSql('SELECT * FROM t AS left').isSuccess, isFalse);
     });
 
+    test('an AS alias accepts nonReserved words', () {
+      final table = onlyRelation('SELECT * FROM t AS partition') as SqlTable;
+      expect(table.alias!.name, 'partition');
+    });
+
     test('a quoted strict word is allowed', () {
       final table = onlyRelation('SELECT * FROM t AS `join`') as SqlTable;
       expect(table.alias!.name, 'join');
