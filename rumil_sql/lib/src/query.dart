@@ -25,6 +25,7 @@ import 'ast.dart';
 import 'expression.dart';
 import 'lexer.dart';
 import 'tokens.dart';
+import 'validation.dart';
 
 /// The statement-level grammar for one dialect.
 ///
@@ -78,14 +79,19 @@ final class SqlGrammar {
 
   /// One select item: `*`, `qualifier.*`, or an expression with a
   /// optional alias.
-  late final SqlGreenParser selectItem =
-      sqlNode(SqlSyn.selectItem, [
-        singlePart(expressions.starExpressionParser),
-      ]) |
-      sqlNode(SqlSyn.selectItem, [
-        singlePart(expressions.expression),
-        optionalPart(expressions.aliasParser),
-      ]);
+  late final SqlGreenParser selectItem = (sqlNode(SqlSyn.selectItem, [
+            singlePart(expressions.starExpressionParser),
+          ]) |
+          sqlNode(SqlSyn.selectItem, [
+            singlePart(expressions.expression),
+            optionalPart(expressions.aliasParser),
+          ]))
+      .flatMap(
+        (green) => _validated(
+          green,
+          validateSignedNumericLiteral(GreenNodeOps.toSource(green)),
+        ),
+      );
 
   /// `FROM relation, relation, ...`
   late final SqlGreenParser fromClause = sqlNode(SqlSyn.fromClause, [
@@ -151,7 +157,24 @@ final class SqlGrammar {
     singlePart(_inlineRow),
     manyParts(pairParts(symbolToken(','), _inlineRow)),
     optionalPart(tableAliasParser),
-  ]);
+  ]).flatMap((green) {
+    final widths = <int>[];
+    int? aliasWidth;
+    final children =
+        green is GreenTree<SqlTok, SqlSyn>
+            ? green.children
+            : const <GreenNode<SqlTok, SqlSyn>>[];
+    for (final child in children) {
+      if (child is GreenTree<SqlTok, SqlSyn>) {
+        if (child.kind == SqlSyn.inlineRow) {
+          widths.add(_inlineRowWidth(child));
+        } else if (child.kind == SqlSyn.tableAlias) {
+          aliasWidth = _aliasWidth(child);
+        }
+      }
+    }
+    return _validated(green, validateInlineTable(widths, aliasWidth));
+  });
 
   /// One inline-table row: `(expr, ...)` or a single expression.
   late final SqlGreenParser _inlineRow =
@@ -184,7 +207,29 @@ final class SqlGrammar {
     optionalPart(_keyword('lateral')),
     singlePart(relationPrimary),
     optionalPart(joinCriteria),
-  ]);
+  ]).flatMap((green) {
+    var natural = false;
+    var lateral = false;
+    var using = false;
+    final children =
+        green is GreenTree<SqlTok, SqlSyn>
+            ? green.children
+            : const <GreenNode<SqlTok, SqlSyn>>[];
+    for (final child in children) {
+      final text = significantText(child)?.toLowerCase();
+      if (text == 'natural') natural = true;
+      if (text == 'lateral') lateral = true;
+      if (child is GreenTree<SqlTok, SqlSyn> &&
+          child.kind == SqlSyn.joinCriteria &&
+          _containsKeyword(child, 'using')) {
+        using = true;
+      }
+    }
+    return _validated(
+      green,
+      validateLateralJoin(natural: natural, lateral: lateral, using: using),
+    );
+  });
 
   /// `CROSS`, `INNER`, `LEFT [OUTER | SEMI | ANTI]`, `RIGHT [OUTER]`,
   /// `FULL [OUTER]`, bare `SEMI`/`ANTI`, or empty.
@@ -296,4 +341,57 @@ final class SqlGrammar {
       ]);
 
   SqlGreenParser _keyword(String word) => keywordToken(word);
+}
+
+/// Wraps [green] in a located failure when [reason] is not null.
+Parser<ParseError, SqlGreen> _validated(SqlGreen green, Reason reason) {
+  if (reason == null) return succeed<ParseError, SqlGreen>(green);
+  return failure<ParseError, SqlGreen>(
+    CustomError(reason, Location.zero),
+  ).expect(reason);
+}
+
+int _inlineRowWidth(GreenTree<SqlTok, SqlSyn> row) {
+  var width = 0;
+  for (final child in row.children) {
+    if (child is GreenTree<SqlTok, SqlSyn> && child.kind != SqlSyn.token) {
+      width++;
+    }
+  }
+  return width;
+}
+
+int? _aliasWidth(GreenTree<SqlTok, SqlSyn> alias) {
+  for (final child in alias.children) {
+    if (child is GreenTree<SqlTok, SqlSyn> && child.kind == SqlSyn.columnList) {
+      return _identifierCount(child);
+    }
+  }
+  return null;
+}
+
+int _identifierCount(SqlGreen green) {
+  var count = 0;
+  void walk(SqlGreen node) {
+    if (node is GreenToken<SqlTok, SqlSyn>) {
+      if (node.kind == SqlTok.identifier) count++;
+    } else if (node is GreenTree<SqlTok, SqlSyn>) {
+      for (final child in node.children) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(green);
+  return count;
+}
+
+bool _containsKeyword(SqlGreen green, String word) {
+  if (isKeyword(green, word)) return true;
+  if (green is GreenTree<SqlTok, SqlSyn>) {
+    for (final child in green.children) {
+      if (_containsKeyword(child, word)) return true;
+    }
+  }
+  return false;
 }

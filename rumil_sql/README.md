@@ -10,8 +10,10 @@ one SELECT statement; see `SPIKE.md` for the architecture measurements and
 The parser accepts SELECT statements only; DDL and DML are not supported.
 `CONFORMANCE.md` reports the per-class acceptance parity against Spark's own
 `sql-tests/results`, the false accepts and false rejects, and the grammar
-coverage matrix. The differential against SQLGlot and SQLFluff is a secondary
-cross-check.
+coverage matrix. The parity target is 100% of the labelled default-configuration
+corpus (16,551 statements); the 2,280 scripting statements and the 41
+config-variant inputs are documented gaps until they are labelled and modelled.
+The differential against SQLGlot and SQLFluff is a secondary cross-check.
 
 ## Two outputs, one parse
 

@@ -34,9 +34,9 @@ void main() {
     });
 
     test('the string is decoded and the raw text is preserved', () {
-      final node = expression("DATE '2020''01''01'") as SqlTypedLiteral;
-      expect(node.value, "2020'01'01");
-      expect(node.raw, "DATE '2020''01''01'");
+      final node = expression("DATE '2019-01-01\\t'") as SqlTypedLiteral;
+      expect(node.value, '2019-01-01\t');
+      expect(node.raw, "DATE '2019-01-01\\t'");
     });
 
     test('a missing string is a column, not a typed literal', () {
@@ -61,12 +61,12 @@ void main() {
     });
 
     test('multi-unit list', () {
-      final node = expression('INTERVAL 3 MONTH 1 HOUR') as SqlIntervalMulti;
+      final node = expression('INTERVAL 3 YEAR 1 MONTH') as SqlIntervalMulti;
       expect(node.parts, hasLength(2));
       expect(node.parts[0].value, '3');
-      expect(node.parts[0].unit, 'MONTH');
+      expect(node.parts[0].unit, 'YEAR');
       expect(node.parts[1].value, '1');
-      expect(node.parts[1].unit, 'HOUR');
+      expect(node.parts[1].unit, 'MONTH');
     });
 
     test('a signed string value', () {

@@ -39,6 +39,7 @@ import 'package:rumil/rumil.dart';
 import 'ast.dart';
 import 'lexer.dart';
 import 'tokens.dart';
+import 'validation.dart';
 
 /// A parser producing one green node.
 typedef SqlGreenParser = Parser<ParseError, SqlGreen>;
@@ -416,7 +417,10 @@ final class SqlExpressions {
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]),
     ),
-  ]);
+  ]).flatMap(
+    (green) =>
+        _validated(green, validateTypeName(GreenNodeOps.toSource(green))),
+  );
 
   late final SqlGreenParser _primary =
       _numberLiteral |
@@ -432,7 +436,14 @@ final class SqlExpressions {
 
   late final SqlGreenParser _numberLiteral = sqlNode(SqlSyn.numberLiteral, [
     singlePart(numberToken()),
-  ]);
+  ]).flatMap((green) {
+    final text = significantText(_childrenOf(green).first) ?? '';
+    // `-9223372036854775808L` is one token whose magnitude exceeds Long.MAX;
+    // the select item validation accepts it only with a leading minus.
+    final reason =
+        text == '9223372036854775808L' ? null : validateNumericLiteral(text);
+    return _validated(green, reason);
+  });
 
   late final SqlGreenParser _stringLiteral = sqlNode(SqlSyn.stringLiteral, [
     singlePart(stringToken()),
@@ -449,7 +460,22 @@ final class SqlExpressions {
   late final SqlGreenParser _typedLiteral = sqlNode(SqlSyn.typedLiteral, [
     singlePart(_literalTypeKeyword),
     singlePart(stringToken()),
-  ]);
+  ]).flatMap((green) {
+    final type = significantText(_childrenOf(green).first)?.toLowerCase() ?? '';
+    final raw = significantText(_childrenOf(green).last) ?? '';
+    final value = sqlStringValue(raw);
+    final reason = switch (type) {
+      'date' => validateDateLiteral(value),
+      'time' => validateTimeLiteral(value),
+      'timestamp_ntz' => validateTimestampLiteral(value, withoutTimeZone: true),
+      'timestamp' || 'timestamp_ltz' => validateTimestampLiteral(
+        value,
+        withoutTimeZone: false,
+      ),
+      _ => 'invalid typed literal',
+    };
+    return _validated(green, reason);
+  });
 
   late final SqlGreenParser _literalTypeKeyword =
       _keyword('timestamp_ltz') |
@@ -461,7 +487,12 @@ final class SqlExpressions {
   late final SqlGreenParser _intervalLiteral = sqlNode(SqlSyn.intervalLiteral, [
     singlePart(_keyword('interval')),
     singlePart(_intervalBody),
-  ]);
+  ]).flatMap(
+    (green) => _validated(
+      green,
+      validateIntervalLiteral(GreenNodeOps.toSource(green)),
+    ),
+  );
 
   late final SqlGreenParser _intervalBody = _intervalRange | _intervalMulti;
 
@@ -587,7 +618,7 @@ final class SqlExpressions {
     optionalPart(_functionArgs),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
     optionalPart(windowSpecParser),
-  ]);
+  ]).flatMap((call) => _validated(call, _validateFunctionCall(call)));
 
   late final SqlGreenParser _functionArgs =
       sqlNode(SqlSyn.functionArgs, [singlePart(starExpressionParser)]) |
@@ -794,4 +825,115 @@ bool _isCleanQuery(SqlGreen green) {
     }
   }
   return true;
+}
+
+List<GreenNode<SqlTok, SqlSyn>> _childrenOf(SqlGreen green) =>
+    green is GreenTree<SqlTok, SqlSyn> ? green.children : const [];
+
+/// Wraps [green] in a located failure when [reason] is not null.
+Parser<ParseError, SqlGreen> _validated(SqlGreen green, Reason reason) {
+  if (reason == null) return succeed<ParseError, SqlGreen>(green);
+  return failure<ParseError, SqlGreen>(
+    CustomError(reason, Location.zero),
+  ).expect(reason);
+}
+
+const Set<String> _datetimeUnitFunctions = {
+  'timestampadd',
+  'dateadd',
+  'date_add',
+  'timestampdiff',
+  'datediff',
+  'date_diff',
+  'timediff',
+};
+
+String? _validateFunctionCall(SqlGreen call) {
+  if (call is! GreenTree<SqlTok, SqlSyn>) return null;
+  final children = call.children;
+  if (children.isEmpty) return null;
+  final name = _nameText(children.first).toLowerCase();
+  final args = _directChild(call, SqlSyn.functionArgs);
+  final expressions =
+      args == null
+          ? const <SqlGreen>[]
+          : [
+            for (final child in args.children)
+              if (child is GreenTree<SqlTok, SqlSyn> &&
+                  child.kind != SqlSyn.token)
+                child,
+          ];
+  if (name == 'identifier') {
+    if (expressions.length != 1) return null;
+    final expression = expressions.single;
+    if (expression is GreenTree<SqlTok, SqlSyn> &&
+        expression.kind == SqlSyn.scalarSubquery) {
+      return _countKind(expression, SqlSyn.selectItem) > 1
+          ? 'IDENTIFIER does not accept a multi-column subquery'
+          : null;
+    }
+    final literal = _stringLiteralText(expression);
+    if (literal != null) {
+      return validateIdentifierLiteral(sqlStringValue(literal));
+    }
+    return null;
+  }
+  if (_datetimeUnitFunctions.contains(name) &&
+      expressions.length >= 3 &&
+      _stringLiteralText(expressions.first) != null) {
+    return 'datetime unit must be a keyword, not a string';
+  }
+  return null;
+}
+
+GreenTree<SqlTok, SqlSyn>? _directChild(SqlGreen node, SqlSyn kind) {
+  if (node is! GreenTree<SqlTok, SqlSyn>) return null;
+  for (final child in node.children) {
+    if (child is GreenTree<SqlTok, SqlSyn> && child.kind == kind) return child;
+  }
+  return null;
+}
+
+String _nameText(SqlGreen green) {
+  final parts = <String>[];
+  void walk(SqlGreen node) {
+    if (node is GreenToken<SqlTok, SqlSyn>) {
+      if (node.kind == SqlTok.identifier || node.kind == SqlTok.keyword) {
+        parts.add(node.text);
+      }
+    } else if (node is GreenTree<SqlTok, SqlSyn>) {
+      for (final child in node.children) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(green);
+  return parts.join('.');
+}
+
+int _countKind(SqlGreen node, SqlSyn kind) {
+  var count = 0;
+  void walk(SqlGreen current) {
+    if (current is GreenTree<SqlTok, SqlSyn>) {
+      if (current.kind == kind) count++;
+      for (final child in current.children) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(node);
+  return count;
+}
+
+String? _stringLiteralText(SqlGreen node) {
+  if (node is! GreenTree<SqlTok, SqlSyn> || node.kind != SqlSyn.stringLiteral) {
+    return null;
+  }
+  for (final child in node.children) {
+    final text = significantText(child);
+    if (text != null) return text;
+  }
+  return null;
 }

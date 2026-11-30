@@ -7,6 +7,7 @@ import 'ast.dart';
 import 'lower.dart';
 import 'query.dart';
 import 'tokens.dart';
+import 'validation.dart';
 
 /// One parsed statement: the green tree, plus the lowered AST when the parse
 /// had no recoveries.
@@ -62,6 +63,22 @@ Result<ParseError, SqlParsed> parseSql(
   String source, {
   SqlDialect dialect = SqlDialect.spark,
 }) {
+  final unclosed = unclosedBlockCommentOffset(source);
+  if (unclosed != null) {
+    final location = Location(source, unclosed);
+    return Failure<ParseError, SqlParsed>(
+      () => [CustomError('unclosed block comment', location)],
+      location,
+    );
+  }
+  final hint = invalidHintOffset(source);
+  if (hint != null) {
+    final location = Location(source, hint);
+    return Failure<ParseError, SqlParsed>(
+      () => [CustomError('IDENTIFIER in a hint is not valid syntax', location)],
+      location,
+    );
+  }
   final result = _grammarFor(dialect).document.run(source);
   switch (result) {
     case Success<ParseError, SqlGreen>(:final value, :final consumed):

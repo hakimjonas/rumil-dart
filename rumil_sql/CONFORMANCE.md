@@ -10,6 +10,10 @@ features listed under [Known gaps](#known-gaps). The per-class parity table and
 the grammar matrix measure the distance to the full language; the 100% gate is
 the finish line, not the current state.
 
+The parity target is 100% of the labelled default-configuration corpus (16,551
+statements). The 2,280 scripting statements and the 41 config-variant inputs are
+documented gaps until they are labelled and modelled.
+
 ## Pinned reference
 
 | Item | Value |
@@ -102,54 +106,67 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12134 | 11952 | 182 | 9598 | 83 | 99 | 2354 | 79.78% |
+| select | 12134 | 11952 | 182 | 9598 | 182 | 0 | 2354 | 80.60% |
 | with | 276 | 272 | 4 | 0 | 4 | 0 | 272 | 1.45% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 865 | 865 | 0 | 0 | 0 | 0 | 865 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 743 | 695 | 48 | 0 | 48 | 0 | 695 | 6.46% |
-| total | 16551 | 16278 | 273 | 9598 | 174 | 99 | 6680 | 59.04% |
+| total | 16551 | 16278 | 273 | 9598 | 273 | 0 | 6680 | 59.64% |
 
-SELECT acceptance is 9,697 of 12,134 (79.9%); the 99 false accepts are part of
-that count, so parity is 79.78%. The query class (SELECT and WITH) is 9,598 true
-accepts and 87 true rejects of 12,410, a parity of 78.04%; WITH contributes 4
-true rejects and 272 false rejects. The overall parity is 59.04% because the
-parser does not attempt the 4,141 labelled non-query statements and rejects
-almost all of them.
+SELECT acceptance is 9,697 of 12,134 (79.9%) and parity is 80.60%: the 99
+former false accepts are now true rejects and the true accepts did not change.
+The query class (SELECT and WITH) is 9,598 true accepts and 186 true rejects of
+12,410, a parity of 78.84%; WITH contributes 4 true rejects and 272 false
+rejects. The overall parity is 59.64% because the parser does not attempt the
+4,141 labelled non-query statements and rejects almost all of them.
 
-## False accepts
+## Validation false accepts (fixed)
 
-The parser accepts 99 statements that Spark's parser rejects. All are SELECT
-statements. The full list is in `conformance/out/oracle.json`; the per-category
-samples follow.
+The previous baseline accepted 99 statements that Spark's parser rejects. This
+increment makes all 99 non-`Success`; the SELECT false-accept count is 0 and the
+true accepts are unchanged at 9,598. The checks run at parse time and report a
+located error at the offending value.
 
-| Category | Count | Sample statements |
+| Category | Count | Rule |
 |---|---:|---|
-| typed date/time literal | 43 | `date.sql:2` select date '2020-01-01中文'<br>`date.sql:6` -- invalid: year field must have at least 4 digits select date'015'<br>`date.sql:7` -- invalid: month field can have at most 2 digits select date'2021-4294967297-11' |
-| interval literal | 36 | `cast.sql:42` SELECT CAST(interval 3 month 1 hour AS string)<br>`interval.sql:1` select interval 4 month 2 weeks 3 microseconds * 1.5<br>`interval.sql:38` select -interval -1 month 1 day -1 second |
-| numeric range / suffix | 6 | `literals.sql:4` -- out of range byte select 128Y<br>`literals.sql:7` -- out of range short select 32768S<br>`literals.sql:10` -- out of range long select 9223372036854775808L |
-| IDENTIFIER(...) / hint | 5 | `identifier-clause.sql:83` -- Error conditions SELECT IDENTIFIER('c 1') FROM VALUES(1) AS T(`c 1`)<br>`identifier-clause.sql:84` SELECT IDENTIFIER('') FROM VALUES(1) AS T(``)<br>`identifier-clause.sql:94` SELECT IDENTIFIER((SELECT 'col1', 'col2')) FROM VALUES(1,2) |
-| inline table arity | 4 | `inline-table.sql:13` -- error reporting: different number of columns select * from values ("one", 2.0), ("two") as data(a, b)<br>`inline-table.sql:15` -- error reporting: number aliases different from number data values select * from values ("one"), ("two") as <br>`udf/udf-inline-table.sql:11` -- error reporting: different number of columns select udf(a), udf(b) from values ("one", 2.0), ("two") as dat |
-| cast / type validation | 2 | `cast.sql:144` -- cast double colon syntax negative tests SELECT '2147483648' :: BINT<br>`cast.sql:145` SELECT '2147483648' :: SELECT |
-| LATERAL join constraint | 2 | `join-lateral.sql:17` SELECT * FROM t1 NATURAL JOIN LATERAL (SELECT c1 + c2 AS c2)<br>`join-lateral.sql:18` SELECT * FROM t1 JOIN LATERAL (SELECT c1 + c2 AS c2) USING (c2) |
-| unclosed comment | 1 | `comments.sql:11` --QUERY-DELIMITER-END  -- the first case of unclosed bracketed comment --QUERY-DELIMITER-START /*abc*/ select  |
+| Typed date/time/timestamp | 43 | `SparkDateTimeUtils.stringToDate`, `stringToTime`, and `parseTimestampString`; special values `epoch`/`now`/`today`/`tomorrow`/`yesterday`; `dateadd`-family string units rejected |
+| Interval literals | 36 | Year-month and day-time families do not mix; `TO` pairs are `YEAR TO MONTH` and the day-time pairs; the value format and component ranges match `IntervalUtils` |
+| Numeric range and suffix | 6 | `Y`/`S`/`L` ranges, `F`/`D` finite and float range, `BD` precision and scale at most 38 |
+| `IDENTIFIER(...)` and hints | 5 | Empty or whitespace-bearing identifier literals; multi-column subqueries; `IDENTIFIER` inside a `/*+ ... */` hint |
+| Inline-table arity | 4 | Every row has the first row's width and the alias list matches it |
+| Cast and type validation | 2 | Unknown type names, and `CHAR`/`CHARACTER`/`VARCHAR` without a length |
+| `LATERAL` join constraint | 2 | `NATURAL JOIN LATERAL` and `JOIN LATERAL ... USING` |
+| Unclosed block comment | 1 | Nested block comments; an unclosed outer comment fails at its opener |
 
-The typed-literal group includes invalid date, time, and timestamp fields
-(`date 'mar 11 2016'`, `time '24:00:00'`, `timestamp '2016-33-11 20:54:00.000'`),
-embedded non-ASCII text (`date '2020-01-01中文'`), and the `dateadd`/`date_diff`
-unit-string forms that Spark rejects at parse time. The interval group is mostly
-invalid multi-unit and `TO`-range strings, negative interval signs, and the
-`INTERVAL '1' YEAR TO SECOND` form. The numeric group is out-of-range `Y`, `S`,
-`L`, `F`, `D`, and `BD` literals. The inline-table group has a row with a
-different arity from its alias list. The two `cast` cases are `:: BINT` and
-`:: SELECT`; the results show `ParseException`, so the earlier claim that Spark
-accepted them at parse time was wrong. The two `LATERAL` cases use a natural
-join or a `USING` clause that Spark rejects at parse time.
+Fixed samples and their valid counterparts:
 
-These are validation gaps, not missing grammar. Fixing them is part of the
-query-class 100% stage; this increment records them and does not change the
-parser.
+| Invalid | Valid counterpart |
+|---|---|
+| `date '2016-33-11'` | `date '2016-03-11'` |
+| `time '24:00:00'` | `time '23:59:59'` |
+| `timestamp '2016-33-11 20:54:00.000'` | `timestamp '2016-03-11 20:54:00.000'` |
+| `interval 4 month 2 weeks 3 microseconds` | `interval 4 months 2 years` |
+| `interval '20 15:40:32.99899999' day to hour` | `interval '20 15:40:32.99899999' day to second` |
+| `select 128Y` | `select 127Y` |
+| `select 9223372036854775808L` | `select 9223372036854775807L` |
+| `select 1.20E-38BD` | `select 1.20E-28BD` |
+| `select * from values ("one", 2.0), ("two") as data(a, b)` | `select * from values ("one", 2.0), ("two", 3.0) as data(a, b)` |
+| `select cast('a' as CHAR)` | `select cast('a' as VARCHAR(10))` |
+| `select cast(1 as badtype)` | `select cast(1 as DECIMAL(10,2))` |
+| `select * from t1 NATURAL JOIN LATERAL (SELECT 1)` | `select * from t1 CROSS JOIN LATERAL (SELECT 1)` |
+| `select * from t1 JOIN LATERAL (SELECT 1) USING (c2)` | `select * from t1 JOIN LATERAL (SELECT 1) ON c2 = 1` |
+| `select IDENTIFIER('c 1')` | ``select IDENTIFIER('`c 1`')`` |
+| the unclosed comment in `comments.sql` | a closed nested comment |
+
+The pinned oracle rejects the mixed-unit literal `interval 3 month 1 hour`
+(`_LEGACY_ERROR_TEMP_0029` when used in `CAST(interval 3 month 1 hour AS
+string)`). The parser rejects it as a mixed-family interval. The same-family
+multi-unit form `interval 3 year 1 month` remains accepted.
+
+The 99 were validation gaps inside the implemented subset. The parser does not
+gain a statement form in this increment.
 
 ## False rejects
 
@@ -209,8 +226,8 @@ parses expressions, not statements.
 | Transcribed | 84 |
 | Runnable | 79 |
 | Skipped | 5 |
-| Rejected by `parseSql` | 62 |
-| Known false accepts | 17 |
+| Rejected by `parseSql` | 79 |
+| Known false accepts | 0 |
 | Unexpected accepts | 0 |
 
 The 5 skipped cases are table-schema fragments (`a`, `a INT b long`, and three
@@ -218,31 +235,12 @@ similar strings from `TableSchemaParserSuite`). They are not SQL statements, so
 running them through `parseSql` would test the statement entry point rather than
 the schema grammar.
 
-The 17 known false accepts:
+All 17 previously recorded false accepts now reject. The four type accepts
+(`badtype`, `CHAR`, `Varchar`, `Character`) are fixed by the type-name
+validation; the other 13 are fixed by the typed-literal, numeric, and interval
+validation. The test no longer carries a `knownFalseAccept` flag.
 
-| Suite:line | Statement |
-|---|---|
-| `ErrorParserSuite:286` | `SELECT cast(1 as badtype)` |
-| `ErrorParserSuite:292` | `SELECT cast('a' as CHAR)` |
-| `ErrorParserSuite:297` | `SELECT cast('a' as Varchar)` |
-| `ErrorParserSuite:302` | `SELECT cast('a' as Character)` |
-| `ExpressionParserSuite:542` | `SELECT timestamP_LTZ '2016-33-11 20:54:00.000'` |
-| `ExpressionParserSuite:558` | `SELECT tImEstAmp_Ntz '2016-33-11 20:54:00.000'` |
-| `ExpressionParserSuite:574` | `SELECT DAtE 'mar 11 2016'` |
-| `ExpressionParserSuite:587` | `SELECT timestamP '2016-33-11 20:54:00.000'` |
-| `ExpressionParserSuite:602` | `SELECT timestamP '2016-33-11 20:54:00.000'` |
-| `ExpressionParserSuite:752` | `SELECT 1000Y` |
-| `ExpressionParserSuite:767` | `SELECT 40000S` |
-| `ExpressionParserSuite:782` | `SELECT 78732472347982492793712334L` |
-| `ExpressionParserSuite:797` | `SELECT -1.8E308D` |
-| `ExpressionParserSuite:809` | `SELECT 1.8E308D` |
-| `ExpressionParserSuite:827` | `SELECT 1.20E-38BD` |
-| `ExpressionParserSuite:1084` | `SELECT interval '10' month to second` |
-| `ExpressionParserSuite:1249` | `SELECT time '12-13.14'` |
-
-Each is pinned as an accepted case in the test with a `knownFalseAccept` flag.
-The gate counts them as failures; a fix flips the flag and the test fails until
-the list is updated. Cases whose SQL is computed in the suite (`parseException(sql)`
+Cases whose SQL is computed in the suite (`parseException(sql)`
 where `sql` is a `val`, a string interpolation, or a plan-equality assertion) are
 not transcribed. `PlanParserSuite` is excluded because its reject assertions
 accompany plan-equality checks. `SqlScriptingParserSuite` is excluded because its
@@ -578,8 +576,8 @@ false rejects. The DDL row has 144 missing rules; DML 109; other 191.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 209 |
-| Implemented, untested | 260 |
+| Tested | 219 |
+| Implemented, untested | 250 |
 | Partial | 2 |
 | Missing | 11 |
 
@@ -589,28 +587,29 @@ it; `tested` means the keyword appears in the test suite. Symbol rules are
 implemented when every literal alternative is in `sqlSymbols` in
 `lib/src/lexer.dart`. The counts cover the 482 non-fragment rules.
 
-**tested** (209)
+**tested** (219)
 
 ```text
 SEMICOLON, LEFT_PAREN, RIGHT_PAREN, COMMA, DOT, ADD, AFTER, AGGREGATE, ALL, ALTER, ANALYZE, AND,
 ANTI, ANY, ARRAY, AS, ASC, AT, BETWEEN, BINARY, BOOLEAN, BOTH, BY, CACHE, CALL, CASE, CAST, CHANGE,
 CHANGES, CHAR, CHARACTER, CHECK, CLOSE, COLUMN, COLUMNS, COMMENT, COMMIT, CONDITION, CONTAINS,
-CONTINUE, CREATE, CROSS, DAY, DATA, DATE, DEC, DECIMAL, DELETE, DESC, DESCRIBE, DIRECTORY, DISTINCT,
-DIV, DO, DOUBLE, DROP, ELSE, END, ESCAPE, EXACT, EXISTS, EXIT, EXTRACT, FALSE, FIRST, FOR, FROM,
-FULL, FUNCTION, FUNCTIONS, GROUP, HAVING, BINARY_HEX, HOUR, IDENTIFIER_KW, IF, IMPORT, IN, INCLUDE,
-INDEX, INDEXES, INNER, INPUT, INSERT, INTERVAL, INT, INTEGER, INTO, IS, ITEMS, JOIN, JSON, KEY, LAST,
-LATERAL, LEADING, LEAVE, LEFT, LEVEL, LIKE, ILIKE, LIMIT, LIST, LOCAL, LOCATION, LOCK, LOGICAL, LONG,
-MAP, MATCHED, MAX, MERGE, MONTH, NAME, NATURAL, NEXT, NO, NONE, NOT, NULL, NULLS, OF, OFFSET, ON,
-ONLY, OPEN, OR, ORDER, OUT, OUTER, OVER, PARTITION, PATH, QUERY, RANGE, READ, RECOVER, REPLACE,
-RETURN, RIGHT, ROW, ROWS, SECOND, SELECT, SEMI, SET, SETMINUS, SETS, SHOW, SINGLE, SORT, SORTED,
-SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES,
-TEMPORARY, THEN, TIME, TIMESTAMP, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRIM, TRUE, TYPE,
-UNKNOWN, UPDATE, USE, USING, VALUE, VALUES, VOID, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, YEAR,
-ZONE, EQ, NSEQ, NEQ, NEQJ, LT, GT, PLUS, MINUS, ASTERISK, SLASH, PERCENT, TILDE, AMPERSAND, PIPE,
-CONCAT_PIPE, DOUBLE_COLON, IDENTIFIER, WS, UNRECOGNIZED
+CONTINUE, CREATE, CROSS, DAY, DATA, DATE, DATEADD, DEC, DECIMAL, DELETE, DESC, DESCRIBE, DIRECTORY,
+DISTINCT, DIV, DO, DOUBLE, DROP, ELSE, END, ESCAPE, EXACT, EXISTS, EXIT, EXTRACT, FALSE, FIRST, FOR,
+FROM, FULL, FUNCTION, FUNCTIONS, GROUP, HAVING, BINARY_HEX, HOUR, IDENTIFIER_KW, IF, IMPORT, IN,
+INCLUDE, INDEX, INDEXES, INNER, INPUT, INSERT, INTERVAL, INT, INTEGER, INTO, IS, ITEMS, JOIN, JSON,
+KEY, LAST, LATERAL, LEADING, LEAVE, LEFT, LEVEL, LIKE, ILIKE, LIMIT, LIST, LOCAL, LOCATION, LOCK,
+LOGICAL, LONG, MAP, MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS, MONTH, MONTHS, NAME, NATURAL,
+NEXT, NO, NONE, NOT, NULL, NULLS, OF, OFFSET, ON, ONLY, OPEN, OR, ORDER, OUT, OUTER, OVER, PARTITION,
+PATH, QUERY, RANGE, READ, RECOVER, REPLACE, RETURN, RIGHT, ROW, ROWS, SECOND, SECONDS, SELECT, SEMI,
+SET, SETMINUS, SETS, SHOW, SINGLE, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
+STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, THEN, TIME, TIMESTAMP, TIMESTAMP_LTZ,
+TIMESTAMP_NTZ, TO, TRAILING, TRIM, TRUE, TYPE, UNKNOWN, UPDATE, USE, USING, VALUE, VALUES, VARCHAR,
+VAR, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, YEAR, YEARS, ZONE, EQ, NSEQ, NEQ,
+NEQJ, LT, GT, PLUS, MINUS, ASTERISK, SLASH, PERCENT, TILDE, AMPERSAND, PIPE, CONCAT_PIPE,
+DOUBLE_COLON, IDENTIFIER, WS, UNRECOGNIZED
 ```
 
-**implemented** (260)
+**implemented** (250)
 
 ```text
 ALWAYS, ANY_VALUE, APPROX, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BEGIN, BERNOULLI, BIGINT,
@@ -618,28 +617,27 @@ BINDING, BUCKET, BUCKETS, BYTE, CALLED, CASCADE, CATALOG, CATALOGS, CLEAR, CLUST
 CODEGEN, COLLATE, COLLATION, COLLATIONS, COLLECTION, COMPACT, COMPACTIONS, COMPENSATION, COMPUTE,
 CONCATENATE, CONSTRAINT, COST, CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE, CURRENT_PATH,
 CURRENT_SCHEMA, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR, DAYS, DAYOFYEAR, DATABASE,
-DATABASES, DATEADD, DATE_ADD, DATEDIFF, DATE_DIFF, DBPROPERTIES, DECLARE, DEFAULT, DEFAULT_PATH,
-DEFINED, DEFINER, DELAY, DELIMITED, DETERMINISTIC, DFS, DIRECTORIES, DISTANCE, DISTRIBUTE, ELSEIF,
-ENFORCED, ESCAPED, EVOLUTION, EXCEPT, EXCHANGE, EXCLUDE, EXCLUSIVE, EXPLAIN, EXPORT, EXTEND,
-EXTENDED, EXTERNAL, FETCH, FIELDS, FILTER, FILEFORMAT, FLOAT, FLOW, FOLLOWING, FOREIGN, FORMAT,
-FORMATTED, FOUND, GENERATED, GEOGRAPHY, GEOMETRY, GLOBAL, GRANT, GROUPING, HANDLER, HOURS,
-IDENTIFIED, IDENTITY, IGNORE, IMMEDIATE, INCLUSIVE, INCREMENT, INPATH, INPUTFORMAT, INSENSITIVE,
-INTERSECT, INVOKER, ITERATE, KEYS, LANGUAGE, LAZY, LINES, LOAD, LOCKS, LOOP, MACRO, MATERIALIZED,
-MEASURE, METRICS, MICROSECOND, MICROSECONDS, MILLISECOND, MILLISECONDS, MINUTE, MINUTES, MODIFIES,
-MONTHS, MSCK, NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NEAREST, NUMERIC, NORELY, OPTION,
-OPTIONS, OUTPUTFORMAT, OVERLAPS, OVERLAY, OVERWRITE, PARTITIONED, PARTITIONS, PERCENTLIT, PIVOT,
-PLACING, POSITION, PRECEDING, PRIMARY, PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, QUALIFY,
-QUARTER, READS, REAL, RECORDREADER, RECORDWRITER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH,
-RELY, RENAME, REPAIR, REPEAT, REPEATABLE, RESET, RESPECT, RESTRICT, RETURNS, REVOKE, RLIKE, ROLE,
-ROLES, ROLLBACK, ROLLUP, SECONDS, SCHEMA, SCHEMAS, SECURITY, SEPARATED, SERDE, SERDEPROPERTIES,
-SESSION_USER, SHORT, SIMILARITY, SKEWED, SMALLINT, SOME, SQLEXCEPTION, STATISTICS, STORED, STRATIFY,
-STREAM, STREAMING, SYSTEM, SYSTEM_TIME, SYSTEM_VERSION, SYSTEM_PATH, TABLESAMPLE, TARGET,
-TBLPROPERTIES, TERMINATED, TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF, TINYINT, EXECUTE, TOUCH,
-TRANSACTION, TRANSACTIONS, TRANSFORM, TRUNCATE, TRY_CAST, UNARCHIVE, UNBOUNDED, UNCACHE, UNION,
-UNIQUE, UNLOCK, UNPIVOT, UNSET, UNTIL, USER, VARCHAR, VAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS,
-WATERMARK, WEEK, WEEKS, WHILE, YEARS, HAT, HENT_START, HENT_END, STRING_LITERAL,
-BEGIN_DOLLAR_QUOTED_STRING, DOUBLEQUOTED_STRING, BIGINT_LITERAL, SMALLINT_LITERAL, TINYINT_LITERAL,
-INTEGER_VALUE, EXPONENT_VALUE, DECIMAL_VALUE, FLOAT_LITERAL, DOUBLE_LITERAL, BIGDECIMAL_LITERAL,
+DATABASES, DATE_ADD, DATEDIFF, DATE_DIFF, DBPROPERTIES, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED,
+DEFINER, DELAY, DELIMITED, DETERMINISTIC, DFS, DIRECTORIES, DISTANCE, DISTRIBUTE, ELSEIF, ENFORCED,
+ESCAPED, EVOLUTION, EXCEPT, EXCHANGE, EXCLUDE, EXCLUSIVE, EXPLAIN, EXPORT, EXTEND, EXTENDED,
+EXTERNAL, FETCH, FIELDS, FILTER, FILEFORMAT, FLOAT, FLOW, FOLLOWING, FOREIGN, FORMAT, FORMATTED,
+FOUND, GENERATED, GEOGRAPHY, GEOMETRY, GLOBAL, GRANT, GROUPING, HANDLER, HOURS, IDENTIFIED, IDENTITY,
+IGNORE, IMMEDIATE, INCLUSIVE, INCREMENT, INPATH, INPUTFORMAT, INSENSITIVE, INTERSECT, INVOKER,
+ITERATE, KEYS, LANGUAGE, LAZY, LINES, LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS,
+MILLISECOND, MILLISECONDS, MINUTE, MINUTES, MODIFIES, MSCK, NAMESPACE, NAMESPACES, NANOSECOND,
+NANOSECONDS, NEAREST, NUMERIC, NORELY, OPTION, OPTIONS, OUTPUTFORMAT, OVERLAPS, OVERLAY, OVERWRITE,
+PARTITIONED, PARTITIONS, PERCENTLIT, PIVOT, PLACING, POSITION, PRECEDING, PRIMARY, PRINCIPALS,
+PROCEDURE, PROCEDURES, PROPERTIES, PURGE, QUALIFY, QUARTER, READS, REAL, RECORDREADER, RECORDWRITER,
+RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RELY, RENAME, REPAIR, REPEAT, REPEATABLE, RESET,
+RESPECT, RESTRICT, RETURNS, REVOKE, RLIKE, ROLE, ROLES, ROLLBACK, ROLLUP, SCHEMA, SCHEMAS, SECURITY,
+SEPARATED, SERDE, SERDEPROPERTIES, SESSION_USER, SHORT, SIMILARITY, SKEWED, SMALLINT, SOME,
+SQLEXCEPTION, STATISTICS, STORED, STRATIFY, STREAM, STREAMING, SYSTEM, SYSTEM_TIME, SYSTEM_VERSION,
+SYSTEM_PATH, TABLESAMPLE, TARGET, TBLPROPERTIES, TERMINATED, TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF,
+TINYINT, EXECUTE, TOUCH, TRANSACTION, TRANSACTIONS, TRANSFORM, TRUNCATE, TRY_CAST, UNARCHIVE,
+UNBOUNDED, UNCACHE, UNION, UNIQUE, UNLOCK, UNPIVOT, UNSET, UNTIL, USER, VARIABLE, VARIANT, VERSION,
+VIEW, VIEWS, WATERMARK, WHILE, HAT, HENT_START, HENT_END, STRING_LITERAL, BEGIN_DOLLAR_QUOTED_STRING,
+DOUBLEQUOTED_STRING, BIGINT_LITERAL, SMALLINT_LITERAL, TINYINT_LITERAL, INTEGER_VALUE,
+EXPONENT_VALUE, DECIMAL_VALUE, FLOAT_LITERAL, DOUBLE_LITERAL, BIGDECIMAL_LITERAL,
 BACKQUOTED_IDENTIFIER, SIMPLE_COMMENT, BRACKETED_COMMENT, DOLLAR_QUOTED_STRING_BODY,
 END_DOLLAR_QUOTED_STRING
 ```
@@ -674,14 +672,14 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 79.78%, 99 false accepts, 2,354 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 80.60%, 0 false accepts, 2,354 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 1.45%, 0 false accepts, 272 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 865 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 6.46%, 0 false accepts, 695 false rejects | FAIL |
-| Parser-suite false accepts | 0 | 17 known, 0 unexpected | FAIL |
+| Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 145 rules | 28.97% | FAIL |
 | Grammar coverage, with | 100% of 19 rules | 47.37% | FAIL |
 | Grammar coverage, ddl | 100% of 199 rules | 21.61% | FAIL |
@@ -717,9 +715,7 @@ grammar coverage of the rules reachable from the class. The parser-suite reject
 cases are the fourth check. The full language is the finish line.
 
 1. Query class to 100%.
-   - Close the 99 false accepts: validate typed date/time/timestamp literals,
-     interval formats and ranges, numeric suffix ranges, inline-table arity,
-     `IDENTIFIER(...)` and hint forms, and the `LATERAL` join constraints.
+   - Validation false accepts are closed: SELECT false accepts are 0.
    - Implement set operations (404 false rejects).
    - Implement the next causes in order: subqueries (199), `COLLATE` (194),
      grouping sets (132), hex/binary literals (123), lambdas (103), `WITHIN
@@ -733,8 +729,8 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The next feature increment is the
-set-operation work, because it is the largest single cause in the Spark gap; the
-99 false accepts are a separate correctness increment.
+set-operation work, because it is the largest single cause in the Spark gap.
+The validation increment is complete.
 
 ## Known gaps
 
@@ -758,10 +754,10 @@ Not implemented:
   rejects (`_LEGACY_ERROR_TEMP_0029`).
 - `SQL_standard_keyword_behavior=true`. The parser models the default `false`.
 
-The 99 false accepts are validation gaps inside the implemented subset; they are
-not missing grammar. The earlier "tool strictness" set is corrected: the results
-show `ParseException` for `SELECT '2147483648' :: BINT` and
-`SELECT '2147483648' :: SELECT`, so the parser is lenient there, not Spark.
+The 99 validation false accepts are fixed. The earlier "tool strictness" set is
+corrected: the results show `ParseException` for
+`SELECT '2147483648' :: BINT` and `SELECT '2147483648' :: SELECT`, and the parser
+now rejects both.
 
 The splitter classifies a statement that starts with `WITH` as `with`, including
 `WITH ... INSERT`; Spark treats the latter as DML. The 276 `with` statements
@@ -813,4 +809,9 @@ statement SHA-256 remains
 Increments 1-3 moved SELECT acceptance from 6,888 to 9,697 statements. The
 subquery increment moved it from 9,172 to 9,697. Those numbers are acceptance
 rates, not parity; the oracle tables above are the primary measure.
+
+Increment 4 validated the 99 former false accepts. SELECT false accepts fell
+from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,
+and SELECT parity rose from 79.78% to 80.60%. The parser-suite false accepts
+fell from 17 to 0. The L0 statement SHA-256 did not change.
 

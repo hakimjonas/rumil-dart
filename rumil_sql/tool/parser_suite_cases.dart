@@ -245,25 +245,21 @@ const List<ParserSuiteCase> parserSuiteCases = [
     suite: 'ErrorParserSuite',
     line: 286,
     sql: 'SELECT cast(1 as badtype)',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ErrorParserSuite',
     line: 292,
     sql: 'SELECT cast(\'a\' as CHAR)',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ErrorParserSuite',
     line: 297,
     sql: 'SELECT cast(\'a\' as Varchar)',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ErrorParserSuite',
     line: 302,
     sql: 'SELECT cast(\'a\' as Character)',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ErrorParserSuite',
@@ -329,31 +325,26 @@ const List<ParserSuiteCase> parserSuiteCases = [
     suite: 'ExpressionParserSuite',
     line: 542,
     sql: 'SELECT timestamP_LTZ \'2016-33-11 20:54:00.000\'',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 558,
     sql: 'SELECT tImEstAmp_Ntz \'2016-33-11 20:54:00.000\'',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 574,
     sql: 'SELECT DAtE \'mar 11 2016\'',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 587,
     sql: 'SELECT timestamP \'2016-33-11 20:54:00.000\'',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 602,
     sql: 'SELECT timestamP \'2016-33-11 20:54:00.000\'',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
@@ -390,37 +381,31 @@ const List<ParserSuiteCase> parserSuiteCases = [
     suite: 'ExpressionParserSuite',
     line: 752,
     sql: 'SELECT 1000Y',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 767,
     sql: 'SELECT 40000S',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 782,
     sql: 'SELECT 78732472347982492793712334L',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 797,
     sql: 'SELECT -1.8E308D',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 809,
     sql: 'SELECT 1.8E308D',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
     line: 827,
     sql: 'SELECT 1.20E-38BD',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
@@ -431,7 +416,6 @@ const List<ParserSuiteCase> parserSuiteCases = [
     suite: 'ExpressionParserSuite',
     line: 1084,
     sql: 'SELECT interval \'10\' month to second',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'ExpressionParserSuite',
@@ -442,7 +426,6 @@ const List<ParserSuiteCase> parserSuiteCases = [
     suite: 'ExpressionParserSuite',
     line: 1249,
     sql: 'SELECT time \'12-13.14\'',
-    knownFalseAccept: true,
   ),
   ParserSuiteCase(
     suite: 'TableSchemaParserSuite',

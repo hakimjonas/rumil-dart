@@ -13,9 +13,9 @@
     "byClass": {
       "select": {
         "total": 12134,
-        "success": 9697,
-        "partial": 2437,
-        "failure": 0,
+        "success": 9598,
+        "partial": 2532,
+        "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
       },
@@ -70,9 +70,9 @@
     },
     "queryClass": {
       "total": 12410,
-      "success": 9697,
-      "partial": 2437,
-      "failure": 276,
+      "success": 9598,
+      "partial": 2532,
+      "failure": 280,
       "skipped": 0,
       "roundTripFailures": 0
     },
@@ -82,19 +82,19 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 2437,
+      "total": 2532,
       "top": [
         {
           "boundary": "end of input",
-          "count": 1172
-        },
-        {
-          "boundary": ",",
-          "count": 204
+          "count": 1174
         },
         {
           "boundary": "skipped region",
-          "count": 203
+          "count": 276
+        },
+        {
+          "boundary": ",",
+          "count": 220
         },
         {
           "boundary": "union",
@@ -102,7 +102,7 @@
         },
         {
           "boundary": ")",
-          "count": 163
+          "count": 165
         },
         {
           "boundary": "from",
@@ -125,26 +125,26 @@
           "count": 35
         }
       ],
-      "other": 76
+      "other": 78
     },
     "partialReasons": {
-      "total": 2437,
+      "total": 2532,
       "top": [
         {
           "label": "selectItem: )",
-          "count": 445
+          "count": 473
         },
         {
           "label": "selectItem: expression",
-          "count": 364
+          "count": 384
+        },
+        {
+          "label": "functionCall: )",
+          "count": 322
         },
         {
           "label": "statement: set operation",
           "count": 321
-        },
-        {
-          "label": "functionCall: )",
-          "count": 305
         },
         {
           "label": "groupByClause: expression",
@@ -152,7 +152,11 @@
         },
         {
           "label": "relation: )",
-          "count": 231
+          "count": 235
+        },
+        {
+          "label": "selectItem: alias/end",
+          "count": 97
         },
         {
           "label": "whereClause: expression",
@@ -167,44 +171,40 @@
           "count": 83
         },
         {
-          "label": "castExpr: )",
-          "count": 61
-        },
-        {
           "label": "relation: relation",
-          "count": 57
+          "count": 61
         },
         {
           "label": "orderByClause: expression",
           "count": 31
         },
         {
-          "label": "selectItem: alias/end",
-          "count": 30
-        },
-        {
           "label": "fromClause: join criteria",
-          "count": 21
+          "count": 23
         },
         {
           "label": "limitClause: )",
           "count": 17
+        },
+        {
+          "label": "castExpr: )",
+          "count": 14
         }
       ],
       "other": 40,
-      "endOfInputTotal": 1172,
+      "endOfInputTotal": 1174,
       "endOfInputByConstruct": [
         {
           "construct": "selectItem",
-          "count": 445
-        },
-        {
-          "construct": "relation",
-          "count": 231
+          "count": 473
         },
         {
           "construct": "functionCall",
-          "count": 227
+          "count": 244
+        },
+        {
+          "construct": "relation",
+          "count": 235
         },
         {
           "construct": "whereClause",
@@ -215,12 +215,12 @@
           "count": 83
         },
         {
-          "construct": "castExpr",
-          "count": 61
-        },
-        {
           "construct": "limitClause",
           "count": 17
+        },
+        {
+          "construct": "castExpr",
+          "count": 14
         },
         {
           "construct": "orderByClause",
@@ -241,7 +241,7 @@
       ]
     },
     "partialCauses": {
-      "total": 2437,
+      "total": 2532,
       "top": [
         {
           "cause": "set operation",
@@ -249,7 +249,7 @@
         },
         {
           "cause": "subquery",
-          "count": 200
+          "count": 202
         },
         {
           "cause": "COLLATE",
@@ -265,11 +265,15 @@
         },
         {
           "cause": "lambda",
-          "count": 103
+          "count": 101
         },
         {
           "cause": "WITHIN GROUP",
           "count": 96
+        },
+        {
+          "cause": "interval",
+          "count": 93
         },
         {
           "cause": "FILTER",
@@ -284,12 +288,12 @@
           "count": 77
         },
         {
-          "cause": "pivot",
-          "count": 60
+          "cause": "typed literal",
+          "count": 63
         },
         {
-          "cause": "interval",
-          "count": 57
+          "cause": "pivot",
+          "count": 60
         },
         {
           "cause": "predicate",
@@ -298,16 +302,12 @@
         {
           "cause": "EXTRACT",
           "count": 52
-        },
-        {
-          "cause": "ILIKE",
-          "count": 48
         }
       ],
-      "other": 666
+      "other": 710
     },
     "endOfInputByCause": {
-      "total": 1172,
+      "total": 1174,
       "byCause": [
         {
           "cause": "COLLATE",
@@ -319,7 +319,7 @@
         },
         {
           "cause": "lambda",
-          "count": 103
+          "count": 101
         },
         {
           "cause": "hex/binary",
@@ -358,6 +358,10 @@
           "count": 23
         },
         {
+          "cause": "symbol :",
+          "count": 23
+        },
+        {
           "cause": "identifier range",
           "count": 22
         },
@@ -366,12 +370,16 @@
           "count": 22
         },
         {
+          "cause": "interval",
+          "count": 21
+        },
+        {
           "cause": "udf",
           "count": 20
         },
         {
-          "cause": "interval",
-          "count": 19
+          "cause": "identifier as",
+          "count": 16
         },
         {
           "cause": "fromClause",
@@ -379,10 +387,6 @@
         },
         {
           "cause": "nulls ordering",
-          "count": 12
-        },
-        {
-          "cause": "symbol <",
           "count": 12
         },
         {
@@ -408,18 +412,6 @@
         {
           "cause": "literal",
           "count": 9
-        },
-        {
-          "cause": "symbol :",
-          "count": 7
-        },
-        {
-          "cause": "function geography",
-          "count": 6
-        },
-        {
-          "cause": "function geometry",
-          "count": 6
         },
         {
           "cause": "identifier d",
@@ -470,18 +462,6 @@
           "count": 2
         },
         {
-          "cause": "identifier as",
-          "count": 2
-        },
-        {
-          "cause": "map",
-          "count": 2
-        },
-        {
-          "cause": "named_struct",
-          "count": 2
-        },
-        {
           "cause": "unclosed selectItem",
           "count": 2
         },
@@ -516,11 +496,15 @@
       ]
     },
     "failureCauses": {
-      "total": 276,
+      "total": 280,
       "byKeyword": [
         {
           "keyword": "CTE",
           "count": 276
+        },
+        {
+          "keyword": "select",
+          "count": 4
         }
       ]
     }
@@ -690,10 +674,10 @@
         "sparkAccepted": 11952,
         "sparkRejected": 182,
         "trueAccept": 9598,
-        "trueReject": 83,
-        "falseAccept": 99,
+        "trueReject": 182,
+        "falseAccept": 0,
         "falseReject": 2354,
-        "parity": 0.7978407779792319
+        "parity": 0.8059996703477831
       },
       "with": {
         "total": 276,
@@ -761,10 +745,10 @@
       "sparkAccepted": 16278,
       "sparkRejected": 273,
       "trueAccept": 9598,
-      "trueReject": 174,
-      "falseAccept": 99,
+      "trueReject": 273,
+      "falseAccept": 0,
       "falseReject": 6680,
-      "parity": 0.5904174974321793
+      "parity": 0.5963990091233158
     },
     "composition": {
       "accepted": {
@@ -778,800 +762,7 @@
         "org.apache.spark.sql.catalyst.parser.ParseException": 273
       }
     },
-    "falseAccepts": [
-      {
-        "file": "cast.sql",
-        "index": 42,
-        "class": "select",
-        "statement": "\nSELECT CAST(interval 3 month 1 hour AS string)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "cast.sql",
-        "index": 144,
-        "class": "select",
-        "statement": "\n\n-- cast double colon syntax negative tests\nSELECT '2147483648' :: BINT",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "cast.sql",
-        "index": 145,
-        "class": "select",
-        "statement": "\nSELECT '2147483648' :: SELECT",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "comments.sql",
-        "index": 11,
-        "class": "select",
-        "statement": "\n--QUERY-DELIMITER-END\n\n-- the first case of unclosed bracketed comment\n--QUERY-DELIMITER-START\n/*abc*/\nselect 1 as a\n/*\n\n2 as b\n/*abc*/\n, 3 as c\n\n/**/\n",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "date.sql",
-        "index": 2,
-        "class": "select",
-        "statement": "\nselect date '2020-01-01中文'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "date.sql",
-        "index": 6,
-        "class": "select",
-        "statement": "\n\n-- invalid: year field must have at least 4 digits\nselect date'015'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "date.sql",
-        "index": 7,
-        "class": "select",
-        "statement": "\n-- invalid: month field can have at most 2 digits\nselect date'2021-4294967297-11'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "date.sql",
-        "index": 88,
-        "class": "select",
-        "statement": "\n\nselect dateadd('MICROSECOND', 1001, timestamp'2022-02-25 01:02:03.123')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "date.sql",
-        "index": 89,
-        "class": "select",
-        "statement": "\nselect date_add('QUARTER', 5, date'2022-02-25')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "date.sql",
-        "index": 100,
-        "class": "select",
-        "statement": "\n\nselect date_diff('MILLISECOND', timestamp'2022-02-25 01:02:03.456', timestamp'2022-02-25 01:02:03.455')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "date.sql",
-        "index": 101,
-        "class": "select",
-        "statement": "\nselect datediff('YEAR', date'2022-02-25', date'2023-02-25')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 83,
-        "class": "select",
-        "statement": "\n\n-- Error conditions\nSELECT IDENTIFIER('c 1') FROM VALUES(1) AS T(`c 1`)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 84,
-        "class": "select",
-        "statement": "\nSELECT IDENTIFIER('') FROM VALUES(1) AS T(``)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 94,
-        "class": "select",
-        "statement": "\nSELECT IDENTIFIER((SELECT 'col1', 'col2')) FROM VALUES(1,2)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 230,
-        "class": "select",
-        "statement": "\nSELECT /*+ IDENTIFIER('BROADCAST')(hint_test) */ * FROM hint_test",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 231,
-        "class": "select",
-        "statement": "\nSELECT /*+ IDENTIFIER('MERGE')(hint_test) */ * FROM hint_test",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "inline-table.sql",
-        "index": 13,
-        "class": "select",
-        "statement": "\n\n-- error reporting: different number of columns\nselect * from values (\"one\", 2.0), (\"two\") as data(a, b)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "inline-table.sql",
-        "index": 15,
-        "class": "select",
-        "statement": "\n\n-- error reporting: number aliases different from number data values\nselect * from values (\"one\"), (\"two\") as data(a, b)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 1,
-        "class": "select",
-        "statement": "\nselect interval 4 month 2 weeks 3 microseconds * 1.5",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 38,
-        "class": "select",
-        "statement": "\nselect -interval -1 month 1 day -1 second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 44,
-        "class": "select",
-        "statement": "\nselect +interval -1 month 1 day -1 second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 95,
-        "class": "select",
-        "statement": "\nselect interval 1 year 2 month 3 week 4 day 5 hour 6 minute 7 seconds 8 millisecond 9 microsecond",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 99,
-        "class": "select",
-        "statement": "\nselect interval '30' year '25' month '-100' day '40' hour '80' minute '299.889987299' second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 115,
-        "class": "select",
-        "statement": "\n\n-- invalid day-time string intervals\nselect interval '20 15:40:32.99899999' day to hour",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 116,
-        "class": "select",
-        "statement": "\nselect interval '20 15:40:32.99899999' day to minute",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 117,
-        "class": "select",
-        "statement": "\nselect interval '15:40:32.99899999' hour to minute",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 118,
-        "class": "select",
-        "statement": "\nselect interval '15:40.99899999' hour to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 119,
-        "class": "select",
-        "statement": "\nselect interval '15:40' hour to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 120,
-        "class": "select",
-        "statement": "\nselect interval '20 40:32.99899999' minute to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 133,
-        "class": "select",
-        "statement": "\nselect interval 1 year to month",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 134,
-        "class": "select",
-        "statement": "\nselect interval '1' year to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 149,
-        "class": "select",
-        "statement": "\nSELECT INTERVAL '178956970-8' YEAR TO MONTH",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 178,
-        "class": "select",
-        "statement": "\nselect interval '-\\t2-2\\t' year to month",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 180,
-        "class": "select",
-        "statement": "\nselect interval '\\n-\\t10\\t 12:34:46.789\\t' day to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 200,
-        "class": "select",
-        "statement": "\n\nselect interval '1 day 2' day",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 201,
-        "class": "select",
-        "statement": "\nselect interval 'interval 1' day",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 227,
-        "class": "select",
-        "statement": "\n\nSELECT INTERVAL '106751992 04' DAY TO HOUR",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 228,
-        "class": "select",
-        "statement": "\nSELECT INTERVAL '-106751992 04' DAY TO HOUR",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 229,
-        "class": "select",
-        "statement": "\nSELECT INTERVAL '2562047789:00' HOUR TO MINUTE",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 230,
-        "class": "select",
-        "statement": "\nSELECT INTERVAL '-2562047789:00' HOUR TO MINUTE",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 231,
-        "class": "select",
-        "statement": "\nSELECT INTERVAL '153722867281:54.775808' MINUTE TO SECOND",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "interval.sql",
-        "index": 232,
-        "class": "select",
-        "statement": "\nSELECT INTERVAL '-153722867281:54.775808' MINUTE TO SECOND",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "join-lateral.sql",
-        "index": 17,
-        "class": "select",
-        "statement": "\nSELECT * FROM t1 NATURAL JOIN LATERAL (SELECT c1 + c2 AS c2)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "join-lateral.sql",
-        "index": 18,
-        "class": "select",
-        "statement": "\nSELECT * FROM t1 JOIN LATERAL (SELECT c1 + c2 AS c2) USING (c2)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "literals.sql",
-        "index": 4,
-        "class": "select",
-        "statement": "\n\n-- out of range byte\nselect 128Y",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "literals.sql",
-        "index": 7,
-        "class": "select",
-        "statement": "\n\n-- out of range short\nselect 32768S",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "literals.sql",
-        "index": 10,
-        "class": "select",
-        "statement": "\n\n-- out of range long\nselect 9223372036854775808L",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "literals.sql",
-        "index": 19,
-        "class": "select",
-        "statement": "\nselect -3.4028235E39f",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "literals.sql",
-        "index": 23,
-        "class": "select",
-        "statement": "\n-- very large decimals (overflowing double).\nselect 1E309, -1E309",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "literals.sql",
-        "index": 35,
-        "class": "select",
-        "statement": "\n-- invalid date\nselect date 'mar 11 2016'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "literals.sql",
-        "index": 37,
-        "class": "select",
-        "statement": "\n-- invalid timestamp\nselect timestamp '2016-33-11 20:54:00.000'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "literals.sql",
-        "index": 40,
-        "class": "select",
-        "statement": "\n\n-- out of range big decimal\nselect 1.20E-38BD",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 21,
-        "class": "select",
-        "statement": "\n-- SELECT date '1/8/1999';\n-- SELECT date '1/18/1999';\n-- SELECT date '18/1/1999';\n-- SELECT date '01/02/03';\n-- SELECT date '19990108';\n-- SELECT date '990108';\n-- SELECT date '1999.008';\n-- SELECT …",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 22,
-        "class": "select",
-        "statement": "\n-- SELECT date '08 Jan 99';\n-- SELECT date '08 Jan 1999';\n-- SELECT date 'Jan 08 99';\n-- SELECT date 'Jan 08 1999';\n-- SELECT date '99 08 Jan';\nSELECT date '1999 08 Jan'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 25,
-        "class": "select",
-        "statement": "\n\n-- SELECT date '99 01 08';\nSELECT date '1999 01 08'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 26,
-        "class": "select",
-        "statement": "\n-- SELECT date '08 01 99';\n-- SELECT date '08 01 1999';\n-- SELECT date '01 08 99';\n-- SELECT date '01 08 1999';\n-- SELECT date '99 08 01';\nSELECT date '1999 08 01'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 28,
-        "class": "select",
-        "statement": "\n-- SELECT date '1999-01-18';\n-- SELECT date '1/8/1999';\n-- SELECT date '1/18/1999';\n-- SELECT date '18/1/1999';\n-- SELECT date '01/02/03';\n-- SELECT date '19990108';\n-- SELECT date '990108';\n-- SELEC…",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 29,
-        "class": "select",
-        "statement": "\n-- SELECT date '08 Jan 99';\n-- SELECT date '08 Jan 1999';\n-- SELECT date 'Jan 08 99';\n-- SELECT date 'Jan 08 1999';\n-- SELECT date '99 08 Jan';\nSELECT date '1999 08 Jan'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 32,
-        "class": "select",
-        "statement": "\n\n-- SELECT date '99 01 08';\nSELECT date '1999 01 08'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 33,
-        "class": "select",
-        "statement": "\n-- SELECT date '08 01 99';\n-- SELECT date '08 01 1999';\n-- SELECT date '01 08 99';\n-- SELECT date '01 08 1999';\n-- SELECT date '99 08 01';\nSELECT date '1999 08 01'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 36,
-        "class": "select",
-        "statement": "\n-- SELECT date '1/8/1999';\n-- SELECT date '1/18/1999';\n-- SELECT date '18/1/1999';\n-- SELECT date '01/02/03';\n-- SELECT date '19990108';\n-- SELECT date '990108';\n-- SELECT date '1999.008';\n-- SELECT …",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 37,
-        "class": "select",
-        "statement": "\n-- SELECT date '08 Jan 99';\n-- SELECT date '08 Jan 1999';\n-- SELECT date 'Jan 08 99';\n-- SELECT date 'Jan 08 1999';\n-- SELECT date '99 08 Jan';\nSELECT date '1999 08 Jan'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 40,
-        "class": "select",
-        "statement": "\n\n-- SELECT date '99 01 08';\nSELECT date '1999 01 08'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/date.sql",
-        "index": 41,
-        "class": "select",
-        "statement": "\n-- SELECT date '08 01 99';\n-- SELECT date '08 01 1999';\n-- SELECT date '01 08 99';\n-- SELECT date '01 08 1999';\n-- SELECT date '99 08 01';\nSELECT date '1999 08 01'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 12,
-        "class": "select",
-        "statement": "\n-- [SPARK-29391] Default year-month units\n-- SELECT interval '1 2' day to hour;\nSELECT interval '1 2:03' day to hour",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 13,
-        "class": "select",
-        "statement": "\nSELECT interval '1 2:03:04' day to hour",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 15,
-        "class": "select",
-        "statement": "\nSELECT interval '1 2:03:04' day to minute",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 16,
-        "class": "select",
-        "statement": "\n-- SELECT interval '1 2' day to second;\nSELECT interval '1 2:03' day to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 18,
-        "class": "select",
-        "statement": "\n-- SELECT interval '1 2' hour to minute;\nSELECT interval '1 2:03' hour to minute",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 19,
-        "class": "select",
-        "statement": "\nSELECT interval '1 2:03:04' hour to minute",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 20,
-        "class": "select",
-        "statement": "\n-- SELECT interval '1 2' hour to second;\nSELECT interval '1 2:03' hour to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 21,
-        "class": "select",
-        "statement": "\nSELECT interval '1 2:03:04' hour to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 22,
-        "class": "select",
-        "statement": "\n-- SELECT interval '1 2' minute to second;\nSELECT interval '1 2:03' minute to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "postgreSQL/interval.sql",
-        "index": 23,
-        "class": "select",
-        "statement": "\nSELECT interval '1 2:03:04' minute to second",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "sql-udf.sql",
-        "index": 116,
-        "class": "select",
-        "statement": "\nSELECT foo9l(DATE '-7', INTERVAL '1' YEAR)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 72,
-        "class": "select",
-        "statement": "\n\n-- invalid time literals\nSELECT TIME'00:00:60'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 73,
-        "class": "select",
-        "statement": "\nSELECT TIME'00:60:00'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 74,
-        "class": "select",
-        "statement": "\nSELECT TIME'24:00:00'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 75,
-        "class": "select",
-        "statement": "\nSELECT TIME'00:00:00 AM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 76,
-        "class": "select",
-        "statement": "\nSELECT TIME'00:00:00 PM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 77,
-        "class": "select",
-        "statement": "\nSELECT TIME'12:00:60 AM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 78,
-        "class": "select",
-        "statement": "\nSELECT TIME'12:00:60 PM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 79,
-        "class": "select",
-        "statement": "\nSELECT TIME'12:60:00 AM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 80,
-        "class": "select",
-        "statement": "\nSELECT TIME'12:60:00 PM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 81,
-        "class": "select",
-        "statement": "\nSELECT TIME'13:00:00 AM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 82,
-        "class": "select",
-        "statement": "\nSELECT TIME'13:00:00 PM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 83,
-        "class": "select",
-        "statement": "\nSELECT TIME'24:00:00 AM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "time.sql",
-        "index": 84,
-        "class": "select",
-        "statement": "\nSELECT TIME'24:00:00 PM'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 1,
-        "class": "select",
-        "statement": "\nselect timestamp '2019-01-01中文'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 2,
-        "class": "select",
-        "statement": "\n\n-- invalid: year too large\nselect timestamp'4294967297'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 3,
-        "class": "select",
-        "statement": "\n-- invalid: minute field can have at most 2 digits\nselect timestamp'2021-01-01T12:30:4294967297.123456'",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 127,
-        "class": "select",
-        "statement": "\n\nselect timestampadd('MONTH', -1, timestamp'2022-02-14 01:02:03')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 128,
-        "class": "select",
-        "statement": "\nselect timestampadd('SECOND', -1, date'2022-02-15')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 133,
-        "class": "select",
-        "statement": "\n\nselect timestampdiff('MINUTE', timestamp'2022-02-14 01:02:03', timestamp'2022-02-14 02:00:03')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 134,
-        "class": "select",
-        "statement": "\nselect timestampdiff('YEAR', date'2022-02-15', date'2023-02-15')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 139,
-        "class": "select",
-        "statement": "\n\nselect timediff('MINUTE', timestamp'2023-02-14 01:02:03', timestamp'2023-02-14 02:00:03')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "timestamp.sql",
-        "index": 140,
-        "class": "select",
-        "statement": "\nselect timediff('YEAR', date'2020-02-15', date'2023-02-15')",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "udf/udf-inline-table.sql",
-        "index": 11,
-        "class": "select",
-        "statement": "\n\n-- error reporting: different number of columns\nselect udf(a), udf(b) from values (\"one\", 2.0), (\"two\") as data(a, b)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      },
-      {
-        "file": "udf/udf-inline-table.sql",
-        "index": 13,
-        "class": "select",
-        "statement": "\n\n-- error reporting: number aliases different from number data values\nselect udf(a), udf(b) from values (\"one\"), (\"two\") as data(a, b)",
-        "spark": "org.apache.spark.sql.catalyst.parser.ParseException",
-        "ours": "accept"
-      }
-    ],
+    "falseAccepts": [],
     "falseRejects": [
       {
         "file": "alias-resolution-edge-cases.sql",
@@ -2058,8 +1249,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 209,
-        "implemented": 260,
+        "tested": 219,
+        "implemented": 250,
         "partial": 2,
         "missing": 11
       }
