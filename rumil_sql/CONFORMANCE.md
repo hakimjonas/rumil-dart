@@ -52,8 +52,11 @@ these files before the parser was changed:
    and together.
 4. L0 runs `parseSql` on the query class. A statement is accepted only when the
    result is `Success`; `Partial` and `Failure` count as not accepted. Every
-   `Partial` is also labelled with its first recovery boundary: the first clause
-   keyword or separator at or after the first reported error.
+   `Partial` gets a three-part reason: nearest construct, expected token, and
+   cause. The cause is classified from a 40-character backward window and a
+   24-character forward window around the first error, with syntax markers
+   before function names. Every `Failure` gets a `failureReason` with the
+   statement keyword (`WITH` becomes `CTE`) and the first error text.
 5. L1 runs the same statements through SQLGlot's `spark` dialect and SQLFluff's
    `sparksql` dialect. A tool accepts a statement when its parse raises no
    exception. L1 measures acceptance agreement, not AST equality.
@@ -61,9 +64,10 @@ these files before the parser was changed:
 Generated outputs go to `conformance/out/`, which is gitignored. Only the
 summary in `conformance/expected.json` is committed. It records the by-class
 counts, the three L0 checks, the inputs tree digest, the statement count, the
-SHA-256 of `statements.jsonl`, and the recovery-boundary summary. The CI
-`conformance` job fetches the pinned tag and runs `tool/l0.dart --check`, which
-fails when the current summary differs from `expected.json`. L1 is run manually.
+SHA-256 of `statements.jsonl`, `partialCauses`, `endOfInputByCause`,
+`failureCauses`, and the secondary partial fields. The CI `conformance` job
+fetches the pinned tag and runs `tool/l0.dart --check`, which fails when the
+current summary differs from `expected.json`. L1 is run manually.
 
 ## L0: parse acceptance
 
@@ -97,59 +101,71 @@ L0 checks, all zero:
 Every one of the 6,888 `Success` statements round-trips exactly, lowers to a
 non-null `SqlSelect`, and has no structural errors.
 
-### Partial reasons
+### Partial causes
 
-Each `Partial` carries a two-part label from `tool/partial_reason.dart`: the
-nearest enclosing construct in the green tree (`nodeAt(errorOffset)` plus
-ancestors over the clause and expression kinds), and the expected token or a
-construct-specific fallback. The old first-boundary counts remain as a secondary
-view.
+Each `Partial` carries a three-part label from `tool/partial_reason.dart`:
+the nearest enclosing construct in the green tree (`nodeAt(errorOffset)` plus
+ancestors over the clause and expression kinds), the expected token or a
+construct-specific fallback, and a cause classified from a 40-character backward
+window plus a 24-character forward window around the first error. The cause is
+the primary view; construct and expected remain in the per-statement `reason`
+object and in the secondary `partialReasons` summary.
 
-The 5,246 `Partial` statements, top 15 labels plus the remainder:
+The 5,246 `Partial` statements, top 15 causes plus the remainder:
 
-| Label | Statements |
+| Cause | Statements |
 |---|---:|
-| `relation: relation` | 1,001 |
-| `functionCall: )` | 845 |
-| `fromClause: join criteria` | 718 |
-| `selectItem: )` | 593 |
-| `selectItem: alias/end` | 390 |
-| `selectItem: expression` | 371 |
-| `statement: set operation` | 289 |
-| `groupByClause: expression` | 200 |
-| `whereClause: )` | 188 |
-| `relation: )` | 152 |
-| `whereClause: expression` | 146 |
-| `fromClause: relation` | 121 |
-| `castExpr: )` | 106 |
-| `fromClause: )` | 84 |
-| `orderByClause: expression` | 16 |
-| Other | 26 |
+| `subquery` | 840 |
+| `join` | 640 |
+| `inline table` | 555 |
+| `typed literal` | 487 |
+| `interval` | 479 |
+| `set operation` | 346 |
+| `COLLATE` | 194 |
+| `hex/binary` | 125 |
+| `lambda` | 103 |
+| `groupByClause` | 95 |
+| `FILTER` | 87 |
+| `grouping sets` | 84 |
+| `predicate` | 81 |
+| `window frame` | 78 |
+| `fromClause` | 70 |
+| Other | 982 |
 | total | 5,246 |
 
-The former 1,904 "end of input" cases, split by construct:
+The cause classifier checks syntax markers before function names, so
+`to_csv(named_struct('n', 1, X'00'))` is `hex/binary`, not `named_struct`.
+`EXISTS` and `(SELECT`/`(WITH` are checked before `VALUES(`, so a `FROM VALUES`
+statement with `EXISTS` is `subquery`, not `inline table`. Both precedences are
+covered by tests.
 
-| Construct | Statements |
+The former 1,904 "end of input" cases, top 15 causes plus the remainder:
+
+| Cause | Statements |
 |---|---:|
-| `functionCall` | 762 |
-| `selectItem` | 593 |
-| `whereClause` | 188 |
-| `relation` | 152 |
-| `castExpr` | 106 |
-| `fromClause` | 84 |
-| `orderByClause` | 8 |
-| `groupByClause` | 6 |
-| `havingClause` | 3 |
-| `caseExpr` | 1 |
-| `windowSpec` | 1 |
+| `subquery` | 553 |
+| `typed literal` | 340 |
+| `interval` | 211 |
+| `COLLATE` | 171 |
+| `lambda` | 84 |
+| `hex/binary` | 83 |
+| `window frame` | 78 |
+| `fromClause` | 64 |
+| `join` | 47 |
+| `set operation` | 47 |
+| `try_cast` | 27 |
+| `identifier range` | 22 |
+| `udf` | 20 |
+| `function range` | 13 |
+| `symbol <` | 12 |
+| Other | 132 |
 | total | 1,904 |
 
-The largest end-of-input bucket is an unclosed function call or select-item
-expression, not a single missing feature. The `fromClause: join criteria` label
-(718) and `statement: set operation` label (289) are the next two roadmap items.
+The largest end-of-input cause is a subquery, followed by typed literals and
+intervals. These are the first three backlog items after the cause pass.
 
-Secondary view, by the first clause keyword or separator at or after the first
-reported error:
+The old construct-and-expected labels remain in `partialReasons` for continuity.
+The first recovery boundary remains a secondary field:
 
 | First recovery boundary | Statements |
 |---|---:|
@@ -165,6 +181,26 @@ reported error:
 | `except` | 79 |
 | Other | 86 |
 | total | 5,246 |
+
+### Failure causes
+
+Every `Failure` carries a `failureReason` with the statement keyword and the
+first error text. The aggregate:
+
+| Cause | Statements |
+|---|---:|
+| CTE (`WITH` at the statement root) | 276 |
+| other | 0 |
+| total | 276 |
+
+All 276 failures start with `WITH` and fail at the statement root; the parser
+has no CTE rule, and every failure reports the same first error text
+(`keyword "select" at 1:1`). The charter expected a 244 CTE + 32 other split.
+That split is not reproducible on the pinned corpus with the available reason
+data: there is no statement-class or first-error distinction between the 276.
+The measured split is recorded here. A different definition of "other" would
+need a named signal; none is present.
+
 
 ## L1: differential acceptance
 
@@ -230,8 +266,34 @@ SQLGlot-accepted gap.
 
 ### Unsupported by us
 
-The 5,359 query-class statements that we reject and SQLGlot accepts, bucketed by
-the first missing feature:
+The 5,359 query-class statements that we reject and SQLGlot accepts, grouped by
+the per-statement cause:
+
+| Cause | Statements |
+|---|---:|
+| `subquery` | 837 |
+| `join` | 623 |
+| `inline table` | 544 |
+| `typed literal` | 487 |
+| `interval` | 474 |
+| `set operation` | 346 |
+| `CTE` | 274 |
+| `COLLATE` | 194 |
+| `hex/binary` | 119 |
+| `lambda` | 103 |
+| `groupByClause` | 93 |
+| `FILTER` | 87 |
+| `grouping sets` | 84 |
+| `predicate` | 81 |
+| `window frame` | 78 |
+| Other | 935 |
+| total | 5,359 |
+
+Of the 935 "other", 269 use a fallback cause (`identifier ...`, `symbol ...`,
+`literal`, `number`, or `unclosed ...`); the rest are function names and
+lower-frequency constructs. The cause table is the primary gap view.
+
+The first-feature markers remain as a secondary cross-check:
 
 | First missing feature | Statements |
 |---|---:|
@@ -262,9 +324,37 @@ the first missing feature:
 | `DISTRIBUTE BY`, `SORT BY`, or `CLUSTER BY` | 2 |
 
 The category is the first marker that matches. A statement with several missing
-features counts once.
+features counts once. The CTE count differs between the two views (244 vs 274)
+because the cause pass also labels CTE-shaped partials, while the feature marker
+counts only the first matching unsupported feature.
 
-The 713 "other" statements, by the first token after `SELECT` or `WITH`:
+The 713 first-feature "other" statements, by cause:
+
+| Cause | Statements |
+|---|---:|
+| `subquery` | 95 |
+| `predicate` | 64 |
+| `groupByClause` | 53 |
+| `literal` | 49 |
+| `function range` | 43 |
+| `udf` | 34 |
+| `array` | 32 |
+| `window` | 30 |
+| `try_cast` | 25 |
+| `nulls ordering` | 24 |
+| `symbol \|` | 22 |
+| `transform` | 21 |
+| `inline table` | 18 |
+| `CTE` | 13 |
+| `fromClause` | 13 |
+| Other | 177 |
+| total | 713 |
+
+Of the 177 "other", 118 use a fallback cause. The cause pass lowers the
+unclassified remainder from the marker pass's 560 to 118.
+
+Tertiary diagnostics over the same 713 statements, by first token after
+`SELECT` or `WITH`:
 
 | First token | Statements |
 |---|---:|
@@ -281,11 +371,7 @@ The 713 "other" statements, by the first token after `SELECT` or `WITH`:
 | Other | 247 |
 | total | 713 |
 
-The token buckets point at table-valued functions, higher-order functions, and
-table shapes that the current markers do not name. The `*` bucket is mostly
-`SELECT *` with an unsupported `FROM` form.
-
-A second marker pass over the same 713 statements:
+A marker-family pass:
 
 | Marker | Statements |
 |---|---:|
@@ -303,7 +389,8 @@ A second marker pass over the same 713 statements:
 The marker families also include `from_json`, `to_json`, `date_add`,
 `date_sub`, `regexp_*`, `=>`/`->`, subscript, `COLLATE`, `EXCEPT`, `REPLACE`,
 window frames, `X'`/`B'`, and adjacent string literals; none matched in this
-remainder. The 560 unknown statements stay in the first-token table above.
+remainder. The marker pass is diagnostic; the cause table above is the primary
+view.
 
 ### Tool strictness
 
