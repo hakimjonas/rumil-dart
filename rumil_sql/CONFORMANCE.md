@@ -97,10 +97,59 @@ L0 checks, all zero:
 Every one of the 6,888 `Success` statements round-trips exactly, lowers to a
 non-null `SqlSelect`, and has no structural errors.
 
-### Partial recovery boundaries
+### Partial reasons
 
-The 5,246 `Partial` statements, by the first clause keyword or separator at or
-after the first reported error:
+Each `Partial` carries a two-part label from `tool/partial_reason.dart`: the
+nearest enclosing construct in the green tree (`nodeAt(errorOffset)` plus
+ancestors over the clause and expression kinds), and the expected token or a
+construct-specific fallback. The old first-boundary counts remain as a secondary
+view.
+
+The 5,246 `Partial` statements, top 15 labels plus the remainder:
+
+| Label | Statements |
+|---|---:|
+| `relation: relation` | 1,001 |
+| `functionCall: )` | 845 |
+| `fromClause: join criteria` | 718 |
+| `selectItem: )` | 593 |
+| `selectItem: alias/end` | 390 |
+| `selectItem: expression` | 371 |
+| `statement: set operation` | 289 |
+| `groupByClause: expression` | 200 |
+| `whereClause: )` | 188 |
+| `relation: )` | 152 |
+| `whereClause: expression` | 146 |
+| `fromClause: relation` | 121 |
+| `castExpr: )` | 106 |
+| `fromClause: )` | 84 |
+| `orderByClause: expression` | 16 |
+| Other | 26 |
+| total | 5,246 |
+
+The former 1,904 "end of input" cases, split by construct:
+
+| Construct | Statements |
+|---|---:|
+| `functionCall` | 762 |
+| `selectItem` | 593 |
+| `whereClause` | 188 |
+| `relation` | 152 |
+| `castExpr` | 106 |
+| `fromClause` | 84 |
+| `orderByClause` | 8 |
+| `groupByClause` | 6 |
+| `havingClause` | 3 |
+| `caseExpr` | 1 |
+| `windowSpec` | 1 |
+| total | 1,904 |
+
+The largest end-of-input bucket is an unclosed function call or select-item
+expression, not a single missing feature. The `fromClause: join criteria` label
+(718) and `statement: set operation` label (289) are the next two roadmap items.
+
+Secondary view, by the first clause keyword or separator at or after the first
+reported error:
 
 | First recovery boundary | Statements |
 |---|---:|
@@ -116,11 +165,6 @@ after the first reported error:
 | `except` | 79 |
 | Other | 86 |
 | total | 5,246 |
-
-"End of input" is the largest bucket: the parser stops at an unsupported
-construct and the remaining text is recovered at the end of the statement.
-`join` and `union` are the largest keyword boundaries, which matches the
-feature backlog.
 
 ## L1: differential acceptance
 
@@ -241,6 +285,26 @@ The token buckets point at table-valued functions, higher-order functions, and
 table shapes that the current markers do not name. The `*` bucket is mostly
 `SELECT *` with an unsupported `FROM` form.
 
+A second marker pass over the same 713 statements:
+
+| Marker | Statements |
+|---|---:|
+| function `udf` | 47 |
+| function `array` | 32 |
+| function `transform` | 31 |
+| function `try_cast` | 25 |
+| function `struct` | 10 |
+| function `map` | 5 |
+| `FILTER` | 2 |
+| function `named_struct` | 1 |
+| unknown | 560 |
+| total | 713 |
+
+The marker families also include `from_json`, `to_json`, `date_add`,
+`date_sub`, `regexp_*`, `=>`/`->`, subscript, `COLLATE`, `EXCEPT`, `REPLACE`,
+window frames, `X'`/`B'`, and adjacent string literals; none matched in this
+remainder. The 560 unknown statements stay in the first-token table above.
+
 ### Tool strictness
 
 Three statements are accepted by `rumil_sql` and rejected by both references.
@@ -273,24 +337,40 @@ with a select alias. Observed SQLFluff-only forms include `WINDOW ... AS` and
 
 ## Coverage gate
 
-The PR is ready to merge only when all of the following hold on the pinned
-inputs:
+`tool/gate.dart` asserts the merge gate. It reads
+`conformance/out/l0.json`, `conformance/out/differential.json`, and the committed
+`conformance/expected.json`; it fails closed if the outputs were produced from a
+different pin (commit, inputs tree digest, statement count, or statement
+SHA-256), then prints the five gated checks. `--json` writes machine output. It
+exits 0 only when every gate passes.
 
-| Gate | Threshold | Current |
-|---|---|---:|
-| Query-class acceptance | at least 80.0% (9,928 of 12,410), `Success` only | 6,888 (55.5%) |
-| SQLFluff agreement, query class | at least 80.0% | 61.7% |
-| Round-trip failures | 0 | 0 |
-| `Success` without AST or with errors | 0 | 0 |
-| Curated AST suite | all pass; no new wrong-AST `Success` | pass |
-| New "we accept, Spark grammar rejects" cases | 0 beyond the documented parse-versus-analysis set | 0 |
+| Gate | Threshold | Current | Result |
+|---|---|---:|---|
+| Query-class acceptance | at least 80.0% (9,928 of 12,410), `Success` only | 6,888 (55.5%) | FAIL |
+| SQLFluff agreement, query class | at least 80.0% | 61.7% | FAIL |
+| Round-trip failures | 0 | 0 | PASS |
+| `Success` without AST | 0 | 0 | PASS |
+| `Success` with errors | 0 | 0 | PASS |
 
-The L0 gate runs in CI. The L1 gate is checked by a manual differential run
-before merge. SELECT and WITH acceptance are reported separately alongside the
-combined query figure; non-query classes are reported, not gated.
+The command exits 1 today. Ungated: SQLGlot agreement is 56.7%, and SELECT-only
+acceptance is 56.8%. The distance to the L0 gate is 3,040 additional `Success`
+statements.
 
-The distance to the L0 gate is 3,040 additional `Success` statements. The
-feature backlog is ordered by the gap table.
+Two further merge conditions are checked by the test suite and the differential
+review, not by `tool/gate.dart`:
+
+- The curated AST suite passes, with no new wrong-AST `Success`.
+- There are no new "we accept, Spark grammar rejects" cases beyond the
+  documented parse-versus-analysis set.
+
+The CI `conformance` job runs `tool/l0.dart --check`, the drift check against
+`expected.json`. It does not run the 80% gate. The merge decision runs
+`tool/gate.dart` after a manual differential run.
+
+```bash
+dart run tool/gate.dart
+dart run tool/gate.dart --json
+```
 
 ## Known gaps
 
@@ -347,7 +427,11 @@ python3 -m venv /tmp/opencode/sql-diff-venv
 /tmp/opencode/sql-diff-venv/bin/pip install sqlglot==30.35.0 sqlfluff==4.5.0
 /tmp/opencode/sql-diff-venv/bin/python tool/differential.py
 
-# Gates.
+# Merge gate. Expected exit 1 until the coverage gate passes.
+dart run tool/gate.dart
+dart run tool/gate.dart --json
+
+# Package gates.
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 dart test
@@ -356,11 +440,13 @@ dart doc
 
 `tool/differential.py` takes about two minutes for 18,836 statements on one
 core. The script records a 20-second per-statement timeout; no statement hit it
-in this run.
+in this run. It writes the statement SHA-256 and the reference alongside the
+per-statement outcomes so `tool/gate.dart` can reject mismatched outputs.
 
 The CI `conformance` job fetches the pinned tag with `tool/fetch_reference.dart`
 and runs `tool/l0.dart --check`. A mismatch with `conformance/expected.json`
-fails the job. L1 remains a manual run before merge.
+fails the job. The 80% gate is not a CI job until it passes; the merge decision
+runs `tool/gate.dart` after the manual differential.
 
 ## History
 
