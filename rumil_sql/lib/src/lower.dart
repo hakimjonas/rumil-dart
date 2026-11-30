@@ -22,6 +22,8 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.stringLiteral,
   SqlSyn.nullLiteral,
   SqlSyn.booleanLiteral,
+  SqlSyn.typedLiteral,
+  SqlSyn.intervalLiteral,
   SqlSyn.qualifiedName,
   SqlSyn.starExpr,
   SqlSyn.parenExpr,
@@ -250,6 +252,10 @@ SqlExpression? lowerExpression(SqlGreen green) {
     case SqlSyn.booleanLiteral:
       final text = firstTextOfKind(children, SqlTok.keyword);
       return text == null ? null : SqlBoolean(text.toLowerCase() == 'true');
+    case SqlSyn.typedLiteral:
+      return _lowerTypedLiteral(green);
+    case SqlSyn.intervalLiteral:
+      return _lowerInterval(green);
     case SqlSyn.qualifiedName:
       final name = _lowerName(green);
       return name == null ? null : SqlColumn(name);
@@ -338,19 +344,124 @@ SqlExpression? _lowerCast(List<SqlGreen> children) {
   return type == null ? null : SqlCast(operand, type);
 }
 
+SqlExpression? _lowerTypedLiteral(SqlGreen node) {
+  final children = childrenOf(node);
+  final keyword = firstTextOfKind(children, SqlTok.keyword);
+  final string = firstTextOfKind(children, SqlTok.string);
+  if (keyword == null || string == null) return null;
+  final kind = switch (keyword.toLowerCase()) {
+    'date' => SqlTypedLiteralKind.date,
+    'time' => SqlTypedLiteralKind.time,
+    'timestamp' => SqlTypedLiteralKind.timestamp,
+    'timestamp_ltz' => SqlTypedLiteralKind.timestampLtz,
+    'timestamp_ntz' => SqlTypedLiteralKind.timestampNtz,
+    _ => null,
+  };
+  if (kind == null) return null;
+  return SqlTypedLiteral(
+    kind,
+    GreenNodeOps.toSource(node).trimLeft(),
+    decodeStringLiteral(string),
+  );
+}
+
+SqlExpression? _lowerInterval(SqlGreen node) {
+  final children = childrenOf(node);
+  final raw = GreenNodeOps.toSource(node).trimLeft();
+  final multi = firstOfKind(children, SqlSyn.intervalMulti);
+  if (multi != null) {
+    final parts = <SqlIntervalPart>[];
+    for (final partNode in childrenOf(multi)) {
+      if (syntaxKindOf(partNode) != SqlSyn.intervalPart) continue;
+      final partChildren = childrenOf(partNode);
+      final valueNode = firstOfKind(partChildren, SqlSyn.intervalValue);
+      final unit = firstTextOfKind(partChildren, SqlTok.keyword);
+      if (valueNode == null || unit == null) return null;
+      final value = _intervalValueText(valueNode);
+      if (value == null) return null;
+      parts.add(SqlIntervalPart(value, unit.toUpperCase()));
+    }
+    return parts.isEmpty ? null : SqlIntervalMulti(parts, raw);
+  }
+  final range = firstOfKind(children, SqlSyn.intervalRange);
+  if (range != null) {
+    final rangeChildren = childrenOf(range);
+    final valueNode = firstOfKind(rangeChildren, SqlSyn.intervalValue);
+    final units = <String>[];
+    var sawTo = false;
+    for (final child in rangeChildren) {
+      final token = significantToken(child);
+      if (token == null || token.kind != SqlTok.keyword) continue;
+      if (token.text.toLowerCase() == 'to') {
+        sawTo = true;
+        continue;
+      }
+      units.add(token.text.toUpperCase());
+    }
+    if (valueNode == null || !sawTo || units.length < 2) return null;
+    final value = _intervalValueText(valueNode);
+    if (value == null) return null;
+    return SqlIntervalRange(value, units[0], units[1], raw);
+  }
+  return null;
+}
+
+String? _intervalValueText(SqlGreen node) {
+  final texts = <String>[];
+  for (final child in childrenOf(node)) {
+    final text = significantText(child);
+    if (text != null) texts.add(text);
+  }
+  return texts.isEmpty ? null : texts.join();
+}
+
 SqlType? _lowerType(SqlGreen node) {
   final children = childrenOf(node);
-  final name = firstTextOfKind(children, SqlTok.identifier);
-  if (name == null) return null;
-  final parameters = <int>[];
+  final tokens = <GreenToken<SqlTok, SqlSyn>>[];
   for (final child in children) {
     final token = significantToken(child);
-    if (token != null && token.kind == SqlTok.number) {
+    if (token != null) tokens.add(token);
+  }
+  if (tokens.isEmpty) return null;
+  final name = tokens.first.text;
+  final upper = name.toUpperCase();
+  final numbers = <int>[];
+  final keywords = <String>[];
+  for (final token in tokens.skip(1)) {
+    if (token.kind == SqlTok.number) {
       final value = int.tryParse(token.text);
-      if (value != null) parameters.add(value);
+      if (value != null) numbers.add(value);
+    } else if (token.kind == SqlTok.keyword) {
+      keywords.add(token.text.toUpperCase());
     }
   }
-  return SqlType(decodeIdentifier(name), parameters);
+  if (upper == 'INTERVAL') {
+    final units = keywords.where((word) => word != 'TO').toList();
+    return SqlType.extended(
+      name,
+      intervalFrom: units.isNotEmpty ? units[0] : null,
+      intervalTo: units.length > 1 ? units[1] : null,
+    );
+  }
+  if (upper == 'TIMESTAMP') {
+    final zone =
+        keywords.contains('LOCAL')
+            ? SqlTimeZone.local
+            : keywords.contains('WITHOUT')
+            ? SqlTimeZone.without
+            : SqlTimeZone.none;
+    return SqlType.extended(name, timeZone: zone);
+  }
+  if (upper == 'TIME') {
+    final zone =
+        keywords.contains('WITHOUT') ? SqlTimeZone.without : SqlTimeZone.none;
+    return SqlType.extended(
+      name,
+      timePrecision: numbers.isNotEmpty ? numbers.first : null,
+      timeZone: zone,
+    );
+  }
+  return SqlType(decodeIdentifier(name), numbers);
 }
 
 SqlExpression? _lowerFunctionCall(List<SqlGreen> children) {

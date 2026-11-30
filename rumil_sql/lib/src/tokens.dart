@@ -233,6 +233,25 @@ enum SqlSyn {
 
   /// `TRUE` or `FALSE`
   booleanLiteral,
+
+  /// `DATE '...'`, `TIME '...'`, `TIMESTAMP '...'`, `TIMESTAMP_NTZ '...'`,
+  /// or `TIMESTAMP_LTZ '...'`.
+  typedLiteral,
+
+  /// `INTERVAL ...`
+  intervalLiteral,
+
+  /// One or more `intervalValue unit` pairs.
+  intervalMulti,
+
+  /// `intervalValue from TO to`.
+  intervalRange,
+
+  /// One `intervalValue unit` pair.
+  intervalPart,
+
+  /// An optional sign and one numeric or string interval value.
+  intervalValue,
 }
 
 /// A lossless green tree over the SQL alphabets.

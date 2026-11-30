@@ -300,8 +300,67 @@ final class SqlExpressions {
                 ),
           );
 
-  /// A type name: an identifier and optional numeric parameters.
-  late final SqlGreenParser typeNameParser = sqlNode(SqlSyn.typeName, [
+  /// A type name.
+  ///
+  /// The interval, timestamp, and time branches come before the generic
+  /// identifier branch so their units and modifiers are consumed as part of
+  /// the type. A column named `date` or `interval` in a non-type position is
+  /// still parsed by `_nameOrCall`; these parsers are only reached after
+  /// `AS` or `::`.
+  late final SqlGreenParser typeNameParser =
+      _intervalTypeName | _timestampTypeName | _timeTypeName | _genericTypeName;
+
+  late final SqlGreenParser _intervalTypeName = sqlNode(SqlSyn.typeName, [
+    singlePart(_keyword('interval')),
+    optionalListPart(
+      greenSeq([
+        singlePart(_intervalUnitInRange),
+        optionalListPart(
+          greenSeq([
+            singlePart(_keyword('to')),
+            singlePart(_intervalUnitInRange),
+          ]),
+        ),
+      ]),
+    ),
+  ]);
+
+  late final SqlGreenParser _timestampTypeName = sqlNode(SqlSyn.typeName, [
+    singlePart(_keyword('timestamp')),
+    optionalListPart(
+      greenSeq([
+            singlePart(_keyword('with')),
+            singlePart(_keyword('local')),
+            singlePart(_keyword('time')),
+            singlePart(_keyword('zone')),
+          ]) |
+          greenSeq([
+            singlePart(_keyword('without')),
+            singlePart(_keyword('time')),
+            singlePart(_keyword('zone')),
+          ]),
+    ),
+  ]);
+
+  late final SqlGreenParser _timeTypeName = sqlNode(SqlSyn.typeName, [
+    singlePart(_keyword('time')),
+    optionalListPart(
+      greenSeq([
+        singlePart(symbolToken('(')),
+        singlePart(numberToken()),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]),
+    ),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('without')),
+        singlePart(_keyword('time')),
+        singlePart(_keyword('zone')),
+      ]),
+    ),
+  ]);
+
+  late final SqlGreenParser _genericTypeName = sqlNode(SqlSyn.typeName, [
     singlePart(identifierToken()),
     optionalListPart(
       greenSeq([
@@ -318,6 +377,8 @@ final class SqlExpressions {
       _stringLiteral |
       _nullLiteral |
       _booleanLiteral |
+      _typedLiteral |
+      _intervalLiteral |
       _caseExpression |
       _castExpression |
       _parenExpression |
@@ -337,6 +398,79 @@ final class SqlExpressions {
 
   late final SqlGreenParser _booleanLiteral = sqlNode(SqlSyn.booleanLiteral, [
     singlePart(_keyword('true') | _keyword('false')),
+  ]);
+
+  late final SqlGreenParser _typedLiteral = sqlNode(SqlSyn.typedLiteral, [
+    singlePart(_literalTypeKeyword),
+    singlePart(stringToken()),
+  ]);
+
+  late final SqlGreenParser _literalTypeKeyword =
+      _keyword('timestamp_ltz') |
+      _keyword('timestamp_ntz') |
+      _keyword('timestamp') |
+      _keyword('date') |
+      _keyword('time');
+
+  late final SqlGreenParser _intervalLiteral = sqlNode(SqlSyn.intervalLiteral, [
+    singlePart(_keyword('interval')),
+    singlePart(_intervalBody),
+  ]);
+
+  late final SqlGreenParser _intervalBody = _intervalRange | _intervalMulti;
+
+  late final SqlGreenParser _intervalRange = sqlNode(SqlSyn.intervalRange, [
+    singlePart(_intervalValue),
+    singlePart(_intervalUnitInRange),
+    singlePart(_keyword('to')),
+    singlePart(_intervalUnitInRange),
+  ]);
+
+  late final SqlGreenParser _intervalMulti = sqlNode(SqlSyn.intervalMulti, [
+    singlePart(_intervalPart),
+    manyParts(singlePart(_intervalPart)),
+  ]);
+
+  late final SqlGreenParser _intervalPart = sqlNode(SqlSyn.intervalPart, [
+    singlePart(_intervalValue),
+    singlePart(_intervalUnitInMulti),
+  ]);
+
+  late final SqlGreenParser _intervalValue = sqlNode(SqlSyn.intervalValue, [
+    optionalPart(symbolToken('+') | symbolToken('-')),
+    singlePart(numberToken() | stringToken()),
+  ]);
+
+  late final SqlGreenParser _intervalUnitInRange = _unitChoice(const [
+    'second',
+    'minute',
+    'hour',
+    'day',
+    'month',
+    'year',
+  ]);
+
+  late final SqlGreenParser _intervalUnitInMulti = _unitChoice(const [
+    'nanosecond',
+    'nanoseconds',
+    'microsecond',
+    'microseconds',
+    'millisecond',
+    'milliseconds',
+    'second',
+    'seconds',
+    'minute',
+    'minutes',
+    'hour',
+    'hours',
+    'day',
+    'days',
+    'week',
+    'weeks',
+    'month',
+    'months',
+    'year',
+    'years',
   ]);
 
   late final SqlGreenParser _caseExpression = sqlNode(SqlSyn.caseExpr, [
@@ -483,6 +617,16 @@ final class SqlExpressions {
   // ---- Helpers ----
 
   SqlGreenParser _keyword(String word) => keywordToken(word);
+
+  /// One keyword from [units], tried in order.
+  SqlGreenParser _unitChoice(List<String> units) {
+    SqlGreenParser? choice;
+    for (final unit in units) {
+      final branch = _keyword(unit);
+      choice = choice == null ? branch : choice | branch;
+    }
+    return choice!;
+  }
 
   /// One operator at one precedence level: every symbol in [symbols], tried
   /// longest first so a shorter symbol cannot split a longer one.

@@ -56,8 +56,20 @@ bool _sameParts(List<String> a, List<String> b) {
   return true;
 }
 
-/// A data type as written in a `CAST`: a name and optional numeric
-/// parameters.
+/// A time-zone modifier on a type.
+enum SqlTimeZone {
+  /// No modifier was written.
+  none,
+
+  /// `WITH LOCAL TIME ZONE`.
+  local,
+
+  /// `WITHOUT TIME ZONE`.
+  without,
+}
+
+/// A data type as written in a `CAST`: a name, optional numeric parameters,
+/// and the interval, time-precision, or time-zone modifiers.
 final class SqlType {
   /// The type name, decoded and case preserved.
   final String name;
@@ -65,8 +77,34 @@ final class SqlType {
   /// Numeric parameters, as written. Empty when the type has none.
   final List<int> parameters;
 
-  /// Creates a type.
-  const SqlType(this.name, [this.parameters = const []]);
+  /// The interval's first unit, or null.
+  final String? intervalFrom;
+
+  /// The interval's `TO` unit, or null.
+  final String? intervalTo;
+
+  /// `TIME(p)` precision, or null.
+  final int? timePrecision;
+
+  /// The timestamp or time time-zone modifier.
+  final SqlTimeZone timeZone;
+
+  /// Creates a type from a name and optional numeric parameters.
+  const SqlType(this.name, [this.parameters = const []])
+    : intervalFrom = null,
+      intervalTo = null,
+      timePrecision = null,
+      timeZone = SqlTimeZone.none;
+
+  /// Creates a type with interval, precision, or time-zone modifiers.
+  const SqlType.extended(
+    this.name, {
+    this.parameters = const [],
+    this.intervalFrom,
+    this.intervalTo,
+    this.timePrecision,
+    this.timeZone = SqlTimeZone.none,
+  });
 
   @override
   bool operator ==(Object other) =>
@@ -74,16 +112,46 @@ final class SqlType {
       other is SqlType &&
           other.name == name &&
           other.parameters.length == parameters.length &&
-          _sameNumbers(other.parameters, parameters);
+          _sameNumbers(other.parameters, parameters) &&
+          other.intervalFrom == intervalFrom &&
+          other.intervalTo == intervalTo &&
+          other.timePrecision == timePrecision &&
+          other.timeZone == timeZone;
 
   @override
-  int get hashCode => Object.hash(name, Object.hashAll(parameters));
+  int get hashCode => Object.hash(
+    name,
+    Object.hashAll(parameters),
+    intervalFrom,
+    intervalTo,
+    timePrecision,
+    timeZone,
+  );
 
   @override
-  String toString() =>
-      parameters.isEmpty
-          ? 'SqlType($name)'
-          : 'SqlType($name(${parameters.join(', ')}))';
+  String toString() {
+    final buffer = StringBuffer('SqlType($name');
+    if (parameters.isNotEmpty) {
+      buffer.write('(${parameters.join(', ')})');
+    }
+    if (timePrecision != null) {
+      buffer.write('($timePrecision)');
+    }
+    if (intervalFrom != null) {
+      buffer.write(' $intervalFrom');
+      if (intervalTo != null) buffer.write(' TO $intervalTo');
+    }
+    switch (timeZone) {
+      case SqlTimeZone.local:
+        buffer.write(' WITH LOCAL TIME ZONE');
+      case SqlTimeZone.without:
+        buffer.write(' WITHOUT TIME ZONE');
+      case SqlTimeZone.none:
+        break;
+    }
+    buffer.write(')');
+    return buffer.toString();
+  }
 }
 
 bool _sameNumbers(List<int> a, List<int> b) {
@@ -109,6 +177,102 @@ final class SqlNumber extends SqlExpression {
 
   @override
   String toString() => 'SqlNumber($raw)';
+}
+
+/// The kind of a typed date/time literal.
+enum SqlTypedLiteralKind {
+  /// `DATE '...'`.
+  date,
+
+  /// `TIME '...'`.
+  time,
+
+  /// `TIMESTAMP '...'`.
+  timestamp,
+
+  /// `TIMESTAMP_LTZ '...'`.
+  timestampLtz,
+
+  /// `TIMESTAMP_NTZ '...'`.
+  timestampNtz,
+}
+
+/// A typed date/time literal such as `DATE '2020-01-01'`.
+final class SqlTypedLiteral extends SqlExpression {
+  /// The literal kind.
+  final SqlTypedLiteralKind kind;
+
+  /// The source text, keyword and string, without leading trivia.
+  final String raw;
+
+  /// The decoded string value.
+  final String value;
+
+  /// Creates a typed literal.
+  const SqlTypedLiteral(this.kind, this.raw, this.value);
+
+  @override
+  String toString() => 'SqlTypedLiteral(${kind.name}, $value)';
+}
+
+/// One `value unit` pair in a multi-unit interval.
+final class SqlIntervalPart {
+  /// The value as written, including any sign.
+  final String value;
+
+  /// The unit, uppercased.
+  final String unit;
+
+  /// Creates an interval part.
+  const SqlIntervalPart(this.value, this.unit);
+
+  @override
+  String toString() => '$value $unit';
+}
+
+/// An interval literal.
+sealed class SqlInterval extends SqlExpression {
+  /// Allows subclass construction.
+  const SqlInterval();
+
+  /// The source text, without leading trivia.
+  String get raw;
+}
+
+/// `INTERVAL <value> <unit> ...`, one or more pairs.
+final class SqlIntervalMulti extends SqlInterval {
+  /// The value-unit pairs, in source order.
+  final List<SqlIntervalPart> parts;
+
+  @override
+  final String raw;
+
+  /// Creates a multi-unit interval.
+  const SqlIntervalMulti(this.parts, this.raw);
+
+  @override
+  String toString() => 'SqlIntervalMulti(${parts.join(', ')})';
+}
+
+/// `INTERVAL <value> <from> TO <to>`.
+final class SqlIntervalRange extends SqlInterval {
+  /// The value as written, including any sign.
+  final String value;
+
+  /// The lower unit, uppercased.
+  final String fromUnit;
+
+  /// The upper unit, uppercased.
+  final String toUnit;
+
+  @override
+  final String raw;
+
+  /// Creates a range interval.
+  const SqlIntervalRange(this.value, this.fromUnit, this.toUnit, this.raw);
+
+  @override
+  String toString() => 'SqlIntervalRange($value $fromUnit TO $toUnit)';
 }
 
 /// A string literal.

@@ -42,15 +42,16 @@ One statement per input, optional trailing `;`.
 | Select item | `*`, `qualifiedName.*`, `expr [[AS] alias]` |
 | Relation | `qualifiedName [[AS] alias]`, `(query) [[AS] alias]` |
 | Expression | literals, column references, function calls, parentheses, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `functionCall OVER (...)` |
-| Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), `NULL`, `TRUE`, `FALSE` |
+| Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, and `INTERVAL` values with units or a `TO` range |
+| Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, and other identifiers with optional numeric parameters |
 | Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
 Out of scope in this increment: joins, CTEs, set operations, `PIVOT`/`UNPIVOT`,
-`LATERAL VIEW`, `QUALIFY`, higher-order functions and lambdas, `INTERVAL`,
-typed date and timestamp literals, `ARRAY`/`MAP`/`STRUCT` constructors,
-`EXISTS`, subqueries inside expressions, DDL, DML, and Databricks commands.
-`GROUP BY ALL` is Databricks-only and is not in Spark 4.2.1; it is not
-implemented.
+`LATERAL VIEW`, `QUALIFY`, higher-order functions and lambdas, `ARRAY`/`MAP`/
+`STRUCT` constructors, `EXISTS`, subqueries inside expressions, binary hex
+literals, interval arithmetic semantics, timezone conversion, DDL, DML, and
+Databricks commands. `GROUP BY ALL` is Databricks-only and is not in Spark
+4.2.1; it is not implemented.
 
 ## Tree shape
 
