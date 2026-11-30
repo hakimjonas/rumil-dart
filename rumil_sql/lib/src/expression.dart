@@ -328,7 +328,7 @@ final class SqlExpressions {
   // ---- Postfix cast and primaries ----
 
   late final SqlGreenParser _postfixCast = _primary.flatMap(
-    (operand) => _castSuffix.many.map((suffixes) {
+    (operand) => (_castSuffix | _collateSuffix).many.map((suffixes) {
       var node = operand;
       for (final suffix in suffixes) {
         node = suffix(node);
@@ -344,6 +344,17 @@ final class SqlExpressions {
             (pair) =>
                 (SqlGreen operand) => GreenTree<SqlTok, SqlSyn>(
                   SqlSyn.castExpr,
+                  [operand, pair.$1, pair.$2],
+                ),
+          );
+
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)> _collateSuffix =
+      _keyword('collate')
+          .zip(qualifiedNameParser)
+          .map(
+            (pair) =>
+                (SqlGreen operand) => GreenTree<SqlTok, SqlSyn>(
+                  SqlSyn.collateExpr,
                   [operand, pair.$1, pair.$2],
                 ),
           );
@@ -416,6 +427,12 @@ final class SqlExpressions {
         singlePart(numberToken()),
         manyParts(pairParts(symbolToken(','), numberToken())),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]),
+    ),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('collate')),
+        singlePart(qualifiedNameParser),
       ]),
     ),
   ]).flatMap(
@@ -632,14 +649,27 @@ final class SqlExpressions {
     manyParts(pairParts(symbolToken(','), recovering(defer(() => expression)))),
   ]);
 
-  /// `*` or `qualifier.*`.
+  /// `*` or `qualifier.*`, with an optional `EXCEPT (...)` clause.
   late final SqlGreenParser starExpressionParser =
-      sqlNode(SqlSyn.starExpr, [singlePart(symbolToken('*'))]) |
+      sqlNode(SqlSyn.starExpr, [
+        singlePart(symbolToken('*')),
+        optionalPart(exceptClauseParser),
+      ]) |
       sqlNode(SqlSyn.starExpr, [
         singlePart(qualifiedNameParser),
         singlePart(symbolToken('.')),
         singlePart(symbolToken('*')),
+        optionalPart(exceptClauseParser),
       ]);
+
+  /// `EXCEPT (name, ...)` on a star.
+  late final SqlGreenParser exceptClauseParser = sqlNode(SqlSyn.exceptClause, [
+    singlePart(_keyword('except')),
+    singlePart(symbolToken('(')),
+    singlePart(qualifiedNameParser),
+    manyParts(pairParts(symbolToken(','), qualifiedNameParser)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
 
   /// `OVER ( [PARTITION BY ...] [ORDER BY ...] )`.
   late final SqlGreenParser windowSpecParser = sqlNode(SqlSyn.windowSpec, [

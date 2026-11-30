@@ -38,6 +38,7 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.scalarSubquery,
   SqlSyn.caseExpr,
   SqlSyn.castExpr,
+  SqlSyn.collateExpr,
   SqlSyn.functionCall,
 };
 
@@ -199,7 +200,7 @@ SqlSelectItem? _lowerSelectItem(SqlGreen node, SqlDialect dialect) {
   final star = firstOfKind(children, SqlSyn.starExpr);
   if (star != null) {
     final qualifier = _lowerStarQualifier(star);
-    return SqlStarItem(qualifier);
+    return SqlStarItem(qualifier, _lowerExcluded(star));
   }
   final expression = _lowerFirstExpression(children, dialect);
   if (expression == null) return null;
@@ -209,6 +210,18 @@ SqlSelectItem? _lowerSelectItem(SqlGreen node, SqlDialect dialect) {
 SqlName? _lowerStarQualifier(SqlGreen star) {
   final name = firstOfKind(childrenOf(star), SqlSyn.qualifiedName);
   return name == null ? null : _lowerName(name);
+}
+
+List<SqlName> _lowerExcluded(SqlGreen star) {
+  final clause = firstOfKind(childrenOf(star), SqlSyn.exceptClause);
+  if (clause == null) return const [];
+  final names = <SqlName>[];
+  for (final child in childrenOf(clause)) {
+    if (syntaxKindOf(child) != SqlSyn.qualifiedName) continue;
+    final name = _lowerName(child);
+    if (name != null) names.add(name);
+  }
+  return names;
 }
 
 SqlName? _lowerName(SqlGreen node) {
@@ -483,7 +496,7 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       final name = _lowerName(green);
       return name == null ? null : SqlColumn(name);
     case SqlSyn.starExpr:
-      return SqlStar(_lowerStarQualifier(green));
+      return SqlStar(_lowerStarQualifier(green), _lowerExcluded(green));
     case SqlSyn.parenExpr:
       return _lowerFirstExpression(children, dialect);
     case SqlSyn.unaryExpr:
@@ -548,6 +561,16 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       return _lowerCase(children, dialect);
     case SqlSyn.castExpr:
       return _lowerCast(children, dialect);
+    case SqlSyn.collateExpr:
+      final operand = _lowerFirstExpression(children, dialect);
+      final name = children.isEmpty ? null : children.last;
+      final collation =
+          name != null && syntaxKindOf(name) == SqlSyn.qualifiedName
+              ? _lowerName(name)
+              : null;
+      return operand == null || collation == null
+          ? null
+          : SqlCollate(operand, collation);
     case SqlSyn.functionCall:
       return _lowerFunctionCall(children, dialect);
     default:
@@ -704,7 +727,13 @@ SqlType? _lowerType(SqlGreen node) {
       timeZone: zone,
     );
   }
-  return SqlType(decodeIdentifier(name), numbers);
+  final collationNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final collation = collationNode == null ? null : _lowerName(collationNode);
+  return SqlType.extended(
+    decodeIdentifier(name),
+    parameters: numbers,
+    collation: collation,
+  );
 }
 
 SqlExpression? _lowerFunctionCall(List<SqlGreen> children, SqlDialect dialect) {

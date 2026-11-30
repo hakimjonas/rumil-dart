@@ -197,12 +197,28 @@ Reason? _decimalRangeError(String number) {
 
 /// Validates a type name as written after `AS` or `::`.
 Reason validateTypeName(String source) {
-  final text = source.trim();
+  var text = source.trim();
+  String? collation;
+  final collate = RegExp(
+    r'\s+collate\s+([\s\S]+)$',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (collate != null) {
+    collation = collate.group(1)!.trim();
+    text = text.substring(0, collate.start).trim();
+  }
   final match = RegExp(
     r'^([A-Za-z_][A-Za-z0-9_]*)(?:\s*\(([^)]*)\))?$',
   ).firstMatch(text);
   if (match == null) return 'invalid data type "$text"';
   final name = match.group(1)!.toUpperCase();
+  const stringTypes = {'STRING', 'CHAR', 'CHARACTER', 'VARCHAR'};
+  if (collation != null && !stringTypes.contains(name)) {
+    return 'collation is only valid on string types';
+  }
+  if (collation != null && collation.isEmpty) {
+    return 'empty collation name';
+  }
   final params =
       (match.group(2) ?? '')
           .split(',')

@@ -90,14 +90,19 @@ final class SqlType {
   /// The timestamp or time time-zone modifier.
   final SqlTimeZone timeZone;
 
+  /// The collation name, or null.
+  final SqlName? collation;
+
   /// Creates a type from a name and optional numeric parameters.
   const SqlType(this.name, [this.parameters = const []])
     : intervalFrom = null,
       intervalTo = null,
       timePrecision = null,
-      timeZone = SqlTimeZone.none;
+      timeZone = SqlTimeZone.none,
+      collation = null;
 
-  /// Creates a type with interval, precision, or time-zone modifiers.
+  /// Creates a type with interval, precision, time-zone, or collation
+  /// modifiers.
   const SqlType.extended(
     this.name, {
     this.parameters = const [],
@@ -105,6 +110,7 @@ final class SqlType {
     this.intervalTo,
     this.timePrecision,
     this.timeZone = SqlTimeZone.none,
+    this.collation,
   });
 
   @override
@@ -117,7 +123,8 @@ final class SqlType {
           other.intervalFrom == intervalFrom &&
           other.intervalTo == intervalTo &&
           other.timePrecision == timePrecision &&
-          other.timeZone == timeZone;
+          other.timeZone == timeZone &&
+          other.collation == collation;
 
   @override
   int get hashCode => Object.hash(
@@ -127,6 +134,7 @@ final class SqlType {
     intervalTo,
     timePrecision,
     timeZone,
+    collation,
   );
 
   @override
@@ -149,6 +157,9 @@ final class SqlType {
         buffer.write(' WITHOUT TIME ZONE');
       case SqlTimeZone.none:
         break;
+    }
+    if (collation != null) {
+      buffer.write(' COLLATE ${collation!.joined}');
     }
     buffer.write(')');
     return buffer.toString();
@@ -325,17 +336,39 @@ final class SqlColumn extends SqlExpression {
   String toString() => 'SqlColumn(${name.joined})';
 }
 
+/// `expr COLLATE name`.
+final class SqlCollate extends SqlExpression {
+  /// The operand.
+  final SqlExpression operand;
+
+  /// The collation name.
+  final SqlName collation;
+
+  /// Creates a collate expression.
+  const SqlCollate(this.operand, this.collation);
+
+  @override
+  String toString() => 'SqlCollate($operand, ${collation.joined})';
+}
+
 /// `*` or `qualifier.*`.
 final class SqlStar extends SqlExpression {
   /// The qualifier, or null for a bare `*`.
   final SqlName? qualifier;
 
+  /// The columns excluded by `EXCEPT (...)`. Empty when absent.
+  final List<SqlName> excluded;
+
   /// Creates a star expression.
-  const SqlStar([this.qualifier]);
+  const SqlStar([this.qualifier, this.excluded = const []]);
 
   @override
-  String toString() =>
-      qualifier == null ? 'SqlStar' : 'SqlStar(${qualifier!.joined})';
+  String toString() {
+    final base =
+        qualifier == null ? 'SqlStar' : 'SqlStar(${qualifier!.joined})';
+    if (excluded.isEmpty) return base;
+    return '$base EXCEPT (${excluded.map((name) => name.joined).join(', ')})';
+  }
 }
 
 /// A prefix operator applied to an operand.
@@ -640,12 +673,19 @@ final class SqlStarItem extends SqlSelectItem {
   /// The qualifier, or null for a bare `*`.
   final SqlName? qualifier;
 
+  /// The columns excluded by `EXCEPT (...)`. Empty when absent.
+  final List<SqlName> excluded;
+
   /// Creates a star item.
-  const SqlStarItem([this.qualifier]);
+  const SqlStarItem([this.qualifier, this.excluded = const []]);
 
   @override
-  String toString() =>
-      qualifier == null ? 'SqlStarItem' : 'SqlStarItem(${qualifier!.joined})';
+  String toString() {
+    final base =
+        qualifier == null ? 'SqlStarItem' : 'SqlStarItem(${qualifier!.joined})';
+    if (excluded.isEmpty) return base;
+    return '$base EXCEPT (${excluded.map((name) => name.joined).join(', ')})';
+  }
 }
 
 /// An expression with an optional alias.

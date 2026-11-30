@@ -60,7 +60,9 @@ int astNodes(Object? value, [Set<Object>? seen]) {
     return total;
   }
   if (value is SqlName) return value.parts.length;
-  if (value is SqlType) return 1 + value.parameters.length;
+  if (value is SqlType) {
+    return 1 + value.parameters.length + astNodes(value.collation);
+  }
   if (value is SqlQuery) {
     return 1 +
         astNodes(value.body) +
@@ -86,7 +88,11 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlExpressionItem) {
     return 1 + astNodes(value.expression);
   }
-  if (value is SqlStarItem) return 1;
+  if (value is SqlStarItem) return 1 + astNodes(value.excluded);
+  if (value is SqlStar) return 1 + astNodes(value.excluded);
+  if (value is SqlCollate) {
+    return 1 + astNodes(value.operand) + astNodes(value.collation);
+  }
   if (value is SqlTable) return 1;
   if (value is SqlSubquery) return 1 + astNodes(value.query);
   if (value is SqlInlineTable) return 1 + astNodes(value.rows);

@@ -114,11 +114,17 @@ SqlStatementClass classifyStatement(String text) {
   while (end < text.length && _isWordChar(text[end])) {
     end++;
   }
-  if (end == start) return SqlStatementClass.other;
+  if (end == start) {
+    if (start < text.length && text[start] == '(') {
+      final inner = classifyStatement(text.substring(start + 1));
+      return inner.isQuery ? inner : SqlStatementClass.other;
+    }
+    return SqlStatementClass.other;
+  }
   final first = text.substring(start, end).toUpperCase();
   if (first == 'WITH') return _classifyWith(text, start);
   return switch (first) {
-    'SELECT' => SqlStatementClass.select,
+    'SELECT' || 'TABLE' || 'VALUES' => SqlStatementClass.select,
     'CREATE' || 'ALTER' || 'DROP' => SqlStatementClass.ddl,
     'INSERT' || 'UPDATE' || 'DELETE' || 'MERGE' => SqlStatementClass.dml,
     'SET' => SqlStatementClass.set,
@@ -248,6 +254,27 @@ int _skipBlockComment(String source, int offset) {
   return end == -1 ? source.length : end + 2;
 }
 
+/// Skips a nested block comment for classification.
+///
+/// Statement splitting keeps the flat scan above so the statement SHA does
+/// not move; classification only needs the first keyword after the comment.
+int _skipNestedBlockComment(String source, int offset) {
+  var i = offset + 2;
+  var depth = 1;
+  while (i < source.length && depth > 0) {
+    if (source[i] == '/' && _peek(source, i + 1) == '*') {
+      depth++;
+      i += 2;
+    } else if (source[i] == '*' && _peek(source, i + 1) == '/') {
+      depth--;
+      i += 2;
+    } else {
+      i++;
+    }
+  }
+  return i;
+}
+
 int _skipQuoted(String source, int offset, String quote) {
   var i = offset + 1;
   while (i < source.length) {
@@ -307,7 +334,7 @@ int _skipTrivia(String source, int offset) {
       continue;
     }
     if (source[i] == '/' && _peek(source, i + 1) == '*') {
-      i = _skipBlockComment(source, i);
+      i = _skipNestedBlockComment(source, i);
       continue;
     }
     return i;

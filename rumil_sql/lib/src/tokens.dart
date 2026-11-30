@@ -213,8 +213,11 @@ enum SqlSyn {
   /// An alias: `AS name` or a bare name.
   alias,
 
-  /// `*`
+  /// `*` or `qualifier.*`, with an optional `EXCEPT (...)` clause.
   starExpr,
+
+  /// `EXCEPT (name, ...)` on a star.
+  exceptClause,
 
   /// `( expr )`
   parenExpr,
@@ -257,6 +260,9 @@ enum SqlSyn {
 
   /// `CAST ( expr AS type )` or `expr :: type`
   castExpr,
+
+  /// `expr COLLATE name`
+  collateExpr,
 
   /// A type name with optional numeric parameters.
   typeName,

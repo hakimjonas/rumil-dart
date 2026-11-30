@@ -46,14 +46,14 @@ One statement per input, optional trailing `;`.
 |---|---|
 | Statement | `queryBody [ORDER BY item, ...] [LIMIT (ALL \| expr)]` |
 | Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body` |
-| Select item | `*`, `qualifiedName.*`, `expr [[AS] alias]` |
+| Select item | `*`, `qualifiedName.*`, either with `EXCEPT (name, ...)`, and `expr [[AS] alias]` |
 | Relation | table, `(query)`, `(relation)`, `VALUES` inline table, or table function; `[NATURAL] [INNER \| CROSS \| LEFT \| RIGHT \| FULL \| SEMI \| ANTI] JOIN` with `ON` or `USING`; aliases with optional column lists; comma-separated relation lists; `LATERAL` |
-| Expression | literals, column references, function calls, parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `functionCall OVER (...)` |
+| Expression | literals, column references, function calls, parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `expr COLLATE name`, `functionCall OVER (...)` |
 | Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, and `INTERVAL` values with units or a `TO` range |
-| Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, and other identifiers with optional numeric parameters |
+| Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, and other identifiers with optional numeric parameters |
 | Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
-Out of scope in this increment: CTEs, `SELECT * EXCEPT (columns)`,
+Out of scope in this increment: CTEs, pipe operators (`|>`), DDL collation,
 `fromStatement`, `CLUSTER BY`/`DISTRIBUTE BY`/`SORT BY`/`OFFSET`, the legacy
 set-operation precedence, `PIVOT`/`UNPIVOT`, `LATERAL VIEW`, `TABLESAMPLE`,
 `QUALIFY`, `NEAREST BY`, higher-order functions and lambdas,

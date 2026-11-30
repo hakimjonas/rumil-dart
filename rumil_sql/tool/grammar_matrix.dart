@@ -120,7 +120,7 @@ const Map<String, int> _implementedAlternatives = {
   'booleanExpression': 5,
   'predicate': 5,
   'valueExpression': 9,
-  'primaryExpression': 10,
+  'primaryExpression': 11,
   'literalType': 6,
   'constant': 6,
   'comparisonOperator': 8,
