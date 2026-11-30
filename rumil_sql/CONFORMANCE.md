@@ -115,7 +115,7 @@ false reject is the reverse.
 | other | 743 | 695 | 48 | 0 | 48 | 0 | 695 | 6.46% |
 | total | 16551 | 16278 | 273 | 9598 | 273 | 0 | 6680 | 59.64% |
 
-SELECT acceptance is 9,697 of 12,134 (79.9%) and parity is 80.60%: the 99
+SELECT acceptance is 9,598 of 12,134 (79.1%) and parity is 80.60%: the 99
 former false accepts are now true rejects and the true accepts did not change.
 The query class (SELECT and WITH) is 9,598 true accepts and 186 true rejects of
 12,410, a parity of 78.84%; WITH contributes 4 true rejects and 272 false
@@ -801,14 +801,15 @@ agreement with two third-party parsers, not with Spark. This increment replaces
 it with Spark's recorded parser outcomes. The differential remains as a
 cross-check and carries no threshold.
 
-The L0 tables are unchanged: 18,836 statements; 9,697 `Success`, 2,437
-`Partial`, 276 `Failure`, and 6,426 skipped. The L0 checks remain zero. The
+The L0 table after increment 4: 18,836 statements; 9,598 `Success`, 2,532
+`Partial`, 280 `Failure`, and 6,426 skipped. The L0 checks remain zero. The
 statement SHA-256 remains
 `3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2`.
 
 Increments 1-3 moved SELECT acceptance from 6,888 to 9,697 statements. The
-subquery increment moved it from 9,172 to 9,697. Those numbers are acceptance
-rates, not parity; the oracle tables above are the primary measure.
+subquery increment moved it from 9,172 to 9,697. Increment 4 moved it to 9,598
+because the 99 false accepts are no longer `Success`. Those numbers are
+acceptance rates, not parity; the oracle tables above are the primary measure.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,
