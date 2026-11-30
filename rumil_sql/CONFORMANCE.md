@@ -205,11 +205,11 @@ The API break is deliberate: `SqlParsed.ast` is `SqlQuery?`; `SqlSubquery`,
 `lowerDocument` returns `SqlQuery?`; `lowerStatement` is replaced by
 `lowerQuery`. Every consumer, test, and the measurement tool were updated.
 
-Set-operation delta: the `set operation` cause fell from 404 to 19. The 19 are
-`SELECT * EXCEPT (columns)` star clauses, which are a separate expression
-feature, not set operations. Another 298 false rejects contain a set-operation
-keyword because the statement also needs a CTE, `COLLATE`, star `EXCEPT`, or
-another missing feature; those are secondary gaps, listed below.
+Set-operation delta: the `set operation` cause fell from 404 to 10. The 10 are
+pipe operators (`table t |> ...`), not set operations. The 19 star `EXCEPT`
+cases were fixed in increment 6. Another 269 false rejects contain a
+set-operation keyword because the statement also needs a CTE, a pipe operator,
+or another missing feature; those are secondary gaps, listed below.
 
 Nested block comments now follow Spark's nesting rule. A closed nested comment
 is one trivia token and parses; an unclosed outer comment fails at its opener
