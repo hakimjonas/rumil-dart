@@ -44,7 +44,8 @@ One statement per input, optional trailing `;`.
 
 | Part | Forms |
 |---|---|
-| Statement | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr] [ORDER BY item, ...] [LIMIT (ALL \| expr)]` |
+| Statement | `queryBody [ORDER BY item, ...] [LIMIT (ALL \| expr)]` |
+| Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body` |
 | Select item | `*`, `qualifiedName.*`, `expr [[AS] alias]` |
 | Relation | table, `(query)`, `(relation)`, `VALUES` inline table, or table function; `[NATURAL] [INNER \| CROSS \| LEFT \| RIGHT \| FULL \| SEMI \| ANTI] JOIN` with `ON` or `USING`; aliases with optional column lists; comma-separated relation lists; `LATERAL` |
 | Expression | literals, column references, function calls, parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `functionCall OVER (...)` |
@@ -52,12 +53,14 @@ One statement per input, optional trailing `;`.
 | Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, and other identifiers with optional numeric parameters |
 | Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
-Out of scope in this increment: CTEs, set operations, `PIVOT`/`UNPIVOT`,
-`LATERAL VIEW`, `TABLESAMPLE`, `QUALIFY`, `NEAREST BY`, higher-order functions
-and lambdas, `ARRAY`/`MAP`/`STRUCT` constructors, `LIKE`/`ILIKE`
-`ANY`/`SOME`/`ALL`, binary hex literals, interval arithmetic semantics,
-timezone conversion, DDL, DML, and Databricks commands. `GROUP BY ALL` is
-Databricks-only and is not in Spark 4.2.1; it is not implemented.
+Out of scope in this increment: CTEs, `SELECT * EXCEPT (columns)`,
+`fromStatement`, `CLUSTER BY`/`DISTRIBUTE BY`/`SORT BY`/`OFFSET`, the legacy
+set-operation precedence, `PIVOT`/`UNPIVOT`, `LATERAL VIEW`, `TABLESAMPLE`,
+`QUALIFY`, `NEAREST BY`, higher-order functions and lambdas,
+`ARRAY`/`MAP`/`STRUCT` constructors, `LIKE`/`ILIKE` `ANY`/`SOME`/`ALL`, binary
+hex literals, interval arithmetic semantics, timezone conversion, DDL, DML
+statements, and Databricks commands. `GROUP BY ALL` is Databricks-only and is
+not in Spark 4.2.1; it is not implemented.
 
 ## Tree shape
 

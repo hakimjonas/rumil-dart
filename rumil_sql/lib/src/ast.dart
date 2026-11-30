@@ -5,8 +5,9 @@
 /// decoded (backticks stripped, doubled backticks unescaped), and clause
 /// order is fixed by the node shapes rather than by source position.
 ///
-/// The subset is the one in `SPIKE.md`: one SELECT statement, no joins, no
-/// set operations, no CTEs, no subqueries in expressions.
+/// The subset is the one in `SPIKE.md`: one query, with SELECT bodies, set
+/// operations, joins, subqueries, and the query-level organization. CTEs and
+/// the other statement classes are out.
 library;
 
 /// The SQL dialect a parse was requested for.
@@ -436,7 +437,7 @@ final class SqlInSubquery extends SqlExpression {
   final SqlExpression operand;
 
   /// The subquery.
-  final SqlSelect query;
+  final SqlQuery query;
 
   /// Whether the test is negated.
   final bool negated;
@@ -451,7 +452,7 @@ final class SqlInSubquery extends SqlExpression {
 /// `EXISTS (query)`.
 final class SqlExists extends SqlExpression {
   /// The subquery.
-  final SqlSelect query;
+  final SqlQuery query;
 
   /// Creates an EXISTS test.
   const SqlExists(this.query);
@@ -463,7 +464,7 @@ final class SqlExists extends SqlExpression {
 /// `(query)` in an expression position.
 final class SqlScalarSubquery extends SqlExpression {
   /// The subquery.
-  final SqlSelect query;
+  final SqlQuery query;
 
   /// Creates a scalar subquery.
   const SqlScalarSubquery(this.query);
@@ -710,7 +711,7 @@ final class SqlTable extends SqlRelation {
 /// A parenthesized query used as a relation.
 final class SqlSubquery extends SqlRelation {
   /// The subquery.
-  final SqlSelect query;
+  final SqlQuery query;
 
   @override
   final SqlTableAlias? alias;
@@ -886,7 +887,7 @@ final class SqlFrom {
   String toString() => 'SqlFrom($relations)';
 }
 
-/// The `LIMIT` clause of a SELECT statement.
+/// The `LIMIT` clause of a query.
 sealed class SqlLimit {
   /// Allows subclass construction.
   const SqlLimit();
@@ -913,8 +914,118 @@ final class SqlLimitExpression extends SqlLimit {
   String toString() => 'SqlLimitExpression($expression)';
 }
 
-/// A SELECT statement.
-final class SqlSelect {
+/// A query: a body plus the query-level ORDER BY and LIMIT.
+final class SqlQuery {
+  /// The query body.
+  final SqlQueryBody body;
+
+  /// The ORDER BY keys, in source order.
+  final List<SqlSortKey> orderBy;
+
+  /// The LIMIT clause, or null.
+  final SqlLimit? limit;
+
+  /// The dialect this query was parsed for.
+  final SqlDialect dialect;
+
+  /// Creates a query.
+  const SqlQuery({
+    required this.body,
+    required this.dialect,
+    this.orderBy = const [],
+    this.limit,
+  });
+
+  @override
+  String toString() =>
+      'SqlQuery(body: $body, orderBy: $orderBy, limit: $limit)';
+}
+
+/// A query body: a SELECT, a set operation, a TABLE, an inline table, or a
+/// parenthesized query.
+sealed class SqlQueryBody {
+  /// Allows subclass construction.
+  const SqlQueryBody();
+}
+
+/// The body of a `TABLE name` query.
+final class SqlTableQuery extends SqlQueryBody {
+  /// The table name.
+  final SqlName name;
+
+  /// Creates a table query.
+  const SqlTableQuery(this.name);
+
+  @override
+  String toString() => 'SqlTableQuery(${name.joined})';
+}
+
+/// The body of a `VALUES (...), (...)` query.
+final class SqlInlineTableQuery extends SqlQueryBody {
+  /// The rows, each a list of column expressions, in source order.
+  final List<List<SqlExpression>> rows;
+
+  /// The table alias, or null.
+  final SqlTableAlias? alias;
+
+  /// Creates an inline-table query.
+  const SqlInlineTableQuery(this.rows, [this.alias]);
+
+  @override
+  String toString() =>
+      alias == null
+          ? 'SqlInlineTableQuery($rows)'
+          : 'SqlInlineTableQuery($rows AS $alias)';
+}
+
+/// A parenthesized query used as a set-operation operand.
+final class SqlParenthesizedQuery extends SqlQueryBody {
+  /// The nested query, including its own ORDER BY and LIMIT.
+  final SqlQuery query;
+
+  /// Creates a parenthesized query body.
+  const SqlParenthesizedQuery(this.query);
+
+  @override
+  String toString() => 'SqlParenthesizedQuery($query)';
+}
+
+/// The kind of a set operation.
+enum SqlSetOperationKind {
+  /// `UNION`.
+  union,
+
+  /// `INTERSECT`.
+  intersect,
+
+  /// `EXCEPT` or `SETMINUS`.
+  except,
+}
+
+/// A set operation: two query bodies, the kind, and the quantifier.
+final class SqlSetOperation extends SqlQueryBody {
+  /// The set-operation kind.
+  final SqlSetOperationKind kind;
+
+  /// Whether `ALL` was written; absent or `DISTINCT` is false.
+  final bool all;
+
+  /// The left operand.
+  final SqlQueryBody left;
+
+  /// The right operand.
+  final SqlQueryBody right;
+
+  /// Creates a set operation.
+  const SqlSetOperation(this.kind, this.left, this.right, {this.all = false});
+
+  @override
+  String toString() =>
+      'SqlSetOperation(${kind.name}${all ? ' ALL' : ''}, $left, $right)';
+}
+
+/// A SELECT query body.
+final class SqlSelect extends SqlQueryBody {
   /// The `SELECT` quantifier: none, `ALL`, or `DISTINCT`.
   final SqlQuantifier quantifier;
 
@@ -933,31 +1044,18 @@ final class SqlSelect {
   /// The HAVING condition, or null.
   final SqlExpression? having;
 
-  /// The ORDER BY keys, in source order.
-  final List<SqlSortKey> orderBy;
-
-  /// The LIMIT clause, or null.
-  final SqlLimit? limit;
-
-  /// The dialect this statement was parsed for.
-  final SqlDialect dialect;
-
-  /// Creates a statement.
+  /// Creates a SELECT body.
   const SqlSelect({
-    required this.dialect,
     this.quantifier = SqlQuantifier.none,
     this.items = const [],
     this.from,
     this.where,
     this.groupBy = const [],
     this.having,
-    this.orderBy = const [],
-    this.limit,
   });
 
   @override
   String toString() =>
       'SqlSelect(quantifier: $quantifier, items: $items, '
-      'from: $from, where: $where, groupBy: $groupBy, having: $having, '
-      'orderBy: $orderBy, limit: $limit)';
+      'from: $from, where: $where, groupBy: $groupBy, having: $having)';
 }

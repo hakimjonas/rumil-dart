@@ -92,6 +92,7 @@ const Set<String> aliasStopWords = {
   'left',
   'like',
   'limit',
+  'minus',
   'natural',
   'not',
   'offset',

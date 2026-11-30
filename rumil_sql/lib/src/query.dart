@@ -1,15 +1,24 @@
 /// Query grammar for the Spark SQL subset.
 ///
-/// One SELECT statement per input, with the clause set in `SPIKE.md`:
+/// One query per input, with the clause set in `SPIKE.md`:
 ///
 /// ```text
-/// query    := SELECT [ALL | DISTINCT] item (',' item)* [FROM relation]
-///               [WHERE expr] [GROUP BY expr (',' expr)*]
-///               [HAVING expr] [ORDER BY orderItem (',' orderItem)*]
+/// query    := queryBody [ORDER BY orderItem (',' orderItem)*]
 ///               [LIMIT (ALL | expr)]
+/// queryBody:= queryPrimary
+///           | queryBody (UNION | EXCEPT | MINUS) [ALL | DISTINCT] queryBody
+///           | queryBody INTERSECT [ALL | DISTINCT] queryBody
+/// queryPrimary := SELECT [ALL | DISTINCT] item (',' item)* [FROM relation]
+///                    [WHERE expr] [GROUP BY expr (',' expr)*] [HAVING expr]
+///               | TABLE name
+///               | VALUES expression (',' expression)* [tableAlias]
+///               | '(' query ')'
 /// item     := '*' | qualifiedName '.' '*' | expr [[AS] alias]
 /// relation := qualifiedName [[AS] alias] | '(' query ')' [[AS] alias]
 /// ```
+///
+/// `INTERSECT` binds tighter than `UNION`/`EXCEPT`; the lower level is
+/// left-associative. The legacy precedence configuration is out of scope.
 ///
 /// Recovery has two boundaries. A select item or function argument that
 /// fails is skipped to the next `,` `)` `;` or clause keyword and wrapped in
@@ -53,16 +62,93 @@ final class SqlGrammar {
     ),
   ]);
 
-  /// A SELECT statement, including its clause list.
-  late final SqlGreenParser query = sqlNode(SqlSyn.statement, [
+  /// A query: a query body and the query-level organization.
+  late final SqlGreenParser query = sqlNode(SqlSyn.query, [
+    singlePart(queryBody),
+    singlePart(queryOrganization),
+  ]);
+
+  /// The query body: set operations over query primaries.
+  late final SqlGreenParser queryBody = _setOpChain(_intersectTerm, const [
+    'union',
+    'except',
+    'minus',
+  ], _intersectTerm);
+
+  /// `INTERSECT` binds tighter than `UNION` and `EXCEPT`.
+  late final SqlGreenParser _intersectTerm = _setOpChain(queryPrimary, const [
+    'intersect',
+  ], queryPrimary);
+
+  /// A SELECT, `TABLE name`, inline table, or parenthesized query.
+  late final SqlGreenParser queryPrimary =
+      selectBody | tableQuery | _inlineTable | parenQuery;
+
+  /// A SELECT body, without the query-level organization.
+  late final SqlGreenParser selectBody = sqlNode(SqlSyn.statement, [
     singlePart(selectClause),
     optionalPart(fromClause),
     optionalPart(whereClause),
     optionalPart(groupByClause),
     optionalPart(havingClause),
-    optionalPart(orderByClause),
-    optionalPart(limitClause),
   ]);
+
+  /// `ORDER BY ...` and `LIMIT ...` at the query level.
+  late final SqlGreenParser queryOrganization = sqlNode(
+    SqlSyn.queryOrganization,
+    [optionalPart(orderByClause), optionalPart(limitClause)],
+  );
+
+  /// `TABLE name`.
+  late final SqlGreenParser tableQuery = sqlNode(SqlSyn.tableQuery, [
+    singlePart(_keyword('table')),
+    singlePart(expressions.qualifiedNameParser),
+  ]);
+
+  /// `( query )`, with the nested query's own organization.
+  late final SqlGreenParser parenQuery = sqlNode(SqlSyn.parenQuery, [
+    singlePart(symbolToken('(')),
+    singlePart(defer<ParseError, SqlGreen>(() => query)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  SqlGreenParser _setOpChain(
+    SqlGreenParser operand,
+    List<String> words,
+    SqlGreenParser right,
+  ) => operand.flatMap(
+    (first) => _setOpTail(words, right).many.map((tails) {
+      var node = first;
+      for (final tail in tails) {
+        node = tail(node);
+      }
+      return node;
+    }),
+  );
+
+  Parser<ParseError, SqlGreen Function(SqlGreen)> _setOpTail(
+    List<String> words,
+    SqlGreenParser right,
+  ) {
+    SqlGreenParser? operator;
+    for (final word in words) {
+      final branch = _keyword(word);
+      operator = operator == null ? branch : operator | branch;
+    }
+    return operator!
+        .zip(_setQuantifier.optional)
+        .flatMap(
+          (pair) => right.map(
+            (rhs) =>
+                (SqlGreen left) => GreenTree<SqlTok, SqlSyn>(
+                  SqlSyn.setOperation,
+                  [left, pair.$1, if (pair.$2 != null) pair.$2!, rhs],
+                ),
+          ),
+        );
+  }
+
+  SqlGreenParser get _setQuantifier => _keyword('all') | _keyword('distinct');
 
   /// `SELECT [ALL | DISTINCT] item, ...`
   late final SqlGreenParser selectClause = sqlNode(SqlSyn.selectClause, [

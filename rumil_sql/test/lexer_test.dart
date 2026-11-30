@@ -20,7 +20,8 @@ void main() {
       for (final keyword in ['SELECT', 'select', 'SeLeCt']) {
         final parsed = parseOk('$keyword 1');
         final document = parsed.green as GreenTree<SqlTok, SqlSyn>;
-        final statement = document.children.first as GreenTree<SqlTok, SqlSyn>;
+        final query = document.children.first as GreenTree<SqlTok, SqlSyn>;
+        final statement = query.children.first as GreenTree<SqlTok, SqlSyn>;
         final selectClause =
             statement.children.first as GreenTree<SqlTok, SqlSyn>;
         final lexeme = selectClause.children.first as GreenTree<SqlTok, SqlSyn>;
@@ -41,10 +42,10 @@ void main() {
     test('nonReserved words work as identifiers', () {
       final parsed = parseOk('SELECT from, date, key, value, year FROM t');
       final statement = parsed.ast!;
-      expect(statement.items, hasLength(5));
+      expect(statement.select.items, hasLength(5));
       expect(
         [
-          for (final item in statement.items)
+          for (final item in statement.select.items)
             if (item is SqlExpressionItem)
               (item.expression as SqlColumn).name.joined,
         ],
@@ -54,7 +55,7 @@ void main() {
 
     test('a keyword must match as a whole word', () {
       // `selected` is a name, not SELECT plus `ed`.
-      expect(parseOk('SELECT selected').ast!.items, hasLength(1));
+      expect(parseOk('SELECT selected').ast!.select.items, hasLength(1));
     });
   });
 
@@ -68,7 +69,8 @@ void main() {
 
     test('doubled backticks decode to one backtick in the AST', () {
       final parsed = parseOk('SELECT `a``b` FROM t');
-      final column = (parsed.ast!.items.single as SqlExpressionItem).expression;
+      final column =
+          (parsed.ast!.select.items.single as SqlExpressionItem).expression;
       expect(column, isA<SqlColumn>());
       expect((column as SqlColumn).name.joined, 'a`b');
     });
@@ -94,7 +96,7 @@ void main() {
     test('doubled quote escape decodes to one quote', () {
       final parsed = parseOk("SELECT 'it''s'");
       final literal =
-          (parsed.ast!.items.single as SqlExpressionItem).expression;
+          (parsed.ast!.select.items.single as SqlExpressionItem).expression;
       expect(literal, isA<SqlString>());
       expect((literal as SqlString).value, "it's");
     });
@@ -102,21 +104,21 @@ void main() {
     test(r'backslash quote escape decodes to one quote', () {
       final parsed = parseOk(r"SELECT 'it\'s'");
       final literal =
-          (parsed.ast!.items.single as SqlExpressionItem).expression;
+          (parsed.ast!.select.items.single as SqlExpressionItem).expression;
       expect((literal as SqlString).value, "it's");
     });
 
     test(r'\n decodes to a newline', () {
       final parsed = parseOk(r"SELECT 'a\nb'");
       final literal =
-          (parsed.ast!.items.single as SqlExpressionItem).expression;
+          (parsed.ast!.select.items.single as SqlExpressionItem).expression;
       expect((literal as SqlString).value, 'a\nb');
     });
 
     test('raw strings keep backslashes verbatim', () {
       final parsed = parseOk(r"SELECT R'a\nb'");
       final literal =
-          (parsed.ast!.items.single as SqlExpressionItem).expression;
+          (parsed.ast!.select.items.single as SqlExpressionItem).expression;
       expect((literal as SqlString).value, r'a\nb');
     });
 
@@ -147,6 +149,26 @@ void main() {
       // TODO(sql-spike): hints need their own kind before they can be kept
       // as structure. The spike keeps them lossless as comments.
       expect(kindsOf('/*+ BROADCAST(t) */'), [SqlTok.blockComment]);
+    });
+
+    test('nested block comments are one token', () {
+      final tokens = lexOk('/* a /* b */ c */');
+      expect(tokens.single.kind, SqlTok.blockComment);
+      expect(tokens.single.text, '/* a /* b */ c */');
+    });
+
+    test('a closed nested comment parses', () {
+      const source = 'SELECT 1 /* a /* b */ c */';
+      final parsed = parseOk(source);
+      expect(GreenNodeOps.toSource(parsed.green), source);
+    });
+
+    test('an unclosed nested comment fails at the opener', () {
+      final result = parseSql('SELECT 1 /* a /* b */');
+      expect(result, isA<Failure<ParseError, SqlParsed>>());
+      final failure = result as Failure<ParseError, SqlParsed>;
+      expect(failure.errors, isNotEmpty);
+      expect(failure.errors.first.location.offset, 9);
     });
 
     test('comment markers appear in the green tree and round-trip', () {

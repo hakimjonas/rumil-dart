@@ -16,7 +16,7 @@ SqlParsed parseOk(String source) {
 /// The single item of a one-item select, as an expression.
 SqlExpression onlyExpression(String source) {
   final parsed = parseOk(source);
-  final items = parsed.ast!.items;
+  final items = parsed.ast!.select.items;
   expect(items, hasLength(1));
   final item = items.single;
   expect(item, isA<SqlExpressionItem>());
@@ -29,3 +29,12 @@ SqlExpression firstExpression(SqlSelect statement) {
   expect(item, isA<SqlExpressionItem>());
   return (item as SqlExpressionItem).expression;
 }
+
+/// A test-only view of a query body as a SELECT.
+extension QueryTestView on SqlQuery {
+  /// The body, cast to [SqlSelect].
+  SqlSelect get select => body as SqlSelect;
+}
+
+/// The body of a parsed query as a SELECT.
+SqlSelect selectOf(SqlParsed parsed) => parsed.ast!.select;

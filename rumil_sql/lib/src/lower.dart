@@ -1,7 +1,7 @@
 /// Lowering from the green tree to the typed AST.
 ///
 /// The green tree is the source of truth: this file walks it and builds
-/// [SqlSelect]. It contains no grammar of its own, so a node that does not
+/// [SqlQuery]. It contains no grammar of its own, so a node that does not
 /// have the shape the parser produces lowers to null instead of being
 /// reinterpreted.
 ///
@@ -74,28 +74,94 @@ String? firstTextOfKind(List<SqlGreen> nodes, SqlTok kind) {
   return null;
 }
 
-/// Lower one document to a statement, or null if the tree does not contain
-/// a well-formed statement.
-SqlSelect? lowerDocument(SqlGreen document, SqlDialect dialect) {
-  final statement = firstOfKind(childrenOf(document), SqlSyn.statement);
-  return statement == null ? null : lowerStatement(statement, dialect);
+/// Lower one document to a query, or null if the tree does not contain a
+/// well-formed query.
+SqlQuery? lowerDocument(SqlGreen document, SqlDialect dialect) {
+  final query = firstOfKind(childrenOf(document), SqlSyn.query);
+  return query == null ? null : lowerQuery(query, dialect);
 }
 
-/// Lower a `statement` node.
-SqlSelect? lowerStatement(SqlGreen statement, SqlDialect dialect) {
+/// Lower a `query` node: a body plus the query-level organization.
+SqlQuery? lowerQuery(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final bodyNode = children.isEmpty ? null : children.first;
+  final body = bodyNode == null ? null : _lowerQueryBody(bodyNode, dialect);
+  if (body == null) return null;
+  final organization = firstOfKind(children, SqlSyn.queryOrganization);
+  final organizationChildren =
+      organization == null ? const <SqlGreen>[] : childrenOf(organization);
+  return SqlQuery(
+    body: body,
+    dialect: dialect,
+    orderBy: _lowerSortKeys(organizationChildren, dialect),
+    limit: _lowerLimit(organizationChildren, dialect),
+  );
+}
+
+SqlQueryBody? _lowerQueryBody(SqlGreen node, SqlDialect dialect) {
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.statement:
+      return _lowerSelectBody(node, dialect);
+    case SqlSyn.setOperation:
+      return _lowerSetOperation(node, dialect);
+    case SqlSyn.tableQuery:
+      final name = firstOfKind(childrenOf(node), SqlSyn.qualifiedName);
+      final lowered = name == null ? null : _lowerName(name);
+      return lowered == null ? null : SqlTableQuery(lowered);
+    case SqlSyn.inlineTable:
+      final table = _lowerInlineTable(node, dialect);
+      return table == null
+          ? null
+          : SqlInlineTableQuery(table.rows, table.alias);
+    case SqlSyn.parenQuery:
+      final query = firstOfKind(childrenOf(node), SqlSyn.query);
+      final lowered = query == null ? null : lowerQuery(query, dialect);
+      return lowered == null ? null : SqlParenthesizedQuery(lowered);
+    default:
+      return null;
+  }
+}
+
+SqlSetOperation? _lowerSetOperation(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final bodies = <SqlGreen>[];
+  SqlSetOperationKind? kind;
+  for (final child in children) {
+    final childKind = syntaxKindOf(child);
+    if (childKind == SqlSyn.statement ||
+        childKind == SqlSyn.setOperation ||
+        childKind == SqlSyn.tableQuery ||
+        childKind == SqlSyn.inlineTable ||
+        childKind == SqlSyn.parenQuery) {
+      bodies.add(child);
+      continue;
+    }
+    final text = significantText(child)?.toLowerCase();
+    kind ??= switch (text) {
+      'union' => SqlSetOperationKind.union,
+      'intersect' => SqlSetOperationKind.intersect,
+      'except' || 'minus' => SqlSetOperationKind.except,
+      _ => null,
+    };
+  }
+  if (bodies.length < 2 || kind == null) return null;
+  final left = _lowerQueryBody(bodies[0], dialect);
+  final right = _lowerQueryBody(bodies[1], dialect);
+  if (left == null || right == null) return null;
+  return SqlSetOperation(kind, left, right, all: hasKeyword(children, 'all'));
+}
+
+SqlSelect? _lowerSelectBody(SqlGreen statement, SqlDialect dialect) {
   final clauses = childrenOf(statement);
   final select = firstOfKind(clauses, SqlSyn.selectClause);
   if (select == null) return null;
   return SqlSelect(
-    dialect: dialect,
     quantifier: _lowerQuantifier(select),
     items: _lowerSelectItems(select, dialect),
     from: _lowerFrom(clauses, dialect),
     where: _lowerClauseExpression(clauses, SqlSyn.whereClause, dialect),
     groupBy: _lowerClauseExpressions(clauses, SqlSyn.groupByClause, dialect),
     having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
-    orderBy: _lowerSortKeys(clauses, dialect),
-    limit: _lowerLimit(clauses, dialect),
   );
 }
 
@@ -203,9 +269,9 @@ SqlRelation? _lowerRelationPrimary(SqlGreen node, SqlDialect dialect) {
   if (inline != null) return _lowerInlineTable(inline, dialect);
   final function = firstOfKind(children, SqlSyn.tableFunction);
   if (function != null) return _lowerTableFunction(function, dialect);
-  final statement = firstOfKind(children, SqlSyn.statement);
-  if (statement != null) {
-    final subquery = lowerStatement(statement, dialect);
+  final query = firstOfKind(children, SqlSyn.query);
+  if (query != null) {
+    final subquery = lowerQuery(query, dialect);
     return subquery == null
         ? null
         : SqlSubquery(subquery, _lowerTableAlias(children));
@@ -452,15 +518,13 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
         negated: hasKeyword(children, 'not'),
       );
     case SqlSyn.existsExpr:
-      final queryNode = firstOfKind(children, SqlSyn.statement);
-      final query =
-          queryNode == null ? null : lowerStatement(queryNode, dialect);
+      final queryNode = firstOfKind(children, SqlSyn.query);
+      final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
       return query == null ? null : SqlExists(query);
     case SqlSyn.inSubquery:
       final operand = _lowerFirstExpression(children, dialect);
-      final queryNode = firstOfKind(children, SqlSyn.statement);
-      final query =
-          queryNode == null ? null : lowerStatement(queryNode, dialect);
+      final queryNode = firstOfKind(children, SqlSyn.query);
+      final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
       if (operand == null || query == null) return null;
       return SqlInSubquery(
         operand,
@@ -468,9 +532,8 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
         negated: hasKeyword(children, 'not'),
       );
     case SqlSyn.scalarSubquery:
-      final queryNode = firstOfKind(children, SqlSyn.statement);
-      final query =
-          queryNode == null ? null : lowerStatement(queryNode, dialect);
+      final queryNode = firstOfKind(children, SqlSyn.query);
+      final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
       return query == null ? null : SqlScalarSubquery(query);
     case SqlSyn.likeExpr:
       final operand = _lowerFirstExpression(children, dialect);

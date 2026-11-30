@@ -61,16 +61,28 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   }
   if (value is SqlName) return value.parts.length;
   if (value is SqlType) return 1 + value.parameters.length;
+  if (value is SqlQuery) {
+    return 1 +
+        astNodes(value.body) +
+        astNodes(value.orderBy) +
+        astNodes(value.limit);
+  }
   if (value is SqlSelect) {
     return 1 +
         astNodes(value.items) +
         astNodes(value.from) +
         astNodes(value.where) +
         astNodes(value.groupBy) +
-        astNodes(value.having) +
-        astNodes(value.orderBy) +
-        astNodes(value.limit);
+        astNodes(value.having);
   }
+  if (value is SqlSetOperation) {
+    return 1 + astNodes(value.left) + astNodes(value.right);
+  }
+  if (value is SqlTableQuery) return 1 + astNodes(value.name);
+  if (value is SqlInlineTableQuery) {
+    return 1 + astNodes(value.rows) + astNodes(value.alias);
+  }
+  if (value is SqlParenthesizedQuery) return 1 + astNodes(value.query);
   if (value is SqlExpressionItem) {
     return 1 + astNodes(value.expression);
   }

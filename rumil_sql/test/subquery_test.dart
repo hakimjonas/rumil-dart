@@ -3,16 +3,17 @@ import 'package:test/test.dart';
 
 import 'helpers.dart';
 
-SqlExpression whereOf(String source) => parseOk(source).ast!.where!;
+SqlExpression whereOf(String source) => parseOk(source).ast!.select.where!;
 
-SqlExpression itemOf(String source) => firstExpression(parseOk(source).ast!);
+SqlExpression itemOf(String source) =>
+    firstExpression(selectOf(parseOk(source)));
 
 void main() {
   group('EXISTS', () {
     test('EXISTS in WHERE lowers to SqlExists', () {
       final node = whereOf('SELECT * FROM t WHERE EXISTS (SELECT 1)');
       expect(node, isA<SqlExists>());
-      expect((node as SqlExists).query.items, hasLength(1));
+      expect((node as SqlExists).query.select.items, hasLength(1));
     });
 
     test('NOT EXISTS wraps the exists expression', () {
@@ -30,14 +31,14 @@ void main() {
       final having =
           parseOk(
             'SELECT a FROM t GROUP BY a HAVING EXISTS (SELECT 1)',
-          ).ast!.having!;
+          ).ast!.select.having!;
       expect(having, isA<SqlExists>());
     });
 
     test('EXISTS in a join criterion', () {
       final statement =
           parseOk('SELECT * FROM t JOIN u ON EXISTS (SELECT 1)').ast!;
-      final join = statement.from!.relations.single as SqlJoin;
+      final join = statement.select.from!.relations.single as SqlJoin;
       expect(join.criteria!.on, isA<SqlExists>());
     });
   });
@@ -48,7 +49,7 @@ void main() {
           whereOf('SELECT * FROM t WHERE a IN (SELECT b FROM t)')
               as SqlInSubquery;
       expect(node.operand, isA<SqlColumn>());
-      expect(node.query.items, hasLength(1));
+      expect(node.query.select.items, hasLength(1));
       expect(node.negated, isFalse);
     });
 
@@ -78,7 +79,7 @@ void main() {
                 '(SELECT b FROM u JOIN v ON u.x = v.x)',
               )
               as SqlInSubquery;
-      expect(node.query.from!.relations.single, isA<SqlJoin>());
+      expect(node.query.select.from!.relations.single, isA<SqlJoin>());
     });
 
     test('a subquery may contain an inline table', () {
@@ -88,14 +89,14 @@ void main() {
                 '(SELECT x FROM VALUES (1) AS v(x))',
               )
               as SqlInSubquery;
-      expect(node.query.from!.relations.single, isA<SqlInlineTable>());
+      expect(node.query.select.from!.relations.single, isA<SqlInlineTable>());
     });
   });
 
   group('scalar subqueries', () {
     test('a scalar subquery with an alias', () {
       final statement = parseOk('SELECT (SELECT max(x) FROM t) AS m').ast!;
-      final item = statement.items.single as SqlExpressionItem;
+      final item = statement.select.items.single as SqlExpressionItem;
       expect(item.expression, isA<SqlScalarSubquery>());
       expect(item.alias, 'm');
     });
@@ -132,7 +133,7 @@ void main() {
                 '(SELECT 1 FROM u WHERE u.x = t.x)',
               )
               as SqlExists;
-      final predicate = node.query.where! as SqlBinary;
+      final predicate = node.query.select.where! as SqlBinary;
       expect((predicate.right as SqlColumn).name.joined, 't.x');
     });
 
@@ -143,7 +144,7 @@ void main() {
                 '(SELECT 1 FROM u WHERE u.x IN (SELECT x FROM v))',
               )
               as SqlExists;
-      expect(node.query.where, isA<SqlInSubquery>());
+      expect(node.query.select.where, isA<SqlInSubquery>());
     });
   });
 }

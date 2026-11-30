@@ -7,13 +7,22 @@ import 'helpers.dart';
 void main() {
   group('select clause', () {
     test('quantifier none, all, and distinct', () {
-      expect(parseOk('SELECT a FROM t').ast!.quantifier, SqlQuantifier.none);
-      expect(parseOk('SELECT ALL a FROM t').ast!.quantifier, SqlQuantifier.all);
       expect(
-        parseOk('SELECT DISTINCT a FROM t').ast!.quantifier,
+        parseOk('SELECT a FROM t').ast!.select.quantifier,
+        SqlQuantifier.none,
+      );
+      expect(
+        parseOk('SELECT ALL a FROM t').ast!.select.quantifier,
+        SqlQuantifier.all,
+      );
+      expect(
+        parseOk('SELECT DISTINCT a FROM t').ast!.select.quantifier,
         SqlQuantifier.distinct,
       );
-      expect(parseOk('SELECT DISTINCT a, b FROM t').ast!.items, hasLength(2));
+      expect(
+        parseOk('SELECT DISTINCT a, b FROM t').ast!.select.items,
+        hasLength(2),
+      );
     });
 
     test('a quantifier without a select item is not a success', () {
@@ -23,14 +32,14 @@ void main() {
 
     test('aliases with and without AS', () {
       final statement = parseOk('SELECT a AS x, b y FROM t').ast!;
-      expect((statement.items[0] as SqlExpressionItem).alias, 'x');
-      expect((statement.items[1] as SqlExpressionItem).alias, 'y');
+      expect((statement.select.items[0] as SqlExpressionItem).alias, 'x');
+      expect((statement.select.items[1] as SqlExpressionItem).alias, 'y');
     });
 
     test('an AS alias may be a word the bare alias stop set rejects', () {
       for (final word in ['where', 'join', 'from', 'order']) {
         final statement = parseOk('SELECT a AS $word FROM t').ast!;
-        final item = statement.items.single as SqlExpressionItem;
+        final item = statement.select.items.single as SqlExpressionItem;
         expect(item.alias, word, reason: 'AS $word');
       }
     });
@@ -41,50 +50,53 @@ void main() {
 
     test('bare star and qualified star items', () {
       final statement = parseOk('SELECT *, t.* FROM t').ast!;
-      expect(statement.items[0], isA<SqlStarItem>());
-      expect((statement.items[0] as SqlStarItem).qualifier, isNull);
-      expect((statement.items[1] as SqlStarItem).qualifier!.joined, 't');
+      expect(statement.select.items[0], isA<SqlStarItem>());
+      expect((statement.select.items[0] as SqlStarItem).qualifier, isNull);
+      expect((statement.select.items[1] as SqlStarItem).qualifier!.joined, 't');
     });
 
     test('a star item accepts no alias', () {
       // `SELECT * AS x` is not in the subset; the alias is left over.
-      expect(parseOk('SELECT *').ast!.items.single, isA<SqlStarItem>());
+      expect(parseOk('SELECT *').ast!.select.items.single, isA<SqlStarItem>());
     });
   });
 
   group('from clause', () {
     test('table with alias', () {
       final statement = parseOk('SELECT a FROM db.t AS x').ast!;
-      final table = statement.from!.relations.single as SqlTable;
+      final table = statement.select.from!.relations.single as SqlTable;
       expect(table.name.joined, 'db.t');
       expect(table.alias!.name, 'x');
     });
 
     test('bare alias on a table', () {
       final statement = parseOk('SELECT a FROM t x').ast!;
-      expect((statement.from!.relations.single as SqlTable).alias!.name, 'x');
+      expect(
+        (statement.select.from!.relations.single as SqlTable).alias!.name,
+        'x',
+      );
     });
 
     test('subquery relation with alias', () {
       final statement = parseOk('SELECT a FROM (SELECT b FROM t) q').ast!;
-      final subquery = statement.from!.relations.single as SqlSubquery;
+      final subquery = statement.select.from!.relations.single as SqlSubquery;
       expect(subquery.alias!.name, 'q');
-      expect(subquery.query.items, hasLength(1));
+      expect(subquery.query.select.items, hasLength(1));
     });
 
     test('nested subqueries', () {
       final statement =
           parseOk('SELECT * FROM (SELECT * FROM (SELECT 1) a) b').ast!;
-      final outer = statement.from!.relations.single as SqlSubquery;
+      final outer = statement.select.from!.relations.single as SqlSubquery;
       expect(outer.alias!.name, 'b');
       expect(
-        (outer.query.from!.relations.single as SqlSubquery).alias!.name,
+        (outer.query.select.from!.relations.single as SqlSubquery).alias!.name,
         'a',
       );
     });
 
     test('no from clause', () {
-      expect(parseOk('SELECT 1').ast!.from, isNull);
+      expect(parseOk('SELECT 1').ast!.select.from, isNull);
     });
   });
 
@@ -95,9 +107,9 @@ void main() {
             'SELECT a, count(*) AS n FROM t WHERE a > 1 '
             'GROUP BY a HAVING count(*) > 2 ORDER BY n DESC, a LIMIT 10',
           ).ast!;
-      expect(statement.where, isA<SqlBinary>());
-      expect(statement.groupBy, hasLength(1));
-      expect(statement.having, isNotNull);
+      expect(statement.select.where, isA<SqlBinary>());
+      expect(statement.select.groupBy, hasLength(1));
+      expect(statement.select.having, isNotNull);
       expect(statement.orderBy, hasLength(2));
       expect(statement.orderBy.first.direction, SqlSortDirection.descending);
       expect(statement.orderBy.last.direction, SqlSortDirection.unspecified);
@@ -123,14 +135,14 @@ void main() {
 
     test('group by accepts expression lists', () {
       final statement = parseOk('SELECT a FROM t GROUP BY a + 1, b').ast!;
-      expect(statement.groupBy, hasLength(2));
+      expect(statement.select.groupBy, hasLength(2));
     });
   });
 
   group('statement shape', () {
     test('a trailing semicolon is part of the document', () {
       final parsed = parseOk('SELECT 1;');
-      expect(parsed.ast!.items, hasLength(1));
+      expect(parsed.ast!.select.items, hasLength(1));
     });
 
     test('the dialect is recorded', () {
@@ -147,17 +159,17 @@ void main() {
 
     test('leading and trailing trivia round-trip', () {
       const source = '\n  -- hi\n  SELECT 1  -- bye\n  ';
-      expect(parseOk(source).ast!.items, hasLength(1));
+      expect(parseOk(source).ast!.select.items, hasLength(1));
     });
 
     test('keywords used as names in every clause', () {
       final statement =
           parseOk('SELECT value FROM key WHERE year > 1 GROUP BY month').ast!;
       expect(
-        (statement.items.single as SqlExpressionItem).expression,
+        (statement.select.items.single as SqlExpressionItem).expression,
         isA<SqlColumn>(),
       );
-      expect(statement.groupBy, hasLength(1));
+      expect(statement.select.groupBy, hasLength(1));
     });
   });
 }

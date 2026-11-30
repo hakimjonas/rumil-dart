@@ -115,15 +115,105 @@ SqlStatementClass classifyStatement(String text) {
     end++;
   }
   if (end == start) return SqlStatementClass.other;
-  return switch (text.substring(start, end).toUpperCase()) {
+  final first = text.substring(start, end).toUpperCase();
+  if (first == 'WITH') return _classifyWith(text, start);
+  return switch (first) {
     'SELECT' => SqlStatementClass.select,
-    'WITH' => SqlStatementClass.withCte,
     'CREATE' || 'ALTER' || 'DROP' => SqlStatementClass.ddl,
     'INSERT' || 'UPDATE' || 'DELETE' || 'MERGE' => SqlStatementClass.dml,
     'SET' => SqlStatementClass.set,
     'DESCRIBE' || 'SHOW' => SqlStatementClass.describe,
     _ => SqlStatementClass.other,
   };
+}
+
+/// Classifies a statement that starts with `WITH`.
+///
+/// The CTE list is skipped, then the first keyword of the main statement
+/// decides: `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE` is DML; a query after
+/// the CTEs stays `with`.
+SqlStatementClass _classifyWith(String text, int start) {
+  var i = _skipTrivia(text, start + 4);
+  final recursive = _readWord(text, i);
+  if (recursive.word.toLowerCase() == 'recursive') {
+    i = _skipTrivia(text, recursive.end);
+  }
+  while (true) {
+    i = _skipTrivia(text, i);
+    if (i >= text.length) return SqlStatementClass.withCte;
+    final name = _readWord(text, i);
+    if (name.end == i) return SqlStatementClass.withCte;
+    i = _skipTrivia(text, name.end);
+    if (i < text.length && text[i] == '(') {
+      i = _skipBalanced(text, i);
+      i = _skipTrivia(text, i);
+    }
+    // Skip `MAX RECURSION LEVEL <integer>` and an optional `AS`.
+    while (i < text.length && text[i] != '(') {
+      final word = _readWord(text, i);
+      if (word.end > i) {
+        i = _skipTrivia(text, word.end);
+      } else {
+        i++;
+      }
+    }
+    if (i >= text.length) return SqlStatementClass.withCte;
+    i = _skipBalanced(text, i);
+    i = _skipTrivia(text, i);
+    if (i < text.length && text[i] == ',') {
+      i = _skipTrivia(text, i + 1);
+      continue;
+    }
+    break;
+  }
+  i = _skipTrivia(text, i);
+  final main = _readWord(text, i).word.toUpperCase();
+  return switch (main) {
+    'INSERT' || 'UPDATE' || 'DELETE' || 'MERGE' => SqlStatementClass.dml,
+    _ => SqlStatementClass.withCte,
+  };
+}
+
+final class _Word {
+  const _Word(this.word, this.end);
+  final String word;
+  final int end;
+}
+
+_Word _readWord(String text, int offset) {
+  var end = offset;
+  while (end < text.length && _isWordChar(text[end])) {
+    end++;
+  }
+  return _Word(text.substring(offset, end), end);
+}
+
+int _skipBalanced(String text, int offset) {
+  var depth = 0;
+  var i = offset;
+  while (i < text.length) {
+    final char = text[i];
+    if (char == "'" || char == '"' || char == '`') {
+      i = _skipQuoted(text, i, char);
+      continue;
+    }
+    if (char == '-' && _peek(text, i + 1) == '-') {
+      i = _skipLineComment(text, i);
+      continue;
+    }
+    if (char == '/' && _peek(text, i + 1) == '*') {
+      i = _skipBlockComment(text, i);
+      continue;
+    }
+    if (char == '(') {
+      depth++;
+    } else if (char == ')') {
+      depth--;
+      if (depth == 0) return i + 1;
+    }
+    i++;
+  }
+  return text.length;
 }
 
 String? _peek(String source, int offset) =>

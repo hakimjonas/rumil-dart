@@ -140,6 +140,50 @@ void main() {
       );
     });
 
+    test('WITH ... INSERT, UPDATE, DELETE, and MERGE are DML', () {
+      for (final main in [
+        'INSERT INTO t SELECT 1',
+        'UPDATE t SET a = 1',
+        'DELETE FROM t',
+        'MERGE INTO t USING s ON t.a = s.a',
+      ]) {
+        expect(
+          classifyStatement('WITH c AS (SELECT 1) $main'),
+          SqlStatementClass.dml,
+          reason: main,
+        );
+      }
+    });
+
+    test('WITH ... SELECT stays WITH', () {
+      expect(
+        classifyStatement('WITH c AS (SELECT 1) SELECT * FROM c'),
+        SqlStatementClass.withCte,
+      );
+    });
+
+    test('WITH RECURSIVE, column lists, and nested parentheses', () {
+      expect(
+        classifyStatement(
+          'WITH RECURSIVE c(x) AS (SELECT 1), d AS (SELECT * FROM (SELECT 2) q) DELETE FROM t',
+        ),
+        SqlStatementClass.dml,
+      );
+      expect(
+        classifyStatement(
+          'WITH c(x) AS (SELECT 1), d(y) AS (SELECT 2) SELECT * FROM c',
+        ),
+        SqlStatementClass.withCte,
+      );
+    });
+
+    test('a keyword inside a CTE string does not decide the class', () {
+      expect(
+        classifyStatement("WITH c AS (SELECT 'INSERT' AS x) SELECT * FROM c"),
+        SqlStatementClass.withCte,
+      );
+    });
+
     test('query class contains SELECT and WITH', () {
       expect(SqlStatementClass.select.isQuery, isTrue);
       expect(SqlStatementClass.withCte.isQuery, isTrue);

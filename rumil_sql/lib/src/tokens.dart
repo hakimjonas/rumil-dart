@@ -126,8 +126,22 @@ enum SqlSyn {
   /// One lexeme: leading trivia children, then the significant token.
   token,
 
-  /// A SELECT statement: select clause, then the optional clauses in source
-  /// order.
+  /// A query: a query body and the query-level organization.
+  query,
+
+  /// The query-level `ORDER BY` and `LIMIT` clauses.
+  queryOrganization,
+
+  /// A set operation: left body, operator, optional quantifier, right body.
+  setOperation,
+
+  /// `TABLE name` as a query primary.
+  tableQuery,
+
+  /// A parenthesized query used as a set-operation operand.
+  parenQuery,
+
+  /// A SELECT body: select clause, then the optional clauses in source order.
   statement,
 
   /// `SELECT [DISTINCT] item, item, ...`

@@ -138,15 +138,18 @@ final Parser<ParseError, String> _lineCommentRun =
 /// comment. The spike consumes hints as ordinary block comments; hints need
 /// their own token kind and a grammar position before they can be
 /// preserved as structure.
-final Parser<ParseError, String> _blockCommentRun =
-    string('/*')
-        .skipThen(
-          string('*/').notFollowedBy
-              .skipThen(satisfy((_) => true, 'comment char'))
-              .skipMany,
-        )
-        .thenSkip(string('*/'))
-        .capture;
+final Parser<ParseError, String> _blockCommentRun = string('/*').flatMap(
+  (open) => _blockCommentBody.flatMap(
+    (body) => string('*/').map((close) => '$open$body$close'),
+  ),
+);
+
+final Parser<ParseError, String> _blockCommentBody = defer(() {
+  final element =
+      _blockCommentRun |
+      string('*/').notFollowedBy.skipThen(satisfy((_) => true, 'comment char'));
+  return element.many.map((parts) => parts.join());
+});
 
 final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _triviaToken =
     firstCharChoice<GreenToken<SqlTok, SqlSyn>>({

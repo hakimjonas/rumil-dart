@@ -41,7 +41,12 @@ void main() {
         expect(GreenNodeOps.toSource(parsed.green), source);
         expect(parsed.errors, isEmpty);
         expect(parsed.ast, isNotNull);
-        expect(parsed.ast!.items, isNotEmpty);
+        final body = parsed.ast!.body;
+        if (body is SqlSelect) {
+          expect(body.items, isNotEmpty);
+        } else {
+          expect(body, isA<SqlSetOperation>());
+        }
         expect(
           source.startsWith('-- Source: '),
           isTrue,

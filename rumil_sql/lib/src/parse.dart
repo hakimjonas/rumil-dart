@@ -30,12 +30,12 @@ final class SqlParsed {
   /// holds for every `Success` and `Partial` result.
   final SqlGreen green;
 
-  /// The lowered statement, or null when the parse was `Partial`.
+  /// The lowered query, or null when the parse was `Partial`.
   ///
   /// The AST is a second pass over [green]; it is not produced alongside it.
   /// A partial tree can contain recovery markers and missing tokens, so its
   /// AST is not offered rather than offered half-built.
-  final SqlSelect? ast;
+  final SqlQuery? ast;
 
   /// A position-aware view over [green].
   late final SqlRed red = RedTree<SqlTok, SqlSyn>(green, source);

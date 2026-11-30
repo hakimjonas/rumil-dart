@@ -126,7 +126,7 @@ void main() {
 
     test('a double-colon cast accepts the same type forms', () {
       final parsed = parseOk('SELECT x::TIME(3) WITHOUT TIME ZONE FROM t');
-      final item = parsed.ast!.items.single as SqlExpressionItem;
+      final item = parsed.ast!.select.items.single as SqlExpressionItem;
       final cast = item.expression as SqlCast;
       expect(cast.type.name, 'TIME');
       expect(cast.type.timePrecision, 3);
@@ -144,9 +144,9 @@ void main() {
     });
 
     test('from a table', () {
-      expect(parseOk('SELECT date FROM t').ast!.items, hasLength(1));
-      expect(parseOk('SELECT interval FROM t').ast!.items, hasLength(1));
-      expect(parseOk('SELECT date(x) FROM t').ast!.items, hasLength(1));
+      expect(parseOk('SELECT date FROM t').ast!.select.items, hasLength(1));
+      expect(parseOk('SELECT interval FROM t').ast!.select.items, hasLength(1));
+      expect(parseOk('SELECT date(x) FROM t').ast!.select.items, hasLength(1));
     });
   });
 }

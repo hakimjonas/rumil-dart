@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 import 'helpers.dart';
 
-SqlFrom from(String source) => parseOk(source).ast!.from!;
+SqlFrom from(String source) => parseOk(source).ast!.select.from!;
 
 SqlRelation onlyRelation(String source) => from(source).relations.single;
 

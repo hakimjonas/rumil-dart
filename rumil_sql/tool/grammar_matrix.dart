@@ -109,8 +109,8 @@ const Map<String, int> _implementedAlternatives = {
   'singleMultipartIdentifier': 1,
   'singleFunctionIdentifier': 1,
   'singleDataType': 1,
-  'queryTerm': 1,
-  'queryPrimary': 3,
+  'queryTerm': 3,
+  'queryPrimary': 4,
   'querySpecification': 1,
   'selectClause': 1,
   'setQuantifier': 2,
@@ -170,6 +170,8 @@ const Map<String, int> _implementedAlternatives = {
 /// Rules whose one alternative is only partly handled.
 const Set<String> _partialRules = {
   'query',
+  'queryTerm',
+  'queryPrimary',
   'queryOrganization',
   'querySpecification',
   'selectClause',
