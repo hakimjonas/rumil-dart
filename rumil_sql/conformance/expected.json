@@ -12,8 +12,8 @@
   "byClass": {
     "select": {
       "total": 12134,
-      "success": 7763,
-      "partial": 4371,
+      "success": 9172,
+      "partial": 2962,
       "failure": 0,
       "skipped": 0,
       "roundTripFailures": 0
@@ -69,8 +69,8 @@
   },
   "queryClass": {
     "total": 12410,
-    "success": 7763,
-    "partial": 4371,
+    "success": 9172,
+    "partial": 2962,
     "failure": 276,
     "skipped": 0,
     "roundTripFailures": 0
@@ -81,35 +81,31 @@
     "successWithErrors": 0
   },
   "partialBoundaries": {
-    "total": 4371,
+    "total": 2962,
     "top": [
       {
         "boundary": "end of input",
-        "count": 1392
-      },
-      {
-        "boundary": ",",
-        "count": 784
-      },
-      {
-        "boundary": "join",
-        "count": 700
-      },
-      {
-        "boundary": ")",
-        "count": 534
+        "count": 1558
       },
       {
         "boundary": "from",
-        "count": 232
+        "count": 212
       },
       {
-        "boundary": "union",
-        "count": 186
+        "boundary": ")",
+        "count": 209
+      },
+      {
+        "boundary": ",",
+        "count": 208
       },
       {
         "boundary": "skipped region",
-        "count": 184
+        "count": 199
+      },
+      {
+        "boundary": "union",
+        "count": 191
       },
       {
         "boundary": "group",
@@ -117,33 +113,29 @@
       },
       {
         "boundary": "where",
-        "count": 92
+        "count": 93
       },
       {
         "boundary": "except",
-        "count": 79
+        "count": 89
+      },
+      {
+        "boundary": "intersect",
+        "count": 32
       }
     ],
-    "other": 86
+    "other": 69
   },
   "partialReasons": {
-    "total": 4371,
+    "total": 2962,
     "top": [
       {
-        "label": "relation: relation",
-        "count": 1015
-      },
-      {
-        "label": "fromClause: join criteria",
-        "count": 718
-      },
-      {
         "label": "selectItem: )",
-        "count": 560
+        "count": 563
       },
       {
         "label": "functionCall: )",
-        "count": 415
+        "count": 435
       },
       {
         "label": "selectItem: expression",
@@ -151,35 +143,35 @@
       },
       {
         "label": "statement: set operation",
-        "count": 289
+        "count": 312
       },
       {
         "label": "groupByClause: expression",
-        "count": 200
-      },
-      {
-        "label": "whereClause: )",
-        "count": 188
+        "count": 248
       },
       {
         "label": "relation: )",
-        "count": 152
+        "count": 244
+      },
+      {
+        "label": "whereClause: )",
+        "count": 224
+      },
+      {
+        "label": "relation: relation",
+        "count": 157
       },
       {
         "label": "whereClause: expression",
-        "count": 135
-      },
-      {
-        "label": "fromClause: relation",
-        "count": 121
+        "count": 145
       },
       {
         "label": "fromClause: )",
-        "count": 84
+        "count": 85
       },
       {
         "label": "castExpr: )",
-        "count": 57
+        "count": 61
       },
       {
         "label": "selectItem: alias/end",
@@ -187,47 +179,59 @@
       },
       {
         "label": "orderByClause: expression",
-        "count": 16
+        "count": 23
+      },
+      {
+        "label": "fromClause: join criteria",
+        "count": 21
+      },
+      {
+        "label": "havingClause: expression",
+        "count": 12
       }
     ],
-    "other": 26,
-    "endOfInputTotal": 1392,
+    "other": 37,
+    "endOfInputTotal": 1558,
     "endOfInputByConstruct": [
       {
         "construct": "selectItem",
-        "count": 560
+        "count": 563
       },
       {
         "construct": "functionCall",
-        "count": 332
-      },
-      {
-        "construct": "whereClause",
-        "count": 188
+        "count": 350
       },
       {
         "construct": "relation",
-        "count": 152
+        "count": 244
+      },
+      {
+        "construct": "whereClause",
+        "count": 224
       },
       {
         "construct": "fromClause",
-        "count": 84
+        "count": 85
       },
       {
         "construct": "castExpr",
-        "count": 57
-      },
-      {
-        "construct": "orderByClause",
-        "count": 8
-      },
-      {
-        "construct": "groupByClause",
-        "count": 6
+        "count": 61
       },
       {
         "construct": "havingClause",
-        "count": 3
+        "count": 10
+      },
+      {
+        "construct": "orderByClause",
+        "count": 9
+      },
+      {
+        "construct": "groupByClause",
+        "count": 8
+      },
+      {
+        "construct": "limitClause",
+        "count": 2
       },
       {
         "construct": "caseExpr",
@@ -240,31 +244,27 @@
     ]
   },
   "partialCauses": {
-    "total": 4371,
+    "total": 2962,
     "top": [
       {
         "cause": "subquery",
-        "count": 841
-      },
-      {
-        "cause": "join",
-        "count": 640
-      },
-      {
-        "cause": "inline table",
-        "count": 569
+        "count": 793
       },
       {
         "cause": "set operation",
-        "count": 346
+        "count": 380
       },
       {
         "cause": "COLLATE",
         "count": 194
       },
       {
+        "cause": "grouping sets",
+        "count": 132
+      },
+      {
         "cause": "hex/binary",
-        "count": 125
+        "count": 124
       },
       {
         "cause": "lambda",
@@ -279,16 +279,16 @@
         "count": 87
       },
       {
-        "cause": "grouping sets",
-        "count": 84
-      },
-      {
         "cause": "window frame",
         "count": 78
       },
       {
-        "cause": "lateral view",
-        "count": 64
+        "cause": "subscript",
+        "count": 68
+      },
+      {
+        "cause": "pivot",
+        "count": 60
       },
       {
         "cause": "interval",
@@ -299,18 +299,22 @@
         "count": 57
       },
       {
-        "cause": "unclosed relation",
-        "count": 57
+        "cause": "EXTRACT",
+        "count": 52
+      },
+      {
+        "cause": "ILIKE",
+        "count": 48
       }
     ],
-    "other": 973
+    "other": 633
   },
   "endOfInputByCause": {
-    "total": 1392,
+    "total": 1558,
     "byCause": [
       {
         "cause": "subquery",
-        "count": 554
+        "count": 610
       },
       {
         "cause": "COLLATE",
@@ -318,27 +322,31 @@
       },
       {
         "cause": "lambda",
-        "count": 84
+        "count": 103
       },
       {
         "cause": "hex/binary",
-        "count": 83
+        "count": 94
       },
       {
         "cause": "window frame",
         "count": 78
       },
       {
+        "cause": "set operation",
+        "count": 71
+      },
+      {
+        "cause": "pivot",
+        "count": 58
+      },
+      {
         "cause": "EXTRACT",
         "count": 52
       },
       {
-        "cause": "join",
-        "count": 47
-      },
-      {
-        "cause": "set operation",
-        "count": 47
+        "cause": "inline table",
+        "count": 30
       },
       {
         "cause": "try_cast",
@@ -361,8 +369,8 @@
         "count": 19
       },
       {
-        "cause": "function range",
-        "count": 13
+        "cause": "subscript",
+        "count": 14
       },
       {
         "cause": "fromClause",
@@ -373,8 +381,12 @@
         "count": 12
       },
       {
-        "cause": "inline table",
-        "count": 11
+        "cause": "array",
+        "count": 10
+      },
+      {
+        "cause": "identifier partition",
+        "count": 10
       },
       {
         "cause": "struct",
@@ -387,10 +399,6 @@
       {
         "cause": "literal",
         "count": 9
-      },
-      {
-        "cause": "array",
-        "count": 8
       },
       {
         "cause": "case",
@@ -413,8 +421,20 @@
         "count": 6
       },
       {
+        "cause": "CTE",
+        "count": 5
+      },
+      {
+        "cause": "join",
+        "count": 5
+      },
+      {
         "cause": "transform",
         "count": 5
+      },
+      {
+        "cause": "adjacent strings",
+        "count": 4
       },
       {
         "cause": "identifier placing",
@@ -423,14 +443,6 @@
       {
         "cause": "nulls ordering",
         "count": 4
-      },
-      {
-        "cause": "subscript",
-        "count": 4
-      },
-      {
-        "cause": "adjacent strings",
-        "count": 3
       },
       {
         "cause": "from_json",
@@ -449,11 +461,19 @@
         "count": 3
       },
       {
+        "cause": "unpivot",
+        "count": 3
+      },
+      {
         "cause": "identifier and",
         "count": 2
       },
       {
         "cause": "identifier as",
+        "count": 2
+      },
+      {
+        "cause": "identifier offset",
         "count": 2
       },
       {
@@ -486,6 +506,10 @@
       },
       {
         "cause": "identifier w",
+        "count": 1
+      },
+      {
+        "cause": "lateral view",
         "count": 1
       },
       {
