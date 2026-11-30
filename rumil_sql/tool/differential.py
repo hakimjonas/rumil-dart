@@ -195,20 +195,81 @@ def _feature_name(text: str) -> str:
     return "other"
 
 
+def _strip_leading(text: str) -> str:
+    i = 0
+    while i < len(text):
+        if text[i].isspace():
+            i += 1
+        elif text.startswith("--", i):
+            j = text.find("\n", i)
+            i = len(text) if j < 0 else j + 1
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = len(text) if j < 0 else j + 2
+        else:
+            break
+    return text[i:]
+
+
+def _first_item_token(text: str) -> str:
+    clean = _strip_leading(text)
+    head = re.match(r"(?is)(SELECT|WITH)\b", clean)
+    rest = _strip_leading(clean[head.end() :] if head else clean)
+    token = re.match(
+        r"\s*(`[^`]*`|[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|.)", rest, re.S
+    )
+    if not token:
+        return "empty"
+    value = token.group(1)
+    return value.lower() if re.match(r"[A-Za-z_]", value) else value
+
+
 def _gap_features(rows: list[dict]) -> dict:
-    gap = [
-        row for row in rows if not row["ours"] and row["sqlglot"]
-    ]
+    gap = [row for row in rows if not row["ours"] and row["sqlglot"]]
     counts = Counter(_feature_name(row["text"]) for row in gap)
+    other = [row for row in gap if _feature_name(row["text"]) == "other"]
+    other_counts = Counter(_first_item_token(row["text"]) for row in other)
+    other_top = other_counts.most_common(10)
     return {
         "count": len(gap),
         "byFirstFeature": dict(counts.most_common()),
+        "otherBreakdown": {
+            "count": len(other),
+            "top": [
+                {"token": token, "count": count} for token, count in other_top
+            ],
+            "other": sum(
+                count for _token, count in other_counts.most_common()[10:]
+            ),
+        },
         "definition": (
             "Query-class statements we reject and SQLGlot accepts, bucketed "
             "by the first matching unsupported feature. A statement with "
-            "several missing features counts once."
+            "several missing features counts once. The otherBreakdown buckets "
+            "the unnamed remainder by the first token after SELECT or WITH."
         ),
     }
+
+
+_THREE_WAY_LABELS = {
+    (True, True, True): "all_accept",
+    (True, True, False): "ours_and_sqlglot",
+    (True, False, True): "ours_and_sqlfluff",
+    (False, True, True): "sqlglot_and_sqlfluff",
+    (True, False, False): "ours_only",
+    (False, True, False): "sqlglot_only",
+    (False, False, True): "sqlfluff_only",
+    (False, False, False): "all_reject",
+}
+
+
+def _three_way(rows: list[dict]) -> dict:
+    counts = Counter(
+        (row["ours"], row["sqlglot"], row["sqlfluff"]) for row in rows
+    )
+    result = {label: counts[key] for key, label in _THREE_WAY_LABELS.items()}
+    result["total"] = len(rows)
+    return result
 
 
 def _triage(rows: list[dict]) -> dict:
@@ -230,9 +291,8 @@ def _triage(rows: list[dict]) -> dict:
                 1 for row in rows if row["ours"] and not row["sqlfluff"]
             ),
             "definition": (
-                "We accept, SQLFluff rejects. Some are valid Spark SQL that "
-                "SQLFluff's sparksql dialect does not cover; some may be our "
-                "false accepts."
+                "We accept, SQLFluff rejects. SQLFluff is stricter than the "
+                "Spark grammar or does not cover the form."
             ),
             "samples": _sample(
                 rows, lambda row: row["ours"] and not row["sqlfluff"]
@@ -259,7 +319,11 @@ def _triage(rows: list[dict]) -> dict:
                 if row["ours"] and not row["sqlglot"] and not row["sqlfluff"]
             ),
             "definition": (
-                "Suspicious: our parser accepts what both references reject."
+                "Both references reject. The Spark grammar accepts these: "
+                "primitiveType includes unsupportedType=identifier "
+                "(SqlBaseParser-4.2.1.g4:1515-1519) and LIMIT takes an "
+                "expression. The difference is tool strictness or "
+                "parse-versus-analysis, not a parser defect."
             ),
             "samples": _sample(
                 rows,
@@ -290,9 +354,11 @@ def _triage(rows: list[dict]) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--statements", default="conformance/statements.jsonl")
-    parser.add_argument("--l0", default="conformance/l0.json")
-    parser.add_argument("--out", default="conformance/differential.json")
+    parser.add_argument(
+        "--statements", default="conformance/out/statements.jsonl"
+    )
+    parser.add_argument("--l0", default="conformance/out/l0.json")
+    parser.add_argument("--out", default="conformance/out/differential.json")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()
@@ -339,7 +405,7 @@ def main() -> int:
         if position % 500 == 0:
             print(f"  {position}/{len(statements)}", file=sys.stderr)
 
-    query_rows = [row for row in rows if row["class"] == "query"]
+    query_rows = [row for row in rows if row["class"] in ("select", "with")]
     pairwise = {
         "all": {
             "ours_vs_sqlglot": _agreement(rows, "ours", "sqlglot"),
@@ -356,6 +422,10 @@ def main() -> int:
     }
     query_triage = _triage(query_rows)
     query_triage["gapFeatures"] = _gap_features(query_rows)
+    three_way = {
+        "all": _three_way(rows),
+        "query": _three_way(query_rows),
+    }
 
     document = {
         "tools": {
@@ -376,6 +446,7 @@ def main() -> int:
             "byClass": dict(Counter(row["class"] for row in rows)),
         },
         "pairwise": pairwise,
+        "threeWay": three_way,
         "triage": {"all": _triage(rows), "query": query_triage},
         "results": [
             {
@@ -406,6 +477,9 @@ def main() -> int:
                 f"{stats['left_only']} left only, "
                 f"{stats['right_only']} right only)"
             )
+    print("three-way (query):")
+    for label, count in three_way["query"].items():
+        print(f"  {label}: {count}")
     print("wrote", args.out)
     return 0
 

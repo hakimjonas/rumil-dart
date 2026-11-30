@@ -1,25 +1,52 @@
 /// L0 conformance harness: parse every pinned statement and report by class.
 ///
 /// Reads `.reference/inputs/` (fetched by `tool/fetch_reference.dart`), splits
-/// each file with [splitSqlStatements], writes `conformance/statements.jsonl`,
-/// and attempts the query class with `parseSql`. Writes
-/// `conformance/l0.json` with per-statement results and totals by statement
-/// class.
+/// each file with [splitSqlStatements], writes
+/// `conformance/out/statements.jsonl`, and attempts the query class with
+/// `parseSql`. Writes `conformance/out/l0.json` with per-statement results,
+/// totals by statement class, the SELECT and WITH split, and the first
+/// recovery boundary of every `Partial`.
 ///
-/// Run from the package root: `dart run tool/l0.dart`.
+/// `conformance/expected.json` is the small CI regression summary. Generate it
+/// deliberately with `--write-expected`; CI compares it with `--check`.
+///
+/// Run from the package root:
+///
+/// ```bash
+/// dart run tool/l0.dart                  # write conformance/out/
+/// dart run tool/l0.dart --write-expected # update conformance/expected.json
+/// dart run tool/l0.dart --check          # CI comparison
+/// ```
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:rumil/rumil.dart';
 import 'package:rumil_sql/rumil_sql.dart';
 
 const String _inputs = '.reference/inputs';
 const String _manifest = '.reference/manifest.json';
-const String _output = 'conformance';
+const String _output = 'conformance/out';
+const String _expected = 'conformance/expected.json';
 
-Future<void> main() async {
+final RegExp _boundaryPattern = RegExp(
+  r'\b(from|where|group|having|order|limit|union|intersect|except|when|then'
+  r'|else|end|join|on|using|window|qualify|lateral|pivot|unpivot|tablesample'
+  r'|distribute|sort|cluster|offset|asc|desc)\b|[,);]',
+  caseSensitive: false,
+);
+
+Future<void> main(List<String> args) async {
+  final check = args.contains('--check');
+  final writeExpected = args.contains('--write-expected');
+  if (check && writeExpected) {
+    stderr.writeln('use either --check or --write-expected, not both');
+    exitCode = 2;
+    return;
+  }
+
   final manifestFile = File(_manifest);
   if (!manifestFile.existsSync()) {
     stderr.writeln(
@@ -33,6 +60,12 @@ Future<void> main() async {
     stderr.writeln(
       'missing $_inputs; run `dart run tool/fetch_reference.dart`',
     );
+    exitCode = 2;
+    return;
+  }
+  final manifest = jsonDecode(await manifestFile.readAsString());
+  if (manifest is! Map<String, Object?>) {
+    stderr.writeln('$_manifest is not a JSON object');
     exitCode = 2;
     return;
   }
@@ -52,6 +85,7 @@ Future<void> main() async {
   final totals = <SqlStatementClass, _Totals>{
     for (final kind in SqlStatementClass.values) kind: _Totals(),
   };
+  final partialBoundaries = <String, int>{};
 
   for (final file in files) {
     final relative = _relativePath(file.path, inputs.path);
@@ -69,13 +103,13 @@ Future<void> main() async {
       final result = <String, Object?>{
         'file': relative,
         'index': statement.index,
-        'class': kind.name,
+        'class': kind.label,
         'result': 'skipped',
         'roundTrip': false,
         'ast': false,
         'errors': 0,
       };
-      if (kind == SqlStatementClass.query) {
+      if (kind.isQuery) {
         final parsed = parseSql(statement.text);
         switch (parsed) {
           case Success<ParseError, SqlParsed>(:final value):
@@ -91,10 +125,20 @@ Future<void> main() async {
           case Partial<ParseError, SqlParsed>(:final value):
             final roundTrip =
                 GreenNodeOps.toSource(value.green) == statement.text;
+            final boundary =
+                value.errors.isEmpty
+                    ? 'other'
+                    : _partialBoundary(statement.text, value.errors.first);
+            partialBoundaries.update(
+              boundary,
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            );
             result
               ..['result'] = 'partial'
               ..['roundTrip'] = roundTrip
               ..['errors'] = value.errors.length
+              ..['boundary'] = boundary
               ..['message'] =
                   value.errors.isEmpty ? '' : value.errors.first.toString();
             totals[kind]!.partial++;
@@ -113,6 +157,12 @@ Future<void> main() async {
   }
   await statementsSink.close();
 
+  final queryTotals = _Totals();
+  for (final kind in SqlStatementClass.values) {
+    if (!kind.isQuery) continue;
+    queryTotals.add(totals[kind]!);
+  }
+
   final roundTripFailures = totals.values.fold<int>(
     0,
     (sum, value) => sum + value.roundTripFailures,
@@ -125,51 +175,187 @@ Future<void> main() async {
       results
           .where((row) => row['result'] == 'success' && row['errors'] != 0)
           .length;
+  final checks = <String, Object?>{
+    'roundTripFailures': roundTripFailures,
+    'successWithoutAst': successWithoutAst,
+    'successWithErrors': successWithErrors,
+  };
+
+  final statementsBytes = await File('$_output/statements.jsonl').readAsBytes();
+  final statementsHash = sha256.convert(statementsBytes).toString();
+  final byClass = <String, Object?>{
+    for (final kind in SqlStatementClass.values)
+      kind.label: totals[kind]!.toJson(),
+  };
+  final boundarySummary = _topCounts(partialBoundaries, 10);
+  final inputsManifest = manifest['inputs'];
+  final summary = <String, Object?>{
+    'reference': {
+      'repository': manifest['repository'],
+      'tag': manifest['tag'],
+      'commit': manifest['commit'],
+      'inputsTreeSha256':
+          inputsManifest is Map<String, Object?>
+              ? inputsManifest['treeSha256']
+              : null,
+    },
+    'statements': {'count': results.length, 'sha256': statementsHash},
+    'byClass': byClass,
+    'queryClass': queryTotals.toJson(),
+    'checks': checks,
+    'partialBoundaries': boundarySummary,
+  };
 
   final document = <String, Object?>{
-    'reference': jsonDecode(await manifestFile.readAsString()),
+    'reference': manifest,
     'generatedBy': 'tool/l0.dart',
     'dart': Platform.version,
-    'byClass': {
-      for (final kind in SqlStatementClass.values)
-        kind.name: totals[kind]!.toJson(),
-    },
-    'checks': {
-      'roundTripFailures': roundTripFailures,
-      'successWithoutAst': successWithoutAst,
-      'successWithErrors': successWithErrors,
-    },
+    'statements': summary['statements'],
+    'byClass': byClass,
+    'queryClass': queryTotals.toJson(),
+    'checks': checks,
+    'partialBoundaries': boundarySummary,
     'results': results,
   };
   await File(
     '$_output/l0.json',
   ).writeAsString('${const JsonEncoder.withIndent('  ').convert(document)}\n');
 
-  stdout.writeln('class      total  success  partial  failure  skipped');
-  for (final kind in SqlStatementClass.values) {
-    final row = totals[kind]!;
-    stdout.writeln(
-      '${kind.name.padRight(10)} ${row.total.toString().padLeft(5)} '
-      '${row.success.toString().padLeft(8)} '
-      '${row.partial.toString().padLeft(8)} '
-      '${row.failure.toString().padLeft(8)} '
-      '${row.skipped.toString().padLeft(8)}',
-    );
-  }
+  _printTable(totals, queryTotals);
   stdout.writeln(
     'checks: round-trip failures $roundTripFailures, '
     'success without AST $successWithoutAst, '
     'success with errors $successWithErrors',
   );
-  if (roundTripFailures != 0 ||
-      successWithoutAst != 0 ||
-      successWithErrors != 0) {
-    exitCode = 1;
+  stdout.writeln('partial boundaries:');
+  for (final entry in (boundarySummary['top']! as List<Object?>)) {
+    final row = entry! as Map<String, Object?>;
+    stdout.writeln(
+      '  ${(row['boundary']! as String).padRight(16)} ${row['count']}',
+    );
   }
+  stdout.writeln('  ${'other'.padRight(16)} ${boundarySummary['other']}');
+
+  var failed =
+      roundTripFailures != 0 ||
+      successWithoutAst != 0 ||
+      successWithErrors != 0;
+
+  if (check) {
+    final expectedFile = File(_expected);
+    if (!expectedFile.existsSync()) {
+      stderr.writeln('missing $_expected');
+      exitCode = 2;
+      return;
+    }
+    final expected = jsonDecode(await expectedFile.readAsString());
+    if (_sameJson(summary, expected)) {
+      stdout.writeln('summary matches $_expected');
+    } else {
+      stderr.writeln('summary differs from $_expected');
+      _reportDifferences(summary, expected);
+      failed = true;
+    }
+  } else if (writeExpected) {
+    await File(
+      _expected,
+    ).writeAsString('${const JsonEncoder.withIndent('  ').convert(summary)}\n');
+    stdout.writeln('wrote $_expected');
+  } else {
+    stdout.writeln(
+      'wrote $_output/l0.json; use --write-expected to update $_expected '
+      'or --check to compare',
+    );
+  }
+
+  if (failed) exitCode = 1;
+}
+
+String _partialBoundary(String text, ParseError error) {
+  if (error is EndOfInput) return 'end of input';
+  final offset = error.location.offset.clamp(0, text.length);
+  final match = _boundaryPattern.firstMatch(text.substring(offset));
+  if (match != null) return match.group(0)!.toLowerCase();
+  if (error is CustomError) return 'skipped region';
+  if (error is Unexpected) return 'unexpected';
+  return 'other';
+}
+
+Map<String, Object?> _topCounts(Map<String, int> counts, int limit) {
+  final entries =
+      counts.entries.toList()..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+  final total = entries.fold<int>(0, (sum, entry) => sum + entry.value);
+  final top = entries.take(limit).toList();
+  return {
+    'total': total,
+    'top': [
+      for (final entry in top) {'boundary': entry.key, 'count': entry.value},
+    ],
+    'other': entries
+        .skip(limit)
+        .fold<int>(0, (sum, entry) => sum + entry.value),
+  };
+}
+
+void _printTable(Map<SqlStatementClass, _Totals> totals, _Totals queryTotals) {
+  stdout.writeln('class      total  success  partial  failure  skipped');
+  for (final kind in SqlStatementClass.values) {
+    _printRow(kind.label, totals[kind]!);
+  }
+  _printRow('query', queryTotals);
+}
+
+void _printRow(String label, _Totals row) {
+  stdout.writeln(
+    '${label.padRight(10)} ${row.total.toString().padLeft(5)} '
+    '${row.success.toString().padLeft(8)} '
+    '${row.partial.toString().padLeft(8)} '
+    '${row.failure.toString().padLeft(8)} '
+    '${row.skipped.toString().padLeft(8)}',
+  );
 }
 
 String _relativePath(String path, String root) =>
     path.substring(root.length + 1).replaceAll(Platform.pathSeparator, '/');
+
+bool _sameJson(Object? left, Object? right) {
+  if (left is Map && right is Map) {
+    if (left.length != right.length) return false;
+    for (final key in left.keys) {
+      if (!right.containsKey(key) || !_sameJson(left[key], right[key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (left is List && right is List) {
+    if (left.length != right.length) return false;
+    for (var i = 0; i < left.length; i++) {
+      if (!_sameJson(left[i], right[i])) return false;
+    }
+    return true;
+  }
+  return left == right;
+}
+
+void _reportDifferences(Object? actual, Object? expected) {
+  if (actual is! Map || expected is! Map) {
+    stderr.writeln('  expected ${jsonEncode(expected)}');
+    stderr.writeln('  actual   ${jsonEncode(actual)}');
+    return;
+  }
+  final keys = <Object?>{...actual.keys, ...expected.keys};
+  for (final key in keys) {
+    if (!_sameJson(actual[key], expected[key])) {
+      stderr.writeln('  $key:');
+      stderr.writeln('    expected ${jsonEncode(expected[key])}');
+      stderr.writeln('    actual   ${jsonEncode(actual[key])}');
+    }
+  }
+}
 
 final class _Totals {
   int total = 0;
@@ -178,6 +364,15 @@ final class _Totals {
   int failure = 0;
   int skipped = 0;
   int roundTripFailures = 0;
+
+  void add(_Totals other) {
+    total += other.total;
+    success += other.success;
+    partial += other.partial;
+    failure += other.failure;
+    skipped += other.skipped;
+    roundTripFailures += other.roundTripFailures;
+  }
 
   Map<String, Object?> toJson() => {
     'total': total,

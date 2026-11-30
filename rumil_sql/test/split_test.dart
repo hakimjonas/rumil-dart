@@ -100,10 +100,10 @@ void main() {
 
   group('classification', () {
     test('maps the first keyword', () {
-      expect(classifyStatement('SELECT 1'), SqlStatementClass.query);
+      expect(classifyStatement('SELECT 1'), SqlStatementClass.select);
       expect(
         classifyStatement('with x as (select 1) select * from x'),
-        SqlStatementClass.query,
+        SqlStatementClass.withCte,
       );
       expect(
         classifyStatement('CREATE TABLE t (a INT)'),
@@ -136,8 +136,16 @@ void main() {
     test('skips leading comments and whitespace', () {
       expect(
         classifyStatement('\n -- note\n /* x */ select 1'),
-        SqlStatementClass.query,
+        SqlStatementClass.select,
       );
+    });
+
+    test('query class contains SELECT and WITH', () {
+      expect(SqlStatementClass.select.isQuery, isTrue);
+      expect(SqlStatementClass.withCte.isQuery, isTrue);
+      expect(SqlStatementClass.ddl.isQuery, isFalse);
+      expect(SqlStatementClass.withCte.label, 'with');
+      expect(SqlStatementClass.select.label, 'select');
     });
 
     test('empty or punctuation-only text is other', () {

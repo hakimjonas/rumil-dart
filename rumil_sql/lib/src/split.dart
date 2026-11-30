@@ -14,8 +14,11 @@ library;
 
 /// The coarse statement class used by the conformance tables.
 enum SqlStatementClass {
-  /// `SELECT` or `WITH`.
-  query,
+  /// `SELECT`.
+  select,
+
+  /// `WITH`. Reported separately from `SELECT`; both form the query class.
+  withCte,
 
   /// `CREATE`, `ALTER`, or `DROP`.
   ddl,
@@ -30,7 +33,13 @@ enum SqlStatementClass {
   describe,
 
   /// Any other leading keyword.
-  other,
+  other;
+
+  /// Whether this class is in the query class used by the coverage gate.
+  bool get isQuery => this == select || this == withCte;
+
+  /// The name used in JSON output. `withCte` is written as `with`.
+  String get label => this == withCte ? 'with' : name;
 }
 
 /// One statement and its position in the source file.
@@ -107,7 +116,8 @@ SqlStatementClass classifyStatement(String text) {
   }
   if (end == start) return SqlStatementClass.other;
   return switch (text.substring(start, end).toUpperCase()) {
-    'SELECT' || 'WITH' => SqlStatementClass.query,
+    'SELECT' => SqlStatementClass.select,
+    'WITH' => SqlStatementClass.withCte,
     'CREATE' || 'ALTER' || 'DROP' => SqlStatementClass.ddl,
     'INSERT' || 'UPDATE' || 'DELETE' || 'MERGE' => SqlStatementClass.dml,
     'SET' => SqlStatementClass.set,

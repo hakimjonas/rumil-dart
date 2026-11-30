@@ -1,0 +1,129 @@
+{
+  "reference": {
+    "repository": "apache/spark",
+    "tag": "v4.2.1",
+    "commit": "617618396087429b5627a86ce933bb0f5d6645cb",
+    "inputsTreeSha256": "ac6e28830d4dea859331ff04df31efbdd31c191c5a633895f5f3ba710d5e6b53"
+  },
+  "statements": {
+    "count": 18836,
+    "sha256": "3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2"
+  },
+  "byClass": {
+    "select": {
+      "total": 12134,
+      "success": 6888,
+      "partial": 5246,
+      "failure": 0,
+      "skipped": 0,
+      "roundTripFailures": 0
+    },
+    "with": {
+      "total": 276,
+      "success": 0,
+      "partial": 0,
+      "failure": 276,
+      "skipped": 0,
+      "roundTripFailures": 0
+    },
+    "ddl": {
+      "total": 2091,
+      "success": 0,
+      "partial": 0,
+      "failure": 0,
+      "skipped": 2091,
+      "roundTripFailures": 0
+    },
+    "dml": {
+      "total": 958,
+      "success": 0,
+      "partial": 0,
+      "failure": 0,
+      "skipped": 958,
+      "roundTripFailures": 0
+    },
+    "set": {
+      "total": 624,
+      "success": 0,
+      "partial": 0,
+      "failure": 0,
+      "skipped": 624,
+      "roundTripFailures": 0
+    },
+    "describe": {
+      "total": 173,
+      "success": 0,
+      "partial": 0,
+      "failure": 0,
+      "skipped": 173,
+      "roundTripFailures": 0
+    },
+    "other": {
+      "total": 2580,
+      "success": 0,
+      "partial": 0,
+      "failure": 0,
+      "skipped": 2580,
+      "roundTripFailures": 0
+    }
+  },
+  "queryClass": {
+    "total": 12410,
+    "success": 6888,
+    "partial": 5246,
+    "failure": 276,
+    "skipped": 0,
+    "roundTripFailures": 0
+  },
+  "checks": {
+    "roundTripFailures": 0,
+    "successWithoutAst": 0,
+    "successWithErrors": 0
+  },
+  "partialBoundaries": {
+    "total": 5246,
+    "top": [
+      {
+        "boundary": "end of input",
+        "count": 1904
+      },
+      {
+        "boundary": ",",
+        "count": 797
+      },
+      {
+        "boundary": "join",
+        "count": 700
+      },
+      {
+        "boundary": ")",
+        "count": 533
+      },
+      {
+        "boundary": "skipped region",
+        "count": 521
+      },
+      {
+        "boundary": "from",
+        "count": 246
+      },
+      {
+        "boundary": "union",
+        "count": 186
+      },
+      {
+        "boundary": "group",
+        "count": 102
+      },
+      {
+        "boundary": "where",
+        "count": 92
+      },
+      {
+        "boundary": "except",
+        "count": 79
+      }
+    ],
+    "other": 86
+  }
+}

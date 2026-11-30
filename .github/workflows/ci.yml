@@ -138,6 +138,35 @@ jobs:
         working-directory: rumil_sql
         run: dart test
 
+  conformance:
+    name: Conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dart-lang/setup-dart@v1.8.2
+        with:
+          sdk: 3.12.0
+
+      - name: Set up rumil_sql override
+        run: |
+          cat > rumil_sql/pubspec_overrides.yaml <<'EOF'
+          dependency_overrides:
+            rumil:
+              path: ../rumil
+          EOF
+
+      - name: Install dependencies
+        working-directory: rumil_sql
+        run: dart pub get
+
+      - name: Fetch pinned Spark 4.2.1 reference
+        working-directory: rumil_sql
+        run: dart run tool/fetch_reference.dart
+
+      - name: Check L0 against expected.json
+        working-directory: rumil_sql
+        run: dart run tool/l0.dart --check
+
   doc:
     name: Documentation
     runs-on: ubuntu-latest
