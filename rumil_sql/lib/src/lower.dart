@@ -157,25 +157,165 @@ String? _lowerAlias(List<SqlGreen> children) {
   return text == null ? null : decodeIdentifier(text);
 }
 
-SqlRelation? _lowerFrom(List<SqlGreen> clauses, SqlDialect dialect) {
+SqlFrom? _lowerFrom(List<SqlGreen> clauses, SqlDialect dialect) {
   final from = firstOfKind(clauses, SqlSyn.fromClause);
   if (from == null) return null;
-  final relation = firstOfKind(childrenOf(from), SqlSyn.relation);
-  return relation == null ? null : _lowerRelation(relation, dialect);
+  final list = firstOfKind(childrenOf(from), SqlSyn.relationList);
+  if (list == null) return null;
+  final relations = <SqlRelation>[];
+  for (final child in childrenOf(list)) {
+    if (syntaxKindOf(child) != SqlSyn.relation) continue;
+    final relation = _lowerRelation(child, dialect);
+    if (relation == null) return null;
+    relations.add(relation);
+  }
+  return relations.isEmpty ? null : SqlFrom(relations);
 }
 
 SqlRelation? _lowerRelation(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
-  final alias = _lowerAlias(children);
-  final query = firstOfKind(children, SqlSyn.statement);
-  if (query != null) {
-    final subquery = lowerStatement(query, dialect);
-    return subquery == null ? null : SqlSubquery(subquery, alias);
+  final primary = firstOfKind(children, SqlSyn.relationPrimary);
+  if (primary == null) return null;
+  final primaryRelation = _lowerRelationPrimary(primary, dialect);
+  if (primaryRelation == null) return null;
+  var relation = primaryRelation;
+  if (hasKeyword(children, 'lateral')) {
+    relation = SqlLateralRelation(relation);
+  }
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.join) continue;
+    final joined = _lowerJoin(child, relation, dialect);
+    if (joined == null) return null;
+    relation = joined;
+  }
+  return relation;
+}
+
+SqlRelation? _lowerRelationPrimary(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final inline = firstOfKind(children, SqlSyn.inlineTable);
+  if (inline != null) return _lowerInlineTable(inline);
+  final function = firstOfKind(children, SqlSyn.tableFunction);
+  if (function != null) return _lowerTableFunction(function);
+  final statement = firstOfKind(children, SqlSyn.statement);
+  if (statement != null) {
+    final subquery = lowerStatement(statement, dialect);
+    return subquery == null
+        ? null
+        : SqlSubquery(subquery, _lowerTableAlias(children));
+  }
+  final nested = firstOfKind(children, SqlSyn.relation);
+  if (nested != null) {
+    final relation = _lowerRelation(nested, dialect);
+    if (relation == null) return null;
+    final alias = _lowerTableAlias(children);
+    return alias == null ? relation : SqlAliasedRelation(relation, alias);
   }
   final name = firstOfKind(children, SqlSyn.qualifiedName);
   if (name == null) return null;
   final lowered = _lowerName(name);
-  return lowered == null ? null : SqlTable(lowered, alias);
+  return lowered == null ? null : SqlTable(lowered, _lowerTableAlias(children));
+}
+
+SqlJoin? _lowerJoin(SqlGreen node, SqlRelation left, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final rightNode = firstOfKind(children, SqlSyn.relationPrimary);
+  if (rightNode == null) return null;
+  final right = _lowerRelationPrimary(rightNode, dialect);
+  if (right == null) return null;
+
+  var kind = SqlJoinKind.inner;
+  final type = firstOfKind(children, SqlSyn.joinType);
+  if (type != null) {
+    final typeChildren = childrenOf(type);
+    if (hasKeyword(typeChildren, 'cross')) {
+      kind = SqlJoinKind.cross;
+    } else if (hasKeyword(typeChildren, 'semi')) {
+      kind = SqlJoinKind.semi;
+    } else if (hasKeyword(typeChildren, 'anti')) {
+      kind = SqlJoinKind.anti;
+    } else if (hasKeyword(typeChildren, 'left')) {
+      kind = SqlJoinKind.left;
+    } else if (hasKeyword(typeChildren, 'right')) {
+      kind = SqlJoinKind.right;
+    } else if (hasKeyword(typeChildren, 'full')) {
+      kind = SqlJoinKind.full;
+    }
+  }
+
+  final criteriaNode = firstOfKind(children, SqlSyn.joinCriteria);
+  final criteria =
+      criteriaNode == null ? null : _lowerJoinCriteria(criteriaNode);
+  if (criteriaNode != null && criteria == null) return null;
+  return SqlJoin(
+    kind,
+    left,
+    right,
+    criteria: criteria,
+    natural: hasKeyword(children, 'natural'),
+    lateral: hasKeyword(children, 'lateral'),
+  );
+}
+
+SqlJoinCriteria? _lowerJoinCriteria(SqlGreen node) {
+  final children = childrenOf(node);
+  if (hasKeyword(children, 'on')) {
+    final expression = _lowerFirstExpression(children);
+    return expression == null ? null : SqlJoinCriteria.on(expression);
+  }
+  if (hasKeyword(children, 'using')) {
+    return SqlJoinCriteria.using(
+      _lowerColumnNames(firstOfKind(children, SqlSyn.columnList)),
+    );
+  }
+  return null;
+}
+
+SqlInlineTable? _lowerInlineTable(SqlGreen node) {
+  final children = childrenOf(node);
+  final rows = <List<SqlExpression>>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.inlineRow) continue;
+    rows.add(_lowerExpressions(childrenOf(child)));
+  }
+  return SqlInlineTable(rows, _lowerTableAlias(children));
+}
+
+SqlTableFunction? _lowerTableFunction(SqlGreen node) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final name = nameNode == null ? null : _lowerName(nameNode);
+  if (name == null) return null;
+  final args = firstOfKind(children, SqlSyn.functionArgs);
+  return SqlTableFunction(
+    name,
+    args == null ? const [] : _lowerExpressions(childrenOf(args)),
+    _lowerTableAlias(children),
+  );
+}
+
+SqlTableAlias? _lowerTableAlias(List<SqlGreen> children) {
+  final alias = firstOfKind(children, SqlSyn.tableAlias);
+  if (alias == null) return null;
+  final aliasChildren = childrenOf(alias);
+  final name = firstTextOfKind(aliasChildren, SqlTok.identifier);
+  if (name == null) return null;
+  return SqlTableAlias(
+    decodeIdentifier(name),
+    _lowerColumnNames(firstOfKind(aliasChildren, SqlSyn.columnList)),
+  );
+}
+
+List<String> _lowerColumnNames(SqlGreen? node) {
+  if (node == null) return const [];
+  final names = <String>[];
+  for (final child in childrenOf(node)) {
+    final token = significantToken(child);
+    if (token != null && token.kind == SqlTok.identifier) {
+      names.add(decodeIdentifier(token.text));
+    }
+  }
+  return names;
 }
 
 SqlExpression? _lowerClauseExpression(List<SqlGreen> clauses, SqlSyn kind) {

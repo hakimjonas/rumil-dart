@@ -77,7 +77,19 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlStarItem) return 1;
   if (value is SqlTable) return 1;
   if (value is SqlSubquery) return 1 + astNodes(value.query);
+  if (value is SqlInlineTable) return 1 + astNodes(value.rows);
+  if (value is SqlTableFunction) return 1 + astNodes(value.arguments);
   if (value is SqlSortKey) return 1 + astNodes(value.expression);
+  if (value is SqlFrom) return astNodes(value.relations);
+  if (value is SqlJoin) {
+    return 1 +
+        astNodes(value.left) +
+        astNodes(value.right) +
+        astNodes(value.criteria);
+  }
+  if (value is SqlJoinCriteria) return 1 + astNodes(value.on);
+  if (value is SqlAliasedRelation) return 1 + astNodes(value.relation);
+  if (value is SqlLateralRelation) return 1 + astNodes(value.relation);
   if (value is SqlLimitAll) return 1;
   if (value is SqlLimitExpression) return 1 + astNodes(value.expression);
   if (value is SqlWindow) {

@@ -1,0 +1,217 @@
+import 'package:rumil/rumil.dart';
+import 'package:rumil_sql/rumil_sql.dart';
+import 'package:test/test.dart';
+
+import 'helpers.dart';
+
+SqlFrom from(String source) => parseOk(source).ast!.from!;
+
+SqlRelation onlyRelation(String source) => from(source).relations.single;
+
+void main() {
+  group('join types', () {
+    test('bare and INNER join as inner', () {
+      final bare = onlyRelation('SELECT * FROM t1 JOIN t2 ON t1.a = t2.a');
+      final inner = onlyRelation(
+        'SELECT * FROM t1 INNER JOIN t2 ON t1.a = t2.a',
+      );
+      expect((bare as SqlJoin).kind, SqlJoinKind.inner);
+      expect((inner as SqlJoin).kind, SqlJoinKind.inner);
+    });
+
+    test('cross join', () {
+      final join = onlyRelation('SELECT * FROM t1 CROSS JOIN t2') as SqlJoin;
+      expect(join.kind, SqlJoinKind.cross);
+      expect(join.criteria, isNull);
+    });
+
+    test('left, right, and full outer joins', () {
+      expect(
+        (onlyRelation('SELECT * FROM t1 LEFT OUTER JOIN t2') as SqlJoin).kind,
+        SqlJoinKind.left,
+      );
+      expect(
+        (onlyRelation('SELECT * FROM t1 RIGHT OUTER JOIN t2') as SqlJoin).kind,
+        SqlJoinKind.right,
+      );
+      expect(
+        (onlyRelation('SELECT * FROM t1 FULL OUTER JOIN t2') as SqlJoin).kind,
+        SqlJoinKind.full,
+      );
+    });
+
+    test('left semi and left anti joins', () {
+      expect(
+        (onlyRelation('SELECT * FROM t1 LEFT SEMI JOIN t2') as SqlJoin).kind,
+        SqlJoinKind.semi,
+      );
+      expect(
+        (onlyRelation('SELECT * FROM t1 LEFT ANTI JOIN t2') as SqlJoin).kind,
+        SqlJoinKind.anti,
+      );
+    });
+
+    test('natural join flag', () {
+      final join = onlyRelation('SELECT * FROM t1 NATURAL JOIN t2') as SqlJoin;
+      expect(join.natural, isTrue);
+      expect(join.kind, SqlJoinKind.inner);
+    });
+  });
+
+  group('join criteria', () {
+    test('ON expression', () {
+      final join =
+          onlyRelation('SELECT * FROM t1 JOIN t2 ON t1.a = t2.a') as SqlJoin;
+      expect(join.criteria!.on, isA<SqlBinary>());
+      expect(join.criteria!.using, isEmpty);
+    });
+
+    test('USING column list', () {
+      final join =
+          onlyRelation('SELECT * FROM t1 JOIN t2 USING (a, b)') as SqlJoin;
+      expect(join.criteria!.on, isNull);
+      expect(join.criteria!.using, ['a', 'b']);
+    });
+  });
+
+  group('relation order', () {
+    test('a comma list keeps each relation separate', () {
+      final relations = from('SELECT * FROM t1, t2').relations;
+      expect(relations, hasLength(2));
+      expect(relations[0], isA<SqlTable>());
+      expect(relations[1], isA<SqlTable>());
+    });
+
+    test('a comma list can contain a join', () {
+      final relations =
+          from('SELECT * FROM a, b JOIN c ON b.x = c.x').relations;
+      expect(relations, hasLength(2));
+      expect(relations[0], isA<SqlTable>());
+      expect(relations[1], isA<SqlJoin>());
+      final join = relations[1] as SqlJoin;
+      expect((join.left as SqlTable).name.joined, 'b');
+      expect((join.right as SqlTable).name.joined, 'c');
+    });
+
+    test('consecutive joins are left-associative', () {
+      final outer =
+          onlyRelation(
+                'SELECT * FROM a JOIN b ON a.x = b.x '
+                'JOIN c ON b.y = c.y',
+              )
+              as SqlJoin;
+      expect((outer.left as SqlJoin).left, isA<SqlTable>());
+      expect((outer.left as SqlJoin).right, isA<SqlTable>());
+      expect((outer.right as SqlTable).name.joined, 'c');
+    });
+  });
+
+  group('aliases', () {
+    test('table alias with columns', () {
+      final table =
+          onlyRelation('SELECT * FROM testData AS t(col1, col2)') as SqlTable;
+      expect(table.alias!.name, 't');
+      expect(table.alias!.columns, ['col1', 'col2']);
+    });
+
+    test('implicit table alias', () {
+      final table = onlyRelation('SELECT * FROM t customer') as SqlTable;
+      expect(table.alias!.name, 'customer');
+    });
+
+    test('subquery alias with columns', () {
+      final subquery =
+          onlyRelation('SELECT * FROM (SELECT 1) t(c1, c2)') as SqlSubquery;
+      expect(subquery.alias!.name, 't');
+      expect(subquery.alias!.columns, ['c1', 'c2']);
+    });
+
+    test('a strict table alias rejects join', () {
+      expect(parseSql('SELECT * FROM t AS join').isSuccess, isFalse);
+      expect(parseSql('SELECT * FROM t AS left').isSuccess, isFalse);
+    });
+
+    test('a quoted strict word is allowed', () {
+      final table = onlyRelation('SELECT * FROM t AS `join`') as SqlTable;
+      expect(table.alias!.name, 'join');
+    });
+  });
+
+  group('parenthesized relations', () {
+    test('a join wrapped with an alias', () {
+      final wrapper =
+          onlyRelation('SELECT * FROM (a JOIN b ON a.x = b.x) AS x')
+              as SqlAliasedRelation;
+      expect(wrapper.alias.name, 'x');
+      expect(wrapper.relation, isA<SqlJoin>());
+    });
+
+    test('nested parenthesized joins', () {
+      final join =
+          onlyRelation(
+                'select * from ((A join B on (a = b)) cross join C) '
+                'join D on (a = d)',
+              )
+              as SqlJoin;
+      expect(join.kind, SqlJoinKind.inner);
+      expect(join.left, isA<SqlJoin>());
+    });
+  });
+
+  group('inline tables', () {
+    test('multiple rows and columns with an alias', () {
+      final inline =
+          onlyRelation("SELECT * FROM VALUES (1, 'a'), (2, 'b') AS t(id, name)")
+              as SqlInlineTable;
+      expect(inline.rows, hasLength(2));
+      expect(inline.rows[0], hasLength(2));
+      expect(inline.rows[1], hasLength(2));
+      expect(inline.alias!.name, 't');
+      expect(inline.alias!.columns, ['id', 'name']);
+    });
+
+    test('multiple rows without parentheses', () {
+      final inline =
+          onlyRelation('SELECT * FROM VALUES 1, 2, 3') as SqlInlineTable;
+      expect(inline.rows, hasLength(3));
+      expect(inline.rows[0], hasLength(1));
+      expect(inline.alias, isNull);
+    });
+  });
+
+  group('table functions', () {
+    test('range without an alias', () {
+      final function =
+          onlyRelation('SELECT * FROM range(10)') as SqlTableFunction;
+      expect(function.name.joined, 'range');
+      expect(function.arguments, hasLength(1));
+      expect(function.alias, isNull);
+    });
+
+    test('range with an alias column list', () {
+      final function =
+          onlyRelation('SELECT * FROM range(0, 2) t(i)') as SqlTableFunction;
+      expect(function.arguments, hasLength(2));
+      expect(function.alias!.name, 't');
+      expect(function.alias!.columns, ['i']);
+    });
+  });
+
+  group('lateral', () {
+    test('a lateral subquery in a comma list', () {
+      final relations =
+          from('SELECT * FROM t1, LATERAL (SELECT t1.c1 FROM t2)').relations;
+      expect(relations[0], isA<SqlTable>());
+      final lateral = relations[1] as SqlLateralRelation;
+      expect(lateral.relation, isA<SqlSubquery>());
+    });
+
+    test('a join with LATERAL', () {
+      final join =
+          onlyRelation('SELECT * FROM t1 JOIN LATERAL (SELECT 1) x ON true')
+              as SqlJoin;
+      expect(join.lateral, isTrue);
+      expect(join.right, isA<SqlSubquery>());
+    });
+  });
+}

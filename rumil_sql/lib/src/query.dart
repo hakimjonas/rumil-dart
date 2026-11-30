@@ -85,25 +85,169 @@ final class SqlGrammar {
         optionalPart(expressions.aliasParser),
       ]);
 
-  /// `FROM relation`
+  /// `FROM relation, relation, ...`
   late final SqlGreenParser fromClause = sqlNode(SqlSyn.fromClause, [
     singlePart(_keyword('from')),
-    singlePart(relation),
+    singlePart(relationList),
   ]);
 
-  /// A parenthesized query or a dotted table name, each with an optional
-  /// alias.
-  late final SqlGreenParser relation =
-      sqlNode(SqlSyn.relation, [
+  /// One or more relations separated by commas.
+  late final SqlGreenParser relationList = sqlNode(SqlSyn.relationList, [
+    singlePart(relation),
+    manyParts(pairParts(symbolToken(','), relation)),
+  ]);
+
+  /// `LATERAL? relationPrimary joinRelation*`
+  late final SqlGreenParser relation = sqlNode(SqlSyn.relation, [
+    optionalPart(_keyword('lateral')),
+    singlePart(relationPrimary),
+    manyParts(singlePart(joinRelation)),
+  ]);
+
+  /// A table, subquery, parenthesized relation, inline table, or table
+  /// function.
+  late final SqlGreenParser relationPrimary =
+      _inlineTablePrimary |
+      _tableFunctionPrimary |
+      _subqueryPrimary |
+      _parenRelationPrimary |
+      _tablePrimary;
+
+  late final SqlGreenParser _inlineTablePrimary = sqlNode(
+    SqlSyn.relationPrimary,
+    [singlePart(_inlineTable)],
+  );
+
+  late final SqlGreenParser _tableFunctionPrimary = sqlNode(
+    SqlSyn.relationPrimary,
+    [singlePart(_tableFunction)],
+  );
+
+  late final SqlGreenParser _subqueryPrimary = sqlNode(SqlSyn.relationPrimary, [
+    singlePart(symbolToken('(')),
+    singlePart(defer(() => query)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalPart(tableAliasParser),
+  ]);
+
+  late final SqlGreenParser _parenRelationPrimary =
+      sqlNode(SqlSyn.relationPrimary, [
         singlePart(symbolToken('(')),
-        singlePart(defer(() => query)),
+        singlePart(defer(() => relation)),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
-        optionalPart(expressions.aliasParser),
-      ]) |
-      sqlNode(SqlSyn.relation, [
-        singlePart(expressions.qualifiedNameParser),
-        optionalPart(expressions.aliasParser),
+        optionalPart(tableAliasParser),
       ]);
+
+  late final SqlGreenParser _tablePrimary = sqlNode(SqlSyn.relationPrimary, [
+    singlePart(expressions.qualifiedNameParser),
+    optionalPart(tableAliasParser),
+  ]);
+
+  /// `VALUES expr, expr, ... [alias]`
+  late final SqlGreenParser _inlineTable = sqlNode(SqlSyn.inlineTable, [
+    singlePart(_keyword('values')),
+    singlePart(_inlineRow),
+    manyParts(pairParts(symbolToken(','), _inlineRow)),
+    optionalPart(tableAliasParser),
+  ]);
+
+  /// One inline-table row: `(expr, ...)` or a single expression.
+  late final SqlGreenParser _inlineRow =
+      sqlNode(SqlSyn.inlineRow, [
+        singlePart(symbolToken('(')),
+        singlePart(expressions.expression),
+        manyParts(pairParts(symbolToken(','), expressions.expression)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.inlineRow, [singlePart(expressions.expression)]);
+
+  /// A table-valued function call with an optional alias.
+  late final SqlGreenParser _tableFunction = sqlNode(SqlSyn.tableFunction, [
+    singlePart(expressions.qualifiedNameParser),
+    singlePart(symbolToken('(')),
+    optionalPart(
+      sqlNode(SqlSyn.functionArgs, [
+        optionalListPart(expressions.expressionListParser),
+      ]),
+    ),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalPart(tableAliasParser),
+  ]);
+
+  /// `LK? JOIN LATERAL? relationPrimary [joinCriteria]`
+  late final SqlGreenParser joinRelation = sqlNode(SqlSyn.join, [
+    optionalPart(_keyword('natural')),
+    singlePart(joinType),
+    singlePart(_keyword('join')),
+    optionalPart(_keyword('lateral')),
+    singlePart(relationPrimary),
+    optionalPart(joinCriteria),
+  ]);
+
+  /// `CROSS`, `INNER`, `LEFT [OUTER | SEMI | ANTI]`, `RIGHT [OUTER]`,
+  /// `FULL [OUTER]`, bare `SEMI`/`ANTI`, or empty.
+  late final SqlGreenParser joinType = sqlNode(SqlSyn.joinType, [
+    _joinTypeParts,
+  ]);
+
+  late final Parser<ParseError, List<SqlGreen>> _joinTypeParts =
+      _keywords(['cross']) |
+      _keywords(['inner']) |
+      _keywords(['left', 'outer']) |
+      _keywords(['left', 'semi']) |
+      _keywords(['left', 'anti']) |
+      _keywords(['left']) |
+      _keywords(['right', 'outer']) |
+      _keywords(['right']) |
+      _keywords(['full', 'outer']) |
+      _keywords(['full']) |
+      _keywords(['semi']) |
+      _keywords(['anti']) |
+      succeed<ParseError, List<SqlGreen>>(const []);
+
+  /// `ON expr` or `USING (name, ...)`.
+  late final SqlGreenParser joinCriteria =
+      sqlNode(SqlSyn.joinCriteria, [
+        singlePart(_keyword('on')),
+        singlePart(expressions.expression),
+      ]) |
+      sqlNode(SqlSyn.joinCriteria, [
+        singlePart(_keyword('using')),
+        singlePart(columnList),
+      ]);
+
+  /// `AS? alias [(column, ...)]`
+  late final SqlGreenParser tableAliasParser = sqlNode(SqlSyn.tableAlias, [
+    optionalPart(_keyword('as')),
+    singlePart(_tableAliasName),
+    optionalPart(columnList),
+  ]);
+
+  /// A table alias name: a strict identifier that is not a clause or join
+  /// word.
+  late final SqlGreenParser _tableAliasName = strictIdentifierToken().flatMap((
+    green,
+  ) {
+    final text = significantText(green)?.toLowerCase();
+    if (text == null ||
+        (!text.startsWith('`') && aliasStopWords.contains(text))) {
+      return failure<ParseError, SqlGreen>(
+        CustomError('table alias', Location.zero),
+      );
+    }
+    return succeed<ParseError, SqlGreen>(green);
+  });
+
+  /// `(name, name, ...)` used by table aliases and `USING`.
+  late final SqlGreenParser columnList = sqlNode(SqlSyn.columnList, [
+    singlePart(symbolToken('(')),
+    singlePart(identifierToken()),
+    manyParts(pairParts(symbolToken(','), identifierToken())),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  Parser<ParseError, List<SqlGreen>> _keywords(List<String> words) =>
+      greenSeq([for (final word in words) singlePart(_keyword(word))]);
 
   /// `WHERE expr`
   late final SqlGreenParser whereClause = sqlNode(SqlSyn.whereClause, [

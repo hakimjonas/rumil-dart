@@ -220,6 +220,50 @@ final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _quotedIdentifier =
 Parser<ParseError, SqlGreen> identifierToken() =>
     lexeme(_bareIdentifier | _quotedIdentifier);
 
+/// The words in `strictNonReserved` in `SqlBaseParser.g4`.
+///
+/// `strictIdentifier` admits `nonReserved` in Spark's default keyword mode but
+/// not these words. The table aliases use [strictIdentifierToken] to reject
+/// them while keeping the 461 nonReserved names.
+const Set<String> strictNonReservedWords = {
+  'anti',
+  'cross',
+  'except',
+  'full',
+  'inner',
+  'intersect',
+  'join',
+  'lateral',
+  'left',
+  'natural',
+  'on',
+  'right',
+  'semi',
+  'setminus',
+  'union',
+  'using',
+};
+
+/// A strict identifier: an unquoted name that is not in
+/// [strictNonReservedWords], or any backtick-quoted name.
+Parser<ParseError, SqlGreen> strictIdentifierToken() =>
+    identifierToken().flatMap((green) {
+      final token = significantToken(green);
+      if (token == null) {
+        return failure<ParseError, SqlGreen>(
+          CustomError('strict identifier', Location.zero),
+        );
+      }
+      final quoted = token.text.startsWith('`');
+      if (!quoted &&
+          strictNonReservedWords.contains(token.text.toLowerCase())) {
+        return failure<ParseError, SqlGreen>(
+          CustomError('strict identifier', Location.zero),
+        );
+      }
+      return succeed<ParseError, SqlGreen>(green);
+    });
+
 // ---- Strings ----
 
 final Parser<ParseError, String> _singleQuotedRun =

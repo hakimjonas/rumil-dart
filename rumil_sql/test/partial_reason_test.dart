@@ -76,11 +76,7 @@ void main() {
   });
 
   test('an inline table is named instead of relation', () {
-    expect(causeFor('SELECT * FROM VALUES(1) AS t(id)'), 'inline table');
-    expect(
-      causeFor('select array_compact(id) from values (1) as t(id)'),
-      'inline table',
-    );
+    expect(causeFor('SELECT * FROM VALUES(1) AS t(id) WHERE'), 'inline table');
   });
 
   test('EXISTS is named as a subquery', () {

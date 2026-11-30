@@ -623,13 +623,28 @@ final class SqlExpressionItem extends SqlSelectItem {
           : 'SqlExpressionItem($expression AS $alias)';
 }
 
+/// A table alias with its optional column aliases.
+final class SqlTableAlias {
+  /// The alias name, decoded.
+  final String name;
+
+  /// The column aliases, decoded. Empty when none were written.
+  final List<String> columns;
+
+  /// Creates a table alias.
+  const SqlTableAlias(this.name, [this.columns = const []]);
+
+  @override
+  String toString() => columns.isEmpty ? name : '$name(${columns.join(', ')})';
+}
+
 /// A relation in a FROM clause.
 sealed class SqlRelation {
   /// Allows subclass construction.
   const SqlRelation();
 
-  /// The alias, decoded, or null.
-  String? get alias;
+  /// The table alias, or null.
+  SqlTableAlias? get alias;
 }
 
 /// A table reference.
@@ -638,7 +653,7 @@ final class SqlTable extends SqlRelation {
   final SqlName name;
 
   @override
-  final String? alias;
+  final SqlTableAlias? alias;
 
   /// Creates a table relation.
   const SqlTable(this.name, [this.alias]);
@@ -656,13 +671,177 @@ final class SqlSubquery extends SqlRelation {
   final SqlSelect query;
 
   @override
-  final String? alias;
+  final SqlTableAlias? alias;
 
   /// Creates a subquery relation.
   const SqlSubquery(this.query, [this.alias]);
 
   @override
-  String toString() => 'SqlSubquery($query)';
+  String toString() =>
+      alias == null ? 'SqlSubquery($query)' : 'SqlSubquery($query AS $alias)';
+}
+
+/// `VALUES (...), (...)` used as a relation.
+final class SqlInlineTable extends SqlRelation {
+  /// The rows, each a list of column expressions, in source order.
+  final List<List<SqlExpression>> rows;
+
+  @override
+  final SqlTableAlias? alias;
+
+  /// Creates an inline table.
+  const SqlInlineTable(this.rows, [this.alias]);
+
+  @override
+  String toString() =>
+      alias == null
+          ? 'SqlInlineTable($rows)'
+          : 'SqlInlineTable($rows AS $alias)';
+}
+
+/// A table-valued function call used as a relation.
+final class SqlTableFunction extends SqlRelation {
+  /// The function name.
+  final SqlName name;
+
+  /// The arguments, in source order.
+  final List<SqlExpression> arguments;
+
+  @override
+  final SqlTableAlias? alias;
+
+  /// Creates a table function relation.
+  const SqlTableFunction(this.name, this.arguments, [this.alias]);
+
+  @override
+  String toString() =>
+      alias == null
+          ? 'SqlTableFunction(${name.joined}, $arguments)'
+          : 'SqlTableFunction(${name.joined}, $arguments AS $alias)';
+}
+
+/// The join kind in a FROM clause.
+enum SqlJoinKind {
+  /// Bare `JOIN` or `INNER JOIN`.
+  inner,
+
+  /// `CROSS JOIN`.
+  cross,
+
+  /// `LEFT [OUTER] JOIN`.
+  left,
+
+  /// `RIGHT [OUTER] JOIN`.
+  right,
+
+  /// `FULL [OUTER] JOIN`.
+  full,
+
+  /// `[LEFT] SEMI JOIN`.
+  semi,
+
+  /// `[LEFT] ANTI JOIN`.
+  anti,
+}
+
+/// The criteria on a join: `ON expression` or `USING (name, ...)`.
+final class SqlJoinCriteria {
+  /// The `ON` expression, or null for a `USING` criterion.
+  final SqlExpression? on;
+
+  /// The `USING` names, decoded. Empty for an `ON` criterion.
+  final List<String> using;
+
+  /// Creates an `ON` criterion.
+  const SqlJoinCriteria.on(this.on) : using = const [];
+
+  /// Creates a `USING` criterion.
+  const SqlJoinCriteria.using(this.using) : on = null;
+
+  @override
+  String toString() => on != null ? 'ON $on' : 'USING (${using.join(', ')})';
+}
+
+/// A join between two relations.
+final class SqlJoin extends SqlRelation {
+  /// The join kind.
+  final SqlJoinKind kind;
+
+  /// The left relation.
+  final SqlRelation left;
+
+  /// The right relation.
+  final SqlRelation right;
+
+  /// The join criteria, or null.
+  final SqlJoinCriteria? criteria;
+
+  /// Whether `NATURAL` was written.
+  final bool natural;
+
+  /// Whether `LATERAL` followed `JOIN`.
+  final bool lateral;
+
+  /// Creates a join.
+  const SqlJoin(
+    this.kind,
+    this.left,
+    this.right, {
+    this.criteria,
+    this.natural = false,
+    this.lateral = false,
+  });
+
+  @override
+  SqlTableAlias? get alias => null;
+
+  @override
+  String toString() =>
+      'SqlJoin(${natural ? 'NATURAL ' : ''}${kind.name}'
+      '${lateral ? ' LATERAL' : ''}, $left, $right'
+      '${criteria == null ? '' : ', $criteria'})';
+}
+
+/// A parenthesized relation with its own alias, such as `(a JOIN b) AS x`.
+final class SqlAliasedRelation extends SqlRelation {
+  /// The wrapped relation.
+  final SqlRelation relation;
+
+  @override
+  final SqlTableAlias alias;
+
+  /// Creates an aliased relation wrapper.
+  const SqlAliasedRelation(this.relation, this.alias);
+
+  @override
+  String toString() => 'SqlAliasedRelation($relation AS $alias)';
+}
+
+/// A relation prefixed with `LATERAL`.
+final class SqlLateralRelation extends SqlRelation {
+  /// The wrapped relation.
+  final SqlRelation relation;
+
+  /// Creates a lateral relation.
+  const SqlLateralRelation(this.relation);
+
+  @override
+  SqlTableAlias? get alias => relation.alias;
+
+  @override
+  String toString() => 'SqlLateralRelation($relation)';
+}
+
+/// A FROM clause: one or more relations separated by commas.
+final class SqlFrom {
+  /// The relations, in source order.
+  final List<SqlRelation> relations;
+
+  /// Creates a FROM clause.
+  const SqlFrom(this.relations);
+
+  @override
+  String toString() => 'SqlFrom($relations)';
 }
 
 /// The `LIMIT` clause of a SELECT statement.
@@ -700,8 +879,8 @@ final class SqlSelect {
   /// The select items, in source order.
   final List<SqlSelectItem> items;
 
-  /// The FROM relation, or null.
-  final SqlRelation? from;
+  /// The FROM clause, or null.
+  final SqlFrom? from;
 
   /// The WHERE condition, or null.
   final SqlExpression? where;

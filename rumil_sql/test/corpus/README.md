@@ -18,7 +18,7 @@ recursively.
 | Upstream file | Corpus files |
 |---|---|
 | `limit.sql` | `limit-star.sql`, `limit-expression.sql`, `limit-cast.sql`, `limit-negative.sql` |
-| `table-aliases.sql` | `table-alias-star.sql`, `table-alias-subquery.sql` |
+| `table-aliases.sql` | `table-alias-star.sql`, `table-alias-subquery.sql`, `table-alias-columns.sql`, `table-alias-subquery-columns.sql` |
 | `order-by.sql` | `order-by-grouped.sql`, `order-by-expression.sql`, `order-by-where.sql` |
 | `order-by-alias.sql` | `order-by-alias-case.sql`, `order-by-backticked.sql` |
 | `having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-subquery.sql`, `having-or-null-test.sql` |
@@ -39,8 +39,17 @@ recursively.
 | `timestamp.sql` | `typed-timestamp.sql` |
 | `timestamp-ntz.sql` | `typed-timestamp-ntz.sql` |
 | `timestamp-ltz.sql` | `typed-timestamp-ltz.sql` |
+| `inner-join.sql` | `join-inner.sql` |
+| `cross-join.sql` | `join-cross.sql`, `join-parenthesized.sql` |
+| `join-empty-relation.sql` | `join-left-outer.sql`, `join-right-outer.sql`, `join-full-outer.sql`, `join-semi.sql`, `join-anti.sql` |
+| `natural-join.sql` | `join-natural.sql` |
+| `using-join.sql` | `join-using.sql` |
+| `join-lateral.sql` | `join-lateral.sql` |
+| `inline-table.sql` | `inline-table.sql`, `inline-table-no-alias.sql`, `inline-table-rows.sql` |
+| `table-valued-functions.sql` | `table-function.sql`, `table-function-alias.sql` |
+| `columnresolution-negative.sql` | `join-multiple.sql` |
 
-61 files, 22 upstream sources.
+80 files, 31 upstream sources.
 
 ## Exclusions
 

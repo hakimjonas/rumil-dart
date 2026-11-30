@@ -144,6 +144,37 @@ enum SqlSyn {
   /// optional alias.
   relation,
 
+  /// One or more relations separated by commas in a FROM clause.
+  relationList,
+
+  /// A relation primary: table, subquery, parenthesized relation, inline
+  /// table, or table function.
+  relationPrimary,
+
+  /// A join: join type keywords, JOIN, right relation, and criteria.
+  join,
+
+  /// The join type keywords, possibly empty.
+  joinType,
+
+  /// `ON expr` or `USING (name, ...)`.
+  joinCriteria,
+
+  /// `VALUES (...), (...)` used as a relation.
+  inlineTable,
+
+  /// One row of an inline table: parenthesized expressions or one expression.
+  inlineRow,
+
+  /// A table-valued function call used as a relation.
+  tableFunction,
+
+  /// A table alias with an optional column list.
+  tableAlias,
+
+  /// Parenthesized identifiers used by a table alias or `USING`.
+  columnList,
+
   /// `WHERE expr`
   whereClause,
 

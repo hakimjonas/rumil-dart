@@ -55,29 +55,32 @@ void main() {
   group('from clause', () {
     test('table with alias', () {
       final statement = parseOk('SELECT a FROM db.t AS x').ast!;
-      final table = statement.from! as SqlTable;
+      final table = statement.from!.relations.single as SqlTable;
       expect(table.name.joined, 'db.t');
-      expect(table.alias, 'x');
+      expect(table.alias!.name, 'x');
     });
 
     test('bare alias on a table', () {
       final statement = parseOk('SELECT a FROM t x').ast!;
-      expect((statement.from! as SqlTable).alias, 'x');
+      expect((statement.from!.relations.single as SqlTable).alias!.name, 'x');
     });
 
     test('subquery relation with alias', () {
       final statement = parseOk('SELECT a FROM (SELECT b FROM t) q').ast!;
-      final subquery = statement.from! as SqlSubquery;
-      expect(subquery.alias, 'q');
+      final subquery = statement.from!.relations.single as SqlSubquery;
+      expect(subquery.alias!.name, 'q');
       expect(subquery.query.items, hasLength(1));
     });
 
     test('nested subqueries', () {
       final statement =
           parseOk('SELECT * FROM (SELECT * FROM (SELECT 1) a) b').ast!;
-      final outer = statement.from! as SqlSubquery;
-      expect(outer.alias, 'b');
-      expect((outer.query.from! as SqlSubquery).alias, 'a');
+      final outer = statement.from!.relations.single as SqlSubquery;
+      expect(outer.alias!.name, 'b');
+      expect(
+        (outer.query.from!.relations.single as SqlSubquery).alias!.name,
+        'a',
+      );
     });
 
     test('no from clause', () {
