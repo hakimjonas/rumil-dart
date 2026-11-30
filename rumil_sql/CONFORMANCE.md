@@ -158,7 +158,7 @@ Fixed samples and their valid counterparts:
 | `select * from t1 NATURAL JOIN LATERAL (SELECT 1)` | `select * from t1 CROSS JOIN LATERAL (SELECT 1)` |
 | `select * from t1 JOIN LATERAL (SELECT 1) USING (c2)` | `select * from t1 JOIN LATERAL (SELECT 1) ON c2 = 1` |
 | `select IDENTIFIER('c 1')` | ``select IDENTIFIER('`c 1`')`` |
-| the unclosed comment in `comments.sql` | a closed nested comment |
+| the unclosed comment in `comments.sql` | a closed block comment |
 
 The pinned oracle rejects the mixed-unit literal `interval 3 month 1 hour`
 (`_LEGACY_ERROR_TEMP_0029` when used in `CAST(interval 3 month 1 hour AS
