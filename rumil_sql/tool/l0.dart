@@ -26,6 +26,8 @@ import 'package:crypto/crypto.dart';
 import 'package:rumil/rumil.dart';
 import 'package:rumil_sql/rumil_sql.dart';
 
+import 'partial_reason.dart';
+
 const String _inputs = '.reference/inputs';
 const String _manifest = '.reference/manifest.json';
 const String _output = 'conformance/out';
@@ -86,6 +88,8 @@ Future<void> main(List<String> args) async {
     for (final kind in SqlStatementClass.values) kind: _Totals(),
   };
   final partialBoundaries = <String, int>{};
+  final partialReasonCounts = <String, int>{};
+  final endOfInputConstructs = <String, int>{};
 
   for (final file in files) {
     final relative = _relativePath(file.path, inputs.path);
@@ -134,11 +138,25 @@ Future<void> main(List<String> args) async {
               (count) => count + 1,
               ifAbsent: () => 1,
             );
+            final reason = labelPartial(value);
+            partialReasonCounts.update(
+              reason.label,
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            );
+            if (reason.endOfInput) {
+              endOfInputConstructs.update(
+                reason.construct,
+                (count) => count + 1,
+                ifAbsent: () => 1,
+              );
+            }
             result
               ..['result'] = 'partial'
               ..['roundTrip'] = roundTrip
               ..['errors'] = value.errors.length
               ..['boundary'] = boundary
+              ..['reason'] = reason.toJson()
               ..['message'] =
                   value.errors.isEmpty ? '' : value.errors.first.toString();
             totals[kind]!.partial++;
@@ -188,6 +206,10 @@ Future<void> main(List<String> args) async {
       kind.label: totals[kind]!.toJson(),
   };
   final boundarySummary = _topCounts(partialBoundaries, 10);
+  final reasonSummary = _reasonSummary(
+    partialReasonCounts,
+    endOfInputConstructs,
+  );
   final inputsManifest = manifest['inputs'];
   final summary = <String, Object?>{
     'reference': {
@@ -204,6 +226,7 @@ Future<void> main(List<String> args) async {
     'queryClass': queryTotals.toJson(),
     'checks': checks,
     'partialBoundaries': boundarySummary,
+    'partialReasons': reasonSummary,
   };
 
   final document = <String, Object?>{
@@ -215,6 +238,7 @@ Future<void> main(List<String> args) async {
     'queryClass': queryTotals.toJson(),
     'checks': checks,
     'partialBoundaries': boundarySummary,
+    'partialReasons': reasonSummary,
     'results': results,
   };
   await File(
@@ -235,6 +259,22 @@ Future<void> main(List<String> args) async {
     );
   }
   stdout.writeln('  ${'other'.padRight(16)} ${boundarySummary['other']}');
+  stdout.writeln('partial reasons:');
+  for (final entry in (reasonSummary['top']! as List<Object?>)) {
+    final row = entry! as Map<String, Object?>;
+    stdout.writeln(
+      '  ${(row['label']! as String).padRight(40)} ${row['count']}',
+    );
+  }
+  stdout.writeln('  ${'other'.padRight(40)} ${reasonSummary['other']}');
+  stdout.writeln('end of input by construct:');
+  for (final entry
+      in (reasonSummary['endOfInputByConstruct']! as List<Object?>)) {
+    final row = entry! as Map<String, Object?>;
+    stdout.writeln(
+      '  ${(row['construct']! as String).padRight(24)} ${row['count']}',
+    );
+  }
 
   var failed =
       roundTripFailures != 0 ||
@@ -297,6 +337,38 @@ Map<String, Object?> _topCounts(Map<String, int> counts, int limit) {
     'other': entries
         .skip(limit)
         .fold<int>(0, (sum, entry) => sum + entry.value),
+  };
+}
+
+Map<String, Object?> _reasonSummary(
+  Map<String, int> labels,
+  Map<String, int> endOfInputConstructs,
+) {
+  final entries =
+      labels.entries.toList()..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+  final endEntries =
+      endOfInputConstructs.entries.toList()..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+  return {
+    'total': entries.fold<int>(0, (sum, entry) => sum + entry.value),
+    'top': [
+      for (final entry in entries.take(15))
+        {'label': entry.key, 'count': entry.value},
+    ],
+    'other': entries.skip(15).fold<int>(0, (sum, entry) => sum + entry.value),
+    'endOfInputTotal': endEntries.fold<int>(
+      0,
+      (sum, entry) => sum + entry.value,
+    ),
+    'endOfInputByConstruct': [
+      for (final entry in endEntries)
+        {'construct': entry.key, 'count': entry.value},
+    ],
   };
 }
 

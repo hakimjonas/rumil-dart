@@ -224,12 +224,49 @@ def _first_item_token(text: str) -> str:
     return value.lower() if re.match(r"[A-Za-z_]", value) else value
 
 
+_OTHER_MARKERS: list[tuple[str, re.Pattern]] = [
+    ("function transform", re.compile(r"\btransform\s*\(", re.I)),
+    ("function udf", re.compile(r"\budf\s*\(", re.I)),
+    ("function try_cast", re.compile(r"\btry_cast\s*\(", re.I)),
+    ("function named_struct", re.compile(r"\bnamed_struct\s*\(", re.I)),
+    ("function from_json", re.compile(r"\bfrom_json\s*\(", re.I)),
+    ("function to_json", re.compile(r"\bto_json\s*\(", re.I)),
+    ("function array", re.compile(r"\barray\s*\(", re.I)),
+    ("function map", re.compile(r"\bmap\s*\(", re.I)),
+    ("function struct", re.compile(r"\bstruct\s*\(", re.I)),
+    ("function date_add", re.compile(r"\bdate_add\s*\(", re.I)),
+    ("function date_sub", re.compile(r"\bdate_sub\s*\(", re.I)),
+    ("function regexp_*", re.compile(r"\bregexp_[a-z_]+\s*\(", re.I)),
+    ("lambda/named argument", re.compile(r"=>|->")),
+    ("subscript", re.compile(r"[\)\]\w]\s*\[")),
+    ("COLLATE", re.compile(r"\bCOLLATE\b", re.I)),
+    ("EXCEPT", re.compile(r"\bEXCEPT\b", re.I)),
+    ("REPLACE", re.compile(r"\bREPLACE\b", re.I)),
+    ("FILTER", re.compile(r"\bFILTER\b", re.I)),
+    (
+        "window frame",
+        re.compile(r"\bOVER\s*\([^)]*\b(?:ROWS|RANGE)\b", re.I | re.S),
+    ),
+    ("hex/binary literal", re.compile(r"\bX'|\bB'", re.I)),
+    ("adjacent strings", re.compile(r"'\s*'")),
+]
+
+
+def _other_marker(text: str) -> str:
+    for name, pattern in _OTHER_MARKERS:
+        if pattern.search(text):
+            return name
+    return "unknown"
+
+
 def _gap_features(rows: list[dict]) -> dict:
     gap = [row for row in rows if not row["ours"] and row["sqlglot"]]
     counts = Counter(_feature_name(row["text"]) for row in gap)
     other = [row for row in gap if _feature_name(row["text"]) == "other"]
     other_counts = Counter(_first_item_token(row["text"]) for row in other)
     other_top = other_counts.most_common(10)
+    marker_counts = Counter(_other_marker(row["text"]) for row in other)
+    marker_unknown = marker_counts.get("unknown", 0)
     return {
         "count": len(gap),
         "byFirstFeature": dict(counts.most_common()),
@@ -242,11 +279,21 @@ def _gap_features(rows: list[dict]) -> dict:
                 count for _token, count in other_counts.most_common()[10:]
             ),
         },
+        "otherByMarker": {
+            "count": len(other),
+            "byMarker": [
+                {"marker": marker, "count": count}
+                for marker, count in marker_counts.most_common()
+                if marker != "unknown"
+            ],
+            "unknown": marker_unknown,
+        },
         "definition": (
             "Query-class statements we reject and SQLGlot accepts, bucketed "
             "by the first matching unsupported feature. A statement with "
             "several missing features counts once. The otherBreakdown buckets "
-            "the unnamed remainder by the first token after SELECT or WITH."
+            "the unnamed remainder by the first token after SELECT or WITH; "
+            "otherByMarker runs a second marker pass over the same statements."
         ),
     }
 
@@ -441,6 +488,7 @@ def main() -> int:
             ),
         },
         "reference": l0["reference"],
+        "statements": l0.get("statements"),
         "counts": {
             "statements": len(rows),
             "byClass": dict(Counter(row["class"] for row in rows)),

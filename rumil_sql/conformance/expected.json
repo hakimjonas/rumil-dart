@@ -125,5 +125,118 @@
       }
     ],
     "other": 86
+  },
+  "partialReasons": {
+    "total": 5246,
+    "top": [
+      {
+        "label": "relation: relation",
+        "count": 1001
+      },
+      {
+        "label": "functionCall: )",
+        "count": 845
+      },
+      {
+        "label": "fromClause: join criteria",
+        "count": 718
+      },
+      {
+        "label": "selectItem: )",
+        "count": 593
+      },
+      {
+        "label": "selectItem: alias/end",
+        "count": 390
+      },
+      {
+        "label": "selectItem: expression",
+        "count": 371
+      },
+      {
+        "label": "statement: set operation",
+        "count": 289
+      },
+      {
+        "label": "groupByClause: expression",
+        "count": 200
+      },
+      {
+        "label": "whereClause: )",
+        "count": 188
+      },
+      {
+        "label": "relation: )",
+        "count": 152
+      },
+      {
+        "label": "whereClause: expression",
+        "count": 146
+      },
+      {
+        "label": "fromClause: relation",
+        "count": 121
+      },
+      {
+        "label": "castExpr: )",
+        "count": 106
+      },
+      {
+        "label": "fromClause: )",
+        "count": 84
+      },
+      {
+        "label": "orderByClause: expression",
+        "count": 16
+      }
+    ],
+    "other": 26,
+    "endOfInputTotal": 1904,
+    "endOfInputByConstruct": [
+      {
+        "construct": "functionCall",
+        "count": 762
+      },
+      {
+        "construct": "selectItem",
+        "count": 593
+      },
+      {
+        "construct": "whereClause",
+        "count": 188
+      },
+      {
+        "construct": "relation",
+        "count": 152
+      },
+      {
+        "construct": "castExpr",
+        "count": 106
+      },
+      {
+        "construct": "fromClause",
+        "count": 84
+      },
+      {
+        "construct": "orderByClause",
+        "count": 8
+      },
+      {
+        "construct": "groupByClause",
+        "count": 6
+      },
+      {
+        "construct": "havingClause",
+        "count": 3
+      },
+      {
+        "construct": "caseExpr",
+        "count": 1
+      },
+      {
+        "construct": "windowSpec",
+        "count": 1
+      }
+    ]
   }
 }
