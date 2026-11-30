@@ -414,6 +414,51 @@ FileAlignment alignFile(
   );
 }
 
+bool _containsSingleCharacterPipe(String source) {
+  var i = 0;
+  while (i < source.length) {
+    final char = source[i];
+    if (char == "'" || char == '"' || char == '`') {
+      i = _quotedEnd(source, i, char);
+      continue;
+    }
+    if (char == '-' && i + 1 < source.length && source[i + 1] == '-') {
+      final end = source.indexOf('\n', i);
+      i = end == -1 ? source.length : end + 1;
+      continue;
+    }
+    if (char == '/' && i + 1 < source.length && source[i + 1] == '*') {
+      final end = source.indexOf('*/', i + 2);
+      i = end == -1 ? source.length : end + 2;
+      continue;
+    }
+    if (char == '|' &&
+        (i + 1 >= source.length ||
+            (source[i + 1] != '|' && source[i + 1] != '>'))) {
+      var j = i + 1;
+      while (j < source.length) {
+        if (source[j].trim().isEmpty) {
+          j++;
+          continue;
+        }
+        if (source[j] == '-' && j + 1 < source.length && source[j + 1] == '-') {
+          final end = source.indexOf('\n', j);
+          j = end == -1 ? source.length : end + 1;
+          continue;
+        }
+        break;
+      }
+      final match = RegExp(r'[A-Za-z_][A-Za-z0-9_]*').matchAsPrefix(source, j);
+      if (match != null &&
+          operatorPipeStartWords.contains(match.group(0)!.toLowerCase())) {
+        return true;
+      }
+    }
+    i++;
+  }
+  return false;
+}
+
 String _preview(String text) =>
     text.length <= 200 ? text : '${text.substring(0, 200)}…';
 
@@ -793,8 +838,36 @@ Future<OracleReport?> _run() async {
     'rejected': <String, int>{},
   };
   final perStatement = StringBuffer();
+  final excludedConfigVariants = <Map<String, Object?>>[];
+  var singlePipeEnabled = true;
 
   for (final match in matches) {
+    final text = match.statement.text;
+    final toggle = RegExp(
+      r'set\s+spark\.sql\.parser\.singleCharacterPipeOperator\.enabled\s*=\s*(true|false)',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (toggle != null) {
+      singlePipeEnabled = toggle.group(1)!.toLowerCase() == 'true';
+    } else if (!singlePipeEnabled && _containsSingleCharacterPipe(text)) {
+      excludedConfigVariants.add({
+        'file': match.statement.file,
+        'index': match.statement.index,
+        'class': match.statement.kind.label,
+        'statement': _preview(text),
+        'reason': 'singleCharacterPipeOperator.enabled=false',
+      });
+      perStatement.writeln(
+        jsonEncode({
+          'file': match.statement.file,
+          'index': match.statement.index,
+          'class': match.statement.kind.label,
+          'label': 'config-variant',
+          'ours': 'excluded',
+        }),
+      );
+      continue;
+    }
     final label = match.block.rejected ? 'reject' : 'accept';
     final parsed = parseSql(match.statement.text);
     final ours = parsed is Success<ParseError, SqlParsed> ? 'accept' : 'reject';
@@ -870,6 +943,11 @@ Future<OracleReport?> _run() async {
 
   final alignment = <String, Object?>{
     'matched': matches.length,
+    'labelled': overall.total,
+    'configVariants': {
+      'total': excludedConfigVariants.length,
+      'statements': excludedConfigVariants,
+    },
     'unmatchedBlocks': _reasonCounts(unmatchedBlocks),
     'unmatchedStatements': _reasonCounts(unmatchedStatements),
     'unmatchedBlockSamples': [

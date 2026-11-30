@@ -109,7 +109,7 @@ const Map<String, int> _implementedAlternatives = {
   'singleMultipartIdentifier': 1,
   'singleFunctionIdentifier': 1,
   'singleDataType': 1,
-  'queryTerm': 3,
+  'queryTerm': 5,
   'queryPrimary': 4,
   'querySpecification': 1,
   'selectClause': 1,
@@ -165,6 +165,9 @@ const Map<String, int> _implementedAlternatives = {
   'errorCapturingIdentifierExtra': 2,
   'nonReserved': 1,
   'strictNonReserved': 1,
+  'operatorPipeRightSide': 10,
+  'operatorPipeSetAssignmentSeq': 1,
+  'aggregationClause': 1,
 };
 
 /// Rules whose one alternative is only partly handled.
@@ -172,6 +175,8 @@ const Set<String> _partialRules = {
   'query',
   'queryTerm',
   'queryPrimary',
+  'operatorPipeRightSide',
+  'aggregationClause',
   'queryOrganization',
   'querySpecification',
   'selectClause',
@@ -248,6 +253,9 @@ const Map<String, List<String>> _testKeywords = {
   'errorCapturingIdentifierExtra': ['identifier'],
   'nonReserved': [' AS '],
   'strictNonReserved': [' AS '],
+  'operatorPipeRightSide': ['|>', 'AGGREGATE', 'EXTEND'],
+  'operatorPipeSetAssignmentSeq': ['SET'],
+  'aggregationClause': ['GROUP BY'],
 };
 
 /// Lexer rules handled by `lib/src/lexer.dart` that are not keyword or symbol
@@ -297,6 +305,7 @@ const Set<String> _symbols = {
   '!=',
   '==',
   '||',
+  '|>',
   '::',
   '<',
   '>',

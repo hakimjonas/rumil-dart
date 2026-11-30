@@ -65,6 +65,7 @@ const Map<String, SqlTok> sqlSymbols = {
   '>': SqlTok.gt,
   '=': SqlTok.eq,
   '|': SqlTok.pipe,
+  '|>': SqlTok.operatorPipe,
   '&': SqlTok.amp,
   '^': SqlTok.caret,
   '~': SqlTok.tilde,
@@ -427,9 +428,48 @@ Parser<ParseError, SqlGreen> symbolToken(String text) {
     raw = raw.thenSkip(char('-').notFollowedBy);
   } else if (text == '/') {
     raw = raw.thenSkip(char('*').notFollowedBy);
+  } else if (text == '|') {
+    raw = raw.thenSkip(oneOf('|>').notFollowedBy);
   }
   return lexeme(raw.map((t) => GreenToken(kind, t)));
 }
+
+/// Words that may start an operator pipe right side.
+///
+/// This is Spark's `isOperatorPipeStart` list. `FROM` is absent on purpose.
+const Set<String> operatorPipeStartWords = {
+  'select',
+  'extend',
+  'set',
+  'drop',
+  'as',
+  'where',
+  'pivot',
+  'unpivot',
+  'tablesample',
+  'inner',
+  'cross',
+  'left',
+  'right',
+  'full',
+  'natural',
+  'semi',
+  'anti',
+  'join',
+  'union',
+  'except',
+  'minus',
+  'intersect',
+  'order',
+  'cluster',
+  'distribute',
+  'sort',
+  'limit',
+  'offset',
+  'aggregate',
+  'window',
+  'lateral',
+};
 
 /// The significant token of a lexeme green, or null.
 ///

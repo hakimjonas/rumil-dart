@@ -68,6 +68,9 @@ enum SqlTok {
   /// `|`
   pipe,
 
+  /// `|>`, the operator pipe token.
+  operatorPipe,
+
   /// `=`
   eq,
 
@@ -140,6 +143,36 @@ enum SqlSyn {
 
   /// A parenthesized query used as a set-operation operand.
   parenQuery,
+
+  /// A query body followed by an operator pipe right side.
+  pipe,
+
+  /// The SELECT right side of a pipe.
+  pipeSelect,
+
+  /// The EXTEND right side of a pipe.
+  pipeExtend,
+
+  /// The SET right side of a pipe.
+  pipeSet,
+
+  /// One `name = expression` pipe assignment.
+  pipeAssignment,
+
+  /// The DROP right side of a pipe.
+  pipeDrop,
+
+  /// The AS right side of a pipe.
+  pipeAlias,
+
+  /// The AGGREGATE right side of a pipe.
+  pipeAggregate,
+
+  /// One named expression in a pipe aggregate group by.
+  pipeNamed,
+
+  /// A pipe set operation, kept as written and lowered to SqlSetOperation.
+  pipeSetOperation,
 
   /// A SELECT body: select clause, then the optional clauses in source order.
   statement,

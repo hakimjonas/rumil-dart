@@ -4,8 +4,9 @@ Spark SQL parsing built on [Rumil](https://pub.dev/packages/rumil): a lossless
 green concrete syntax tree and a typed AST from one character-level parse.
 
 **Status: experimental spike.** Version 0.0.1, `publish_to: none`. The subset is
-one SELECT statement; see `SPIKE.md` for the architecture measurements and
-`CONFORMANCE.md` for the pinned Spark 4.2.1 parser-outcome baseline.
+one query with SELECT bodies, set operations, and pipe operators; see
+`SPIKE.md` for the architecture measurements and `CONFORMANCE.md` for the
+pinned Spark 4.2.1 parser-outcome baseline.
 
 The parser accepts SELECT statements only; DDL and DML are not supported.
 `CONFORMANCE.md` reports the per-class acceptance parity against Spark's own
@@ -45,7 +46,7 @@ One statement per input, optional trailing `;`.
 | Part | Forms |
 |---|---|
 | Statement | `queryBody [ORDER BY item, ...] [LIMIT (ALL \| expr)]` |
-| Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body` |
+| Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY expr, ...] [HAVING expr]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| ORDER BY \| LIMIT ...` and the `\|` spelling |
 | Select item | `*`, `qualifiedName.*`, either with `EXCEPT (name, ...)`, and `expr [[AS] alias]` |
 | Relation | table, `(query)`, `(relation)`, `VALUES` inline table, or table function; `[NATURAL] [INNER \| CROSS \| LEFT \| RIGHT \| FULL \| SEMI \| ANTI] JOIN` with `ON` or `USING`; aliases with optional column lists; comma-separated relation lists; `LATERAL` |
 | Expression | literals, column references, function calls, parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `expr COLLATE name`, `functionCall OVER (...)` |
@@ -53,14 +54,15 @@ One statement per input, optional trailing `;`.
 | Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, and other identifiers with optional numeric parameters |
 | Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
-Out of scope in this increment: CTEs, pipe operators (`|>`), DDL collation,
-`fromStatement`, `CLUSTER BY`/`DISTRIBUTE BY`/`SORT BY`/`OFFSET`, the legacy
-set-operation precedence, `PIVOT`/`UNPIVOT`, `LATERAL VIEW`, `TABLESAMPLE`,
-`QUALIFY`, `NEAREST BY`, higher-order functions and lambdas,
-`ARRAY`/`MAP`/`STRUCT` constructors, `LIKE`/`ILIKE` `ANY`/`SOME`/`ALL`, binary
-hex literals, interval arithmetic semantics, timezone conversion, DDL, DML
-statements, and Databricks commands. `GROUP BY ALL` is Databricks-only and is
-not in Spark 4.2.1; it is not implemented.
+Out of scope in this increment: CTEs, pipe right sides that need
+`PIVOT`/`UNPIVOT`, `TABLESAMPLE`, `WINDOW`, `CLUSTER`/`DISTRIBUTE`/`SORT BY`,
+`OFFSET`, grouping analytics, or `fromStatement`; DDL collation; the legacy
+set-operation precedence; `LATERAL VIEW`, `TABLESAMPLE`, `QUALIFY`,
+`NEAREST BY`; higher-order functions and lambdas; `ARRAY`/`MAP`/`STRUCT`
+constructors; `LIKE`/`ILIKE` `ANY`/`SOME`/`ALL`; binary hex literals; interval
+arithmetic semantics; timezone conversion; DDL, DML statements; and Databricks
+commands. `GROUP BY ALL` is Databricks-only and is not in Spark 4.2.1; it is
+not implemented.
 
 ## Tree shape
 

@@ -1064,6 +1064,210 @@ final class SqlSetOperation extends SqlQueryBody {
       'SqlSetOperation(${kind.name}${all ? ' ALL' : ''}, $left, $right)';
 }
 
+/// A pipe operator: a query body followed by one pipe right side.
+final class SqlPipe extends SqlQueryBody {
+  /// The input body.
+  final SqlQueryBody input;
+
+  /// The pipe operator.
+  final SqlPipeOperator operator;
+
+  /// Creates a pipe body.
+  const SqlPipe(this.input, this.operator);
+
+  @override
+  String toString() => 'SqlPipe($input, $operator)';
+}
+
+/// One pipe right side.
+sealed class SqlPipeOperator {
+  /// Allows subclass construction.
+  const SqlPipeOperator();
+}
+
+/// `|> SELECT [DISTINCT | ALL] items [GROUP BY items]`.
+final class SqlPipeSelect extends SqlPipeOperator {
+  /// The select quantifier.
+  final SqlQuantifier quantifier;
+
+  /// The projection items.
+  final List<SqlSelectItem> items;
+
+  /// The GROUP BY expressions.
+  final List<SqlExpression> groupBy;
+
+  /// Creates a pipe select.
+  const SqlPipeSelect(this.quantifier, this.items, {this.groupBy = const []});
+
+  @override
+  String toString() => 'SqlPipeSelect($quantifier, $items, groupBy: $groupBy)';
+}
+
+/// `|> WHERE condition`.
+final class SqlPipeWhere extends SqlPipeOperator {
+  /// The condition.
+  final SqlExpression condition;
+
+  /// Creates a pipe where.
+  const SqlPipeWhere(this.condition);
+
+  @override
+  String toString() => 'SqlPipeWhere($condition)';
+}
+
+/// `|> EXTEND namedExpression, ...`.
+final class SqlPipeExtend extends SqlPipeOperator {
+  /// The extended items.
+  final List<SqlSelectItem> items;
+
+  /// Creates a pipe extend.
+  const SqlPipeExtend(this.items);
+
+  @override
+  String toString() => 'SqlPipeExtend($items)';
+}
+
+/// One `SET name = expression` assignment.
+final class SqlAssignment {
+  /// The target name.
+  final SqlName name;
+
+  /// The assigned expression.
+  final SqlExpression expression;
+
+  /// Creates an assignment.
+  const SqlAssignment(this.name, this.expression);
+
+  @override
+  String toString() => '${name.joined} = $expression';
+}
+
+/// `|> SET name = expression, ...`.
+final class SqlPipeSet extends SqlPipeOperator {
+  /// The assignments.
+  final List<SqlAssignment> assignments;
+
+  /// Creates a pipe set.
+  const SqlPipeSet(this.assignments);
+
+  @override
+  String toString() => 'SqlPipeSet($assignments)';
+}
+
+/// `|> DROP name, ...`.
+final class SqlPipeDrop extends SqlPipeOperator {
+  /// The dropped names.
+  final List<SqlName> names;
+
+  /// Creates a pipe drop.
+  const SqlPipeDrop(this.names);
+
+  @override
+  String toString() => 'SqlPipeDrop($names)';
+}
+
+/// `|> AS alias`.
+final class SqlPipeAlias extends SqlPipeOperator {
+  /// The alias, decoded.
+  final String alias;
+
+  /// Creates a pipe alias.
+  const SqlPipeAlias(this.alias);
+
+  @override
+  String toString() => 'SqlPipeAlias($alias)';
+}
+
+/// `|> JOIN ...`, one join.
+final class SqlPipeJoin extends SqlPipeOperator {
+  /// The join kind.
+  final SqlJoinKind kind;
+
+  /// Whether `NATURAL` was written.
+  final bool natural;
+
+  /// Whether `LATERAL` followed `JOIN`.
+  final bool lateral;
+
+  /// The right relation.
+  final SqlRelation right;
+
+  /// The join criteria, or null.
+  final SqlJoinCriteria? criteria;
+
+  /// Creates a pipe join.
+  const SqlPipeJoin(
+    this.kind,
+    this.right, {
+    this.natural = false,
+    this.lateral = false,
+    this.criteria,
+  });
+
+  @override
+  String toString() =>
+      'SqlPipeJoin(${natural ? 'NATURAL ' : ''}${kind.name}'
+      '${lateral ? ' LATERAL' : ''}, $right'
+      '${criteria == null ? '' : ', $criteria'})';
+}
+
+/// A named expression in a pipe AGGREGATE group by.
+final class SqlNamed {
+  /// The expression.
+  final SqlExpression expression;
+
+  /// The alias, or null.
+  final String? alias;
+
+  /// Creates a named expression.
+  const SqlNamed(this.expression, [this.alias]);
+
+  @override
+  String toString() =>
+      alias == null
+          ? 'SqlNamed($expression)'
+          : 'SqlNamed($expression AS $alias)';
+}
+
+/// `|> AGGREGATE items [GROUP BY namedExpression, ...]`.
+final class SqlPipeAggregate extends SqlPipeOperator {
+  /// The aggregate items.
+  final List<SqlSelectItem> items;
+
+  /// The grouping expressions, with their optional aliases.
+  final List<SqlNamed> groupBy;
+
+  /// Creates a pipe aggregate.
+  const SqlPipeAggregate(this.items, {this.groupBy = const []});
+
+  @override
+  String toString() => 'SqlPipeAggregate($items, groupBy: $groupBy)';
+}
+
+/// `|> ORDER BY ...`.
+final class SqlPipeOrderBy extends SqlPipeOperator {
+  /// The sort keys.
+  final List<SqlSortKey> orderBy;
+
+  /// Creates a pipe order by.
+  const SqlPipeOrderBy(this.orderBy);
+
+  @override
+  String toString() => 'SqlPipeOrderBy($orderBy)';
+}
+
+/// `|> LIMIT ...`.
+final class SqlPipeLimit extends SqlPipeOperator {
+  /// The limit.
+  final SqlLimit limit;
+
+  /// Creates a pipe limit.
+  const SqlPipeLimit(this.limit);
+
+  @override
+  String toString() => 'SqlPipeLimit($limit)';
+}
+
 /// A SELECT query body.
 final class SqlSelect extends SqlQueryBody {
   /// The `SELECT` quantifier: none, `ALL`, or `DISTINCT`.

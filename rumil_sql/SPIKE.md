@@ -10,7 +10,8 @@ the master-based coverage figure below.
 
 Decisions taken as given: the output is both a green CST and a typed AST, the
 parser lives in `rumil_sql`, character-level combinators are the input model,
-and the subset is one SELECT statement.
+and the subset is one query with SELECT bodies, set operations, and pipe
+operators.
 
 ## What was built
 
@@ -322,12 +323,14 @@ measurements.
 **Phase 1: complete the SELECT surface.** Add the 17 named exclusions that
 belong to queries: typed date/time literals and `INTERVAL`, inline tables,
 subqueries in expressions and `EXISTS`, shift operators, grouping sets, joins
-and join criteria, set operations, CTEs, `LATERAL VIEW`, `PIVOT`/`UNPIVOT`,
+and join criteria, CTEs, `LATERAL VIEW`, `PIVOT`/`UNPIVOT`,
 `QUALIFY`, window frames, simple `CASE`, `!` negation, table
 column aliases, `DISTRIBUTE BY`/`SORT BY`, higher-order functions and lambdas,
 and hint comments as their own node. Roughly 120–150 additional parser
 declarations, 3,200–4,100 lines including AST and lowering at the measured 27
 lines per declaration and 93 declarations today, against Spark's 325 rules.
+Set operations, `COLLATE`, star `EXCEPT`, and pipe operators are implemented
+since this memo; the current subset and numbers are in `CONFORMANCE.md`.
 Gate: parse-only success over all 207 top-level entries (350 `.sql` files) of
 the pinned v4.2.1 inputs, with exact round-trip, and no `Success` whose AST is
 wrong for the quantifier cases above.

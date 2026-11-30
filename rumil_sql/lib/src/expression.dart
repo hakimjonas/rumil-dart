@@ -292,7 +292,35 @@ final class SqlExpressions {
     _symbolOperator(['<=>', '<=', '>=', '<>', '!=', '==', '=', '<', '>']),
   );
 
-  late final SqlGreenParser _bitOr = _foldLeft(_bitXor, _symbolOperator(['|']));
+  late final SqlGreenParser _bitOr = _foldLeft(_bitXor, _bitOrOperator);
+
+  /// `|`, unless the next word starts an operator pipe right side.
+  late final Parser<ParseError, SqlBinaryFolder> _bitOrOperator = symbolToken(
+    '|',
+  ).flatMap(
+    (operator) => pipeStartAhead.flatMap(
+      (isPipeStart) =>
+          isPipeStart
+              ? failure<ParseError, SqlBinaryFolder>(
+                CustomError('pipe operator', Location.zero),
+              )
+              : succeed<ParseError, SqlBinaryFolder>(
+                (left, right) => _binaryNode(operator, left, right),
+              ),
+    ),
+  );
+
+  /// Whether the next significant word starts an operator pipe right side.
+  late final Parser<ParseError, bool> pipeStartAhead =
+      (triviaRun
+          .thenSkip(
+            choice<ParseError, SqlGreen>([
+              for (final word in operatorPipeStartWords) _keyword(word),
+            ]),
+          )
+          .lookAhead
+          .map((_) => true)) |
+      succeed<ParseError, bool>(false);
 
   late final SqlGreenParser _bitXor = _foldLeft(
     _bitAnd,

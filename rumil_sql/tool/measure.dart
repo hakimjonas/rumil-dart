@@ -80,6 +80,31 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlSetOperation) {
     return 1 + astNodes(value.left) + astNodes(value.right);
   }
+  if (value is SqlPipe) {
+    return 1 + astNodes(value.input) + astNodes(value.operator);
+  }
+  if (value is SqlPipeSelect) {
+    return 1 + astNodes(value.items) + astNodes(value.groupBy);
+  }
+  if (value is SqlPipeWhere) return 1 + astNodes(value.condition);
+  if (value is SqlPipeExtend) return 1 + astNodes(value.items);
+  if (value is SqlPipeSet) return 1 + astNodes(value.assignments);
+  if (value is SqlAssignment) {
+    return 1 + astNodes(value.name) + astNodes(value.expression);
+  }
+  if (value is SqlPipeDrop) return 1 + astNodes(value.names);
+  if (value is SqlPipeAlias) return 1;
+  if (value is SqlPipeJoin) {
+    return 1 + astNodes(value.right) + astNodes(value.criteria);
+  }
+  if (value is SqlPipeAggregate) {
+    return 1 + astNodes(value.items) + astNodes(value.groupBy);
+  }
+  if (value is SqlNamed) {
+    return 1 + astNodes(value.expression) + (value.alias == null ? 0 : 1);
+  }
+  if (value is SqlPipeOrderBy) return 1 + astNodes(value.orderBy);
+  if (value is SqlPipeLimit) return 1 + astNodes(value.limit);
   if (value is SqlTableQuery) return 1 + astNodes(value.name);
   if (value is SqlInlineTableQuery) {
     return 1 + astNodes(value.rows) + astNodes(value.alias);

@@ -118,6 +118,19 @@ SqlQueryBody? _lowerQueryBody(SqlGreen node, SqlDialect dialect) {
       final query = firstOfKind(childrenOf(node), SqlSyn.query);
       final lowered = query == null ? null : lowerQuery(query, dialect);
       return lowered == null ? null : SqlParenthesizedQuery(lowered);
+    case SqlSyn.pipe:
+      final children = childrenOf(node);
+      final inputNode = children.isEmpty ? null : children.first;
+      final input =
+          inputNode == null ? null : _lowerQueryBody(inputNode, dialect);
+      final right = children.length < 3 ? null : children.last;
+      final operator =
+          right == null ? null : _lowerPipeOperator(right, dialect);
+      return input == null || operator == null
+          ? null
+          : SqlPipe(input, operator);
+    case SqlSyn.pipeSetOperation:
+      return _lowerPipeSetOperation(node, dialect);
     default:
       return null;
   }
@@ -133,7 +146,9 @@ SqlSetOperation? _lowerSetOperation(SqlGreen node, SqlDialect dialect) {
         childKind == SqlSyn.setOperation ||
         childKind == SqlSyn.tableQuery ||
         childKind == SqlSyn.inlineTable ||
-        childKind == SqlSyn.parenQuery) {
+        childKind == SqlSyn.parenQuery ||
+        childKind == SqlSyn.pipe ||
+        childKind == SqlSyn.pipeSetOperation) {
       bodies.add(child);
       continue;
     }
@@ -150,6 +165,175 @@ SqlSetOperation? _lowerSetOperation(SqlGreen node, SqlDialect dialect) {
   final right = _lowerQueryBody(bodies[1], dialect);
   if (left == null || right == null) return null;
   return SqlSetOperation(kind, left, right, all: hasKeyword(children, 'all'));
+}
+
+SqlQueryBody? _lowerPipeSetOperation(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final bodies = <SqlGreen>[];
+  SqlSetOperationKind? kind;
+  for (final child in children) {
+    final childKind = syntaxKindOf(child);
+    if (childKind == SqlSyn.statement ||
+        childKind == SqlSyn.setOperation ||
+        childKind == SqlSyn.tableQuery ||
+        childKind == SqlSyn.inlineTable ||
+        childKind == SqlSyn.parenQuery ||
+        childKind == SqlSyn.pipe ||
+        childKind == SqlSyn.pipeSetOperation) {
+      bodies.add(child);
+      continue;
+    }
+    final text = significantText(child)?.toLowerCase();
+    kind ??= switch (text) {
+      'union' => SqlSetOperationKind.union,
+      'intersect' => SqlSetOperationKind.intersect,
+      'except' || 'minus' => SqlSetOperationKind.except,
+      _ => null,
+    };
+  }
+  if (bodies.length < 2 || kind == null) return null;
+  final left = _lowerQueryBody(bodies[0], dialect);
+  final right = _lowerQueryBody(bodies[1], dialect);
+  if (left == null || right == null) return null;
+  return SqlSetOperation(kind, left, right, all: hasKeyword(children, 'all'));
+}
+
+SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.pipeSelect:
+      final select = firstOfKind(children, SqlSyn.selectClause);
+      if (select == null) return null;
+      final groupBy = firstOfKind(children, SqlSyn.groupByClause);
+      return SqlPipeSelect(
+        _lowerQuantifier(select),
+        _lowerSelectItems(select, dialect),
+        groupBy:
+            groupBy == null
+                ? const []
+                : _lowerExpressions(childrenOf(groupBy), dialect),
+      );
+    case SqlSyn.pipeExtend:
+      return SqlPipeExtend(_lowerSelectItemChildren(children, dialect));
+    case SqlSyn.pipeSet:
+      final assignments = <SqlAssignment>[];
+      for (final child in children) {
+        if (syntaxKindOf(child) != SqlSyn.pipeAssignment) continue;
+        final assignment = _lowerAssignment(child, dialect);
+        if (assignment == null) return null;
+        assignments.add(assignment);
+      }
+      return SqlPipeSet(assignments);
+    case SqlSyn.pipeDrop:
+      final names = <SqlName>[];
+      for (final child in children) {
+        if (syntaxKindOf(child) != SqlSyn.qualifiedName) continue;
+        final name = _lowerName(child);
+        if (name == null) return null;
+        names.add(name);
+      }
+      return SqlPipeDrop(names);
+    case SqlSyn.pipeAlias:
+      final nested = firstOfKind(children, SqlSyn.pipeAlias);
+      if (nested != null) {
+        final text = firstTextOfKind(childrenOf(nested), SqlTok.string);
+        return text == null ? null : SqlPipeAlias(decodeStringLiteral(text));
+      }
+      final alias = firstTextOfKind(children, SqlTok.identifier);
+      return alias == null ? null : SqlPipeAlias(decodeIdentifier(alias));
+    case SqlSyn.whereClause:
+      final condition = _lowerFirstExpression(children, dialect);
+      return condition == null ? null : SqlPipeWhere(condition);
+    case SqlSyn.join:
+      return _lowerPipeJoin(node, dialect);
+    case SqlSyn.queryOrganization:
+      final orderBy = _lowerSortKeys(children, dialect);
+      final limit = _lowerLimit(children, dialect);
+      if (orderBy.isNotEmpty) return SqlPipeOrderBy(orderBy);
+      return limit == null ? null : SqlPipeLimit(limit);
+    case SqlSyn.pipeAggregate:
+      final items = _lowerSelectItemChildren(children, dialect);
+      final groupBy = firstOfKind(children, SqlSyn.groupByClause);
+      return SqlPipeAggregate(
+        items,
+        groupBy: groupBy == null ? const [] : _lowerPipeNamed(groupBy, dialect),
+      );
+    default:
+      return null;
+  }
+}
+
+SqlAssignment? _lowerAssignment(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final name = nameNode == null ? null : _lowerName(nameNode);
+  final expression =
+      children.isEmpty ? null : lowerExpression(children.last, dialect);
+  return name == null || expression == null
+      ? null
+      : SqlAssignment(name, expression);
+}
+
+SqlPipeJoin? _lowerPipeJoin(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final rightNode = firstOfKind(children, SqlSyn.relationPrimary);
+  if (rightNode == null) return null;
+  final right = _lowerRelationPrimary(rightNode, dialect);
+  if (right == null) return null;
+  var kind = SqlJoinKind.inner;
+  final type = firstOfKind(children, SqlSyn.joinType);
+  if (type != null) {
+    final typeChildren = childrenOf(type);
+    if (hasKeyword(typeChildren, 'cross')) {
+      kind = SqlJoinKind.cross;
+    } else if (hasKeyword(typeChildren, 'semi')) {
+      kind = SqlJoinKind.semi;
+    } else if (hasKeyword(typeChildren, 'anti')) {
+      kind = SqlJoinKind.anti;
+    } else if (hasKeyword(typeChildren, 'left')) {
+      kind = SqlJoinKind.left;
+    } else if (hasKeyword(typeChildren, 'right')) {
+      kind = SqlJoinKind.right;
+    } else if (hasKeyword(typeChildren, 'full')) {
+      kind = SqlJoinKind.full;
+    }
+  }
+  final criteriaNode = firstOfKind(children, SqlSyn.joinCriteria);
+  final criteria =
+      criteriaNode == null ? null : _lowerJoinCriteria(criteriaNode, dialect);
+  if (criteriaNode != null && criteria == null) return null;
+  return SqlPipeJoin(
+    kind,
+    right,
+    natural: hasKeyword(children, 'natural'),
+    lateral: hasKeyword(children, 'lateral'),
+    criteria: criteria,
+  );
+}
+
+List<SqlNamed> _lowerPipeNamed(SqlGreen groupBy, SqlDialect dialect) {
+  final names = <SqlNamed>[];
+  for (final child in childrenOf(groupBy)) {
+    if (syntaxKindOf(child) != SqlSyn.pipeNamed) continue;
+    final namedChildren = childrenOf(child);
+    final expression = _lowerFirstExpression(namedChildren, dialect);
+    if (expression == null) return const [];
+    names.add(SqlNamed(expression, _lowerAlias(namedChildren)));
+  }
+  return names;
+}
+
+List<SqlSelectItem> _lowerSelectItemChildren(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final items = <SqlSelectItem>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.selectItem) continue;
+    final item = _lowerSelectItem(child, dialect);
+    if (item != null) items.add(item);
+  }
+  return items;
 }
 
 SqlSelect? _lowerSelectBody(SqlGreen statement, SqlDialect dialect) {

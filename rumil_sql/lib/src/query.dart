@@ -68,17 +68,280 @@ final class SqlGrammar {
     singlePart(queryOrganization),
   ]);
 
-  /// The query body: set operations over query primaries.
-  late final SqlGreenParser queryBody = _setOpChain(_intersectTerm, const [
-    'union',
-    'except',
-    'minus',
-  ], _intersectTerm);
+  /// The query body: set operations and pipe operators over query primaries.
+  ///
+  /// `INTERSECT` is handled by [_intersectTerm] (tightest). The outer loop
+  /// handles an `INTERSECT` after a pipe, the left-associative
+  /// `UNION`/`EXCEPT`/`MINUS` level, and the loosest pipe level. A pipe right
+  /// side is a fixed operator, not a query term, so `A |> SELECT x UNION B`
+  /// is a union of the pipe result.
+  late final SqlGreenParser queryBody = _intersectTerm.flatMap(
+    (first) => _queryTermTail.many.map((tails) {
+      var node = first;
+      for (final tail in tails) {
+        node = tail(node);
+      }
+      return node;
+    }),
+  );
 
-  /// `INTERSECT` binds tighter than `UNION` and `EXCEPT`.
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)> _queryTermTail =
+      _intersectTail | _unionTail | _pipeTail;
+
+  /// `INTERSECT` binds tighter than `UNION`, `EXCEPT`, and pipe.
   late final SqlGreenParser _intersectTerm = _setOpChain(queryPrimary, const [
     'intersect',
   ], queryPrimary);
+
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)> _intersectTail =
+      _setOperator('intersect')
+          .zip(_setQuantifier.optional)
+          .flatMap(
+            (pair) => _intersectTerm.map(
+              (rhs) =>
+                  (SqlGreen left) => GreenTree<SqlTok, SqlSyn>(
+                    SqlSyn.setOperation,
+                    [left, pair.$1, if (pair.$2 != null) pair.$2!, rhs],
+                  ),
+            ),
+          );
+
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)> _unionTail =
+      _setOperator('union', 'except', 'minus')
+          .zip(_setQuantifier.optional)
+          .flatMap(
+            (pair) => _intersectTerm.map(
+              (rhs) =>
+                  (SqlGreen left) => GreenTree<SqlTok, SqlSyn>(
+                    SqlSyn.setOperation,
+                    [left, pair.$1, if (pair.$2 != null) pair.$2!, rhs],
+                  ),
+            ),
+          );
+
+  SqlGreenParser _setOperator(String first, [String? second, String? third]) {
+    var choice = _keyword(first);
+    if (second != null) choice = choice | _keyword(second);
+    if (third != null) choice = choice | _keyword(third);
+    return choice;
+  }
+
+  /// The loosest pipe level.
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)> _pipeTail =
+      _pipeOperator.flatMap(
+        (pipeToken) => _pipeRightSide.map(
+          (right) => (SqlGreen left) => _pipeNode(left, pipeToken, right),
+        ),
+      );
+
+  late final SqlGreenParser _pipeOperator =
+      symbolToken('|>') |
+      symbolToken('|').flatMap(
+        (token) => expressions.pipeStartAhead.flatMap(
+          (isPipeStart) =>
+              isPipeStart
+                  ? succeed<ParseError, SqlGreen>(token)
+                  : failure<ParseError, SqlGreen>(
+                    CustomError('pipe operator', Location.zero),
+                  ),
+        ),
+      );
+
+  late final SqlGreenParser _pipeRightSide =
+      _pipeSelectRight |
+      _pipeExtendRight |
+      _pipeSetRight |
+      _pipeDropRight |
+      _pipeAliasRight |
+      whereClause |
+      joinRelation |
+      _pipeSetOperationRight |
+      _pipeOrganizationRight |
+      _pipeAggregateRight;
+
+  SqlGreen _pipeNode(SqlGreen left, SqlGreen pipeToken, SqlGreen right) {
+    if (right is GreenTree<SqlTok, SqlSyn> &&
+        right.kind == SqlSyn.pipeSetOperation) {
+      return GreenTree<SqlTok, SqlSyn>(SqlSyn.pipeSetOperation, [
+        left,
+        pipeToken,
+        ...right.children,
+      ]);
+    }
+    return GreenTree<SqlTok, SqlSyn>(SqlSyn.pipe, [left, pipeToken, right]);
+  }
+
+  /// `SELECT ... [GROUP BY ...]`; no FROM, HAVING, or WINDOW.
+  late final SqlGreenParser _pipeSelectRight = sqlNode(SqlSyn.pipeSelect, [
+    singlePart(selectClause),
+    optionalPart(groupByClause),
+  ]);
+
+  /// `EXTEND namedExpressionSeq`.
+  late final SqlGreenParser _pipeExtendRight = sqlNode(SqlSyn.pipeExtend, [
+    singlePart(_keyword('extend')),
+    selectItems,
+  ]);
+
+  /// `SET name = expr, ...`.
+  late final SqlGreenParser _pipeSetRight = sqlNode(SqlSyn.pipeSet, [
+    singlePart(_keyword('set')),
+    _pipeAssignments,
+  ]);
+
+  late final SqlGreenListParser _pipeAssignments = greenSeq([
+    singlePart(_pipeAssignment),
+    manyParts(pairParts(symbolToken(','), _pipeAssignment)),
+  ]);
+
+  late final SqlGreenParser _pipeAssignment = sqlNode(SqlSyn.pipeAssignment, [
+    singlePart(expressions.qualifiedNameParser),
+    singlePart(symbolToken('=')),
+    singlePart(expressions.expression),
+  ]).flatMap((green) {
+    final name = _firstGreenOfKind(_greenChildren(green), SqlSyn.qualifiedName);
+    final parts = name == null ? 0 : _nameParts(name);
+    return _validated(
+      green,
+      parts == 1 ? null : 'pipe SET requires a single-part key',
+    );
+  });
+
+  int _nameParts(SqlGreen name) {
+    var count = 0;
+    for (final child in _greenChildren(name)) {
+      final token = significantToken(child);
+      if (token != null && token.kind == SqlTok.identifier) count++;
+    }
+    return count;
+  }
+
+  /// `DROP name, ...`.
+  late final SqlGreenParser _pipeDropRight = sqlNode(SqlSyn.pipeDrop, [
+    singlePart(_keyword('drop')),
+    _pipeNameList,
+  ]);
+
+  late final SqlGreenListParser _pipeNameList = greenSeq([
+    singlePart(expressions.qualifiedNameParser),
+    manyParts(pairParts(symbolToken(','), expressions.qualifiedNameParser)),
+  ]);
+
+  /// `AS identifier` or `AS IDENTIFIER('literal')`.
+  late final SqlGreenParser _pipeAliasRight = sqlNode(SqlSyn.pipeAlias, [
+    singlePart(_keyword('as')),
+    singlePart(_pipeAliasName),
+  ]);
+
+  late final SqlGreenParser _pipeAliasName =
+      sqlNode(SqlSyn.pipeAlias, [
+        singlePart(_keyword('identifier')),
+        singlePart(symbolToken('(')),
+        singlePart(stringToken()),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      identifierToken();
+
+  /// `UNION|EXCEPT|MINUS|INTERSECT [ALL|DISTINCT] queryPrimary`.
+  late final SqlGreenParser _pipeSetOperationRight =
+      sqlNode(SqlSyn.pipeSetOperation, [
+        singlePart(
+          _setOperator('union', 'except', 'minus') | _keyword('intersect'),
+        ),
+        optionalPart(_setQuantifier),
+        singlePart(defer<ParseError, SqlGreen>(() => queryPrimary)),
+      ]);
+
+  /// `ORDER BY ...` or `LIMIT ...`, exactly one.
+  late final SqlGreenParser _pipeOrganizationRight = queryOrganization.flatMap((
+    green,
+  ) {
+    final children = _greenChildren(green);
+    final hasOrder = children.any(
+      (child) => _greenKind(child) == SqlSyn.orderByClause,
+    );
+    final hasLimit = children.any(
+      (child) => _greenKind(child) == SqlSyn.limitClause,
+    );
+    if (!hasOrder && !hasLimit) {
+      return failure<ParseError, SqlGreen>(
+        CustomError('pipe organization', Location.zero),
+      ).expect('pipe organization requires ORDER BY or LIMIT');
+    }
+    if (hasOrder && hasLimit) {
+      return failure<ParseError, SqlGreen>(
+        CustomError('pipe organization', Location.zero),
+      ).expect('a pipe allows one result clause');
+    }
+    return succeed<ParseError, SqlGreen>(green);
+  });
+
+  /// `AGGREGATE namedExpressionSeq? [GROUP BY namedExpression, ...]?`.
+  late final SqlGreenParser _pipeAggregateRight = (sqlNode(
+            SqlSyn.pipeAggregate,
+            [
+              singlePart(_keyword('aggregate')),
+              singlePart(_pipeAggregateGroupBy),
+            ],
+          ) |
+          sqlNode(SqlSyn.pipeAggregate, [
+            singlePart(_keyword('aggregate')),
+            selectItems,
+            optionalPart(_pipeAggregateGroupBy),
+          ]) |
+          sqlNode(SqlSyn.pipeAggregate, [singlePart(_keyword('aggregate'))]))
+      .flatMap((green) => _validated(green, _validatePipeAggregate(green)));
+
+  late final SqlGreenParser _pipeAggregateGroupBy = sqlNode(
+    SqlSyn.groupByClause,
+    [singlePart(_keyword('group')), singlePart(_keyword('by')), _pipeNamedList],
+  );
+
+  late final SqlGreenListParser _pipeNamedList = greenSeq([
+    singlePart(_pipeNamed),
+    manyParts(pairParts(symbolToken(','), _pipeNamed)),
+  ]);
+
+  late final SqlGreenParser _pipeNamed = sqlNode(SqlSyn.pipeNamed, [
+    singlePart(expressions.expression),
+    optionalPart(expressions.aliasParser),
+  ]);
+
+  String? _validatePipeAggregate(SqlGreen green) {
+    final children = _greenChildren(green);
+    final groupBy =
+        children
+            .where((child) => _greenKind(child) == SqlSyn.groupByClause)
+            .toList();
+    final items =
+        children
+            .where((child) => _greenKind(child) == SqlSyn.selectItem)
+            .toList();
+    if (groupBy.isEmpty && items.isEmpty) {
+      return 'AGGREGATE requires expressions or grouping';
+    }
+    final text = GreenNodeOps.toSource(green);
+    if (RegExp(r'\bover\s*\(', caseSensitive: false).hasMatch(text)) {
+      return 'window functions are not allowed in AGGREGATE';
+    }
+    if (RegExp(
+      r'\b(grouping\s+sets|rollup|cube)\s*\(',
+      caseSensitive: false,
+    ).hasMatch(text)) {
+      return 'grouping analytics are not allowed in AGGREGATE';
+    }
+    if (RegExp(
+      r'\b(grouping|grouping_id)\s*\(([^,()]*)\)',
+      caseSensitive: false,
+    ).hasMatch(text)) {
+      return 'GROUPING functions are not allowed in AGGREGATE';
+    }
+    if (groupBy.isNotEmpty &&
+        RegExp(r'\bgroup\s+by\s+all\b', caseSensitive: false).hasMatch(text)) {
+      return 'GROUP BY ALL is not allowed in AGGREGATE';
+    }
+    return null;
+  }
 
   /// A SELECT, `TABLE name`, inline table, or parenthesized query.
   late final SqlGreenParser queryPrimary =
@@ -480,4 +743,22 @@ bool _containsKeyword(SqlGreen green, String word) {
     }
   }
   return false;
+}
+
+SqlSyn? _greenKind(SqlGreen green) =>
+    green is GreenTree<SqlTok, SqlSyn> ? green.kind : null;
+
+List<GreenNode<SqlTok, SqlSyn>> _greenChildren(SqlGreen green) =>
+    green is GreenTree<SqlTok, SqlSyn>
+        ? green.children
+        : const <GreenNode<SqlTok, SqlSyn>>[];
+
+SqlGreen? _firstGreenOfKind(
+  List<GreenNode<SqlTok, SqlSyn>> nodes,
+  SqlSyn kind,
+) {
+  for (final node in nodes) {
+    if (_greenKind(node) == kind) return node;
+  }
+  return null;
 }
