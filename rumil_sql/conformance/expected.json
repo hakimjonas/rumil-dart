@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 10528,
-        "partial": 1843,
+        "success": 10680,
+        "partial": 1691,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 10528,
-      "partial": 1843,
+      "success": 10680,
+      "partial": 1691,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,27 +82,23 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 1843,
+      "total": 1691,
       "top": [
         {
           "boundary": "end of input",
-          "count": 809
+          "count": 800
         },
         {
           "boundary": "skipped region",
-          "count": 266
+          "count": 250
         },
         {
           "boundary": ",",
-          "count": 222
-        },
-        {
-          "boundary": ")",
-          "count": 141
+          "count": 167
         },
         {
           "boundary": "group",
-          "count": 100
+          "count": 105
         },
         {
           "boundary": "where",
@@ -111,6 +107,10 @@
         {
           "boundary": "from",
           "count": 89
+        },
+        {
+          "boundary": ")",
+          "count": 64
         },
         {
           "boundary": "using",
@@ -128,7 +128,7 @@
       "other": 69
     },
     "partialReasons": {
-      "total": 1843,
+      "total": 1691,
       "top": [
         {
           "label": "selectItem: expression",
@@ -136,11 +136,7 @@
         },
         {
           "label": "functionCall: )",
-          "count": 338
-        },
-        {
-          "label": "groupByClause: expression",
-          "count": 253
+          "count": 329
         },
         {
           "label": "selectItem: )",
@@ -149,6 +145,10 @@
         {
           "label": "relation: )",
           "count": 159
+        },
+        {
+          "label": "groupByClause: expression",
+          "count": 109
         },
         {
           "label": "selectItem: alias/end",
@@ -172,7 +172,7 @@
         },
         {
           "label": "statement: expression",
-          "count": 35
+          "count": 36
         },
         {
           "label": "whereClause: )",
@@ -192,15 +192,15 @@
         }
       ],
       "other": 42,
-      "endOfInputTotal": 809,
+      "endOfInputTotal": 800,
       "endOfInputByConstruct": [
-        {
-          "construct": "functionCall",
-          "count": 245
-        },
         {
           "construct": "selectItem",
           "count": 239
+        },
+        {
+          "construct": "functionCall",
+          "count": 236
         },
         {
           "construct": "relation",
@@ -241,12 +241,8 @@
       ]
     },
     "partialCauses": {
-      "total": 1843,
+      "total": 1691,
       "top": [
-        {
-          "cause": "grouping sets",
-          "count": 133
-        },
         {
           "cause": "hex/binary",
           "count": 124
@@ -302,12 +298,16 @@
         {
           "cause": "ILIKE",
           "count": 48
+        },
+        {
+          "cause": "nulls ordering",
+          "count": 48
         }
       ],
-      "other": 622
+      "other": 555
     },
     "endOfInputByCause": {
-      "total": 809,
+      "total": 800,
       "byCause": [
         {
           "cause": "lambda",
@@ -390,15 +390,11 @@
           "count": 10
         },
         {
-          "cause": "struct",
-          "count": 10
-        },
-        {
-          "cause": "unclosed functionCall",
-          "count": 10
-        },
-        {
           "cause": "literal",
+          "count": 9
+        },
+        {
+          "cause": "struct",
           "count": 9
         },
         {
@@ -447,6 +443,10 @@
         },
         {
           "cause": "WITHIN GROUP",
+          "count": 2
+        },
+        {
+          "cause": "unclosed functionCall",
           "count": 2
         },
         {
@@ -673,11 +673,11 @@
         "total": 12373,
         "sparkAccepted": 12161,
         "sparkRejected": 212,
-        "trueAccept": 10526,
+        "trueAccept": 10678,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 1635,
-        "parity": 0.8678574315040815
+        "falseReject": 1483,
+        "parity": 0.8801422452113473
       },
       "with": {
         "total": 272,
@@ -744,11 +744,11 @@
       "total": 16549,
       "sparkAccepted": 16277,
       "sparkRejected": 272,
-      "trueAccept": 10526,
+      "trueAccept": 10678,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 5751,
-      "parity": 0.6524865550788568
+      "falseReject": 5599,
+      "parity": 0.6616714000845972
     },
     "composition": {
       "accepted": {
@@ -1184,63 +1184,63 @@
       "lexerSha256": "08dd0747c33d2ec7d9e070a3e3404ea6e6d11c9160ed3e179df5f7abd9f19842"
     },
     "parser": {
-      "ruleCount": 283,
-      "alternativeCount": 1550,
+      "ruleCount": 285,
+      "alternativeCount": 1552,
       "status": {
         "tested": 48,
-        "implemented": 5,
-        "partial": 16,
-        "missing": 214
+        "implemented": 8,
+        "partial": 17,
+        "missing": 212
       },
       "byClass": {
         "select": {
-          "rules": 145,
+          "rules": 147,
           "tested": 37,
-          "implemented": 4,
-          "partial": 16,
-          "missing": 88
+          "implemented": 7,
+          "partial": 17,
+          "missing": 86
         },
         "with": {
-          "rules": 19,
+          "rules": 21,
           "tested": 6,
           "implemented": 3,
-          "partial": 1,
-          "missing": 9
+          "partial": 2,
+          "missing": 10
         },
         "ddl": {
-          "rules": 199,
+          "rules": 201,
           "tested": 38,
-          "implemented": 4,
-          "partial": 16,
-          "missing": 141
+          "implemented": 7,
+          "partial": 17,
+          "missing": 139
         },
         "dml": {
-          "rules": 163,
+          "rules": 165,
           "tested": 37,
-          "implemented": 4,
-          "partial": 16,
-          "missing": 106
+          "implemented": 7,
+          "partial": 17,
+          "missing": 104
         },
         "set": {
-          "rules": 145,
+          "rules": 147,
           "tested": 37,
-          "implemented": 4,
-          "partial": 16,
-          "missing": 88
+          "implemented": 7,
+          "partial": 17,
+          "missing": 86
         },
         "describe": {
-          "rules": 149,
+          "rules": 151,
           "tested": 37,
-          "implemented": 4,
-          "partial": 16,
-          "missing": 92
+          "implemented": 7,
+          "partial": 17,
+          "missing": 90
         },
         "other": {
-          "rules": 249,
+          "rules": 251,
           "tested": 40,
-          "implemented": 5,
-          "partial": 16,
-          "missing": 188
+          "implemented": 8,
+          "partial": 17,
+          "missing": 186
         }
       }
     },
@@ -1249,8 +1249,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 233,
-        "implemented": 237,
+        "tested": 236,
+        "implemented": 234,
         "partial": 2,
         "missing": 10
       }

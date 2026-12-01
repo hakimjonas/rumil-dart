@@ -67,7 +67,7 @@ Map<String, Object?> grammar({
 }) => {
   'reference': {'parserSha256': 'parser', 'lexerSha256': 'lexer'},
   'parser': {
-    'ruleCount': 283,
+    'ruleCount': 285,
     'byClass': {
       for (final label in _classes)
         label: {

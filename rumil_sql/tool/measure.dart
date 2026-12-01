@@ -100,8 +100,14 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlPipeAggregate) {
     return 1 + astNodes(value.items) + astNodes(value.groupBy);
   }
-  if (value is SqlNamed) {
+  if (value is SqlGroupingExpression) {
     return 1 + astNodes(value.expression) + (value.alias == null ? 0 : 1);
+  }
+  if (value is SqlGroupingSetNode) return 1 + astNodes(value.expressions);
+  if (value is SqlRollup) return 1 + astNodes(value.sets);
+  if (value is SqlCube) return 1 + astNodes(value.sets);
+  if (value is SqlGroupingSets) {
+    return 1 + astNodes(value.elements) + astNodes(value.plain);
   }
   if (value is SqlPipeOrderBy) return 1 + astNodes(value.orderBy);
   if (value is SqlPipeLimit) return 1 + astNodes(value.limit);

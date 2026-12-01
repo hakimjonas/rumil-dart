@@ -706,6 +706,92 @@ final class SqlExpressionItem extends SqlSelectItem {
           : 'SqlExpressionItem($expression AS $alias)';
 }
 
+/// One item in a GROUP BY clause.
+///
+/// The hierarchy keeps the written form: a plain expression, a parenthesized
+/// grouping set, and the three analytics forms are distinct nodes. Nested
+/// analytics inside [SqlGroupingSets.elements] are not flattened.
+sealed class SqlGrouping {
+  /// Allows subclass construction.
+  const SqlGrouping();
+}
+
+/// A plain GROUP BY expression, with an alias in a pipe aggregate.
+final class SqlGroupingExpression extends SqlGrouping {
+  /// The grouping expression.
+  final SqlExpression expression;
+
+  /// The alias, or null. Only a pipe aggregate accepts an alias.
+  final String? alias;
+
+  /// Creates a plain grouping expression.
+  const SqlGroupingExpression(this.expression, [this.alias]);
+
+  @override
+  String toString() =>
+      alias == null
+          ? 'SqlGroupingExpression($expression)'
+          : 'SqlGroupingExpression($expression AS $alias)';
+}
+
+/// One grouping set: `(expr, ...)` or a bare expression.
+///
+/// The empty list is the empty set `()`.
+final class SqlGroupingSetNode extends SqlGrouping {
+  /// The set members, in source order.
+  final List<SqlExpression> expressions;
+
+  /// Creates a grouping set.
+  const SqlGroupingSetNode(this.expressions);
+
+  @override
+  String toString() => 'SqlGroupingSetNode($expressions)';
+}
+
+/// `ROLLUP(set, ...)` or the `WITH ROLLUP` suffix.
+final class SqlRollup extends SqlGrouping {
+  /// The grouping sets, in source order.
+  final List<SqlGroupingSetNode> sets;
+
+  /// Creates a rollup.
+  const SqlRollup(this.sets);
+
+  @override
+  String toString() => 'SqlRollup($sets)';
+}
+
+/// `CUBE(set, ...)` or the `WITH CUBE` suffix.
+final class SqlCube extends SqlGrouping {
+  /// The grouping sets, in source order.
+  final List<SqlGroupingSetNode> sets;
+
+  /// Creates a cube.
+  const SqlCube(this.sets);
+
+  @override
+  String toString() => 'SqlCube($sets)';
+}
+
+/// `GROUPING SETS (element, ...)`, with the preceding plain expressions of
+/// the suffix form.
+final class SqlGroupingSets extends SqlGrouping {
+  /// The elements: grouping sets and nested analytics, in source order.
+  final List<SqlGrouping> elements;
+
+  /// The plain expressions written before a suffix `GROUPING SETS`. Empty for
+  /// the explicit form.
+  final List<SqlExpression> plain;
+
+  /// Creates a grouping-sets node.
+  const SqlGroupingSets(this.elements, {this.plain = const []});
+
+  @override
+  String toString() =>
+      plain.isEmpty
+          ? 'SqlGroupingSets($elements)'
+          : 'SqlGroupingSets($elements, plain: $plain)';
+}
+
 /// A table alias with its optional column aliases.
 final class SqlTableAlias {
   /// The alias name, decoded.
@@ -1093,8 +1179,8 @@ final class SqlPipeSelect extends SqlPipeOperator {
   /// The projection items.
   final List<SqlSelectItem> items;
 
-  /// The GROUP BY expressions.
-  final List<SqlExpression> groupBy;
+  /// The GROUP BY items.
+  final List<SqlGrouping> groupBy;
 
   /// Creates a pipe select.
   const SqlPipeSelect(this.quantifier, this.items, {this.groupBy = const []});
@@ -1211,31 +1297,13 @@ final class SqlPipeJoin extends SqlPipeOperator {
       '${criteria == null ? '' : ', $criteria'})';
 }
 
-/// A named expression in a pipe AGGREGATE group by.
-final class SqlNamed {
-  /// The expression.
-  final SqlExpression expression;
-
-  /// The alias, or null.
-  final String? alias;
-
-  /// Creates a named expression.
-  const SqlNamed(this.expression, [this.alias]);
-
-  @override
-  String toString() =>
-      alias == null
-          ? 'SqlNamed($expression)'
-          : 'SqlNamed($expression AS $alias)';
-}
-
 /// `|> AGGREGATE items [GROUP BY namedExpression, ...]`.
 final class SqlPipeAggregate extends SqlPipeOperator {
   /// The aggregate items.
   final List<SqlSelectItem> items;
 
-  /// The grouping expressions, with their optional aliases.
-  final List<SqlNamed> groupBy;
+  /// The grouping items, with their optional aliases.
+  final List<SqlGrouping> groupBy;
 
   /// Creates a pipe aggregate.
   const SqlPipeAggregate(this.items, {this.groupBy = const []});
@@ -1282,8 +1350,8 @@ final class SqlSelect extends SqlQueryBody {
   /// The WHERE condition, or null.
   final SqlExpression? where;
 
-  /// The GROUP BY expressions, in source order.
-  final List<SqlExpression> groupBy;
+  /// The GROUP BY items, in source order.
+  final List<SqlGrouping> groupBy;
 
   /// The HAVING condition, or null.
   final SqlExpression? having;

@@ -33,6 +33,7 @@ import 'package:rumil/rumil.dart';
 import 'ast.dart';
 import 'expression.dart';
 import 'lexer.dart';
+import 'lower.dart';
 import 'tokens.dart';
 import 'validation.dart';
 
@@ -231,7 +232,15 @@ final class SqlGrammar {
   late final SqlGreenParser _pipeAliasRight = sqlNode(SqlSyn.pipeAlias, [
     singlePart(_keyword('as')),
     singlePart(_pipeAliasName),
-  ]);
+  ]).flatMap((green) => _validated(green, _validatePipeAlias(green)));
+
+  String? _validatePipeAlias(SqlGreen green) {
+    final nested = _firstGreenOfKind(_greenChildren(green), SqlSyn.pipeAlias);
+    if (nested == null) return null;
+    final text = firstTextOfKind(_greenChildren(nested), SqlTok.string);
+    if (text == null) return null;
+    return validateSingleIdentifierLiteral(decodeStringLiteral(text));
+  }
 
   late final SqlGreenParser _pipeAliasName =
       sqlNode(SqlSyn.pipeAlias, [
@@ -292,20 +301,9 @@ final class SqlGrammar {
           sqlNode(SqlSyn.pipeAggregate, [singlePart(_keyword('aggregate'))]))
       .flatMap((green) => _validated(green, _validatePipeAggregate(green)));
 
-  late final SqlGreenParser _pipeAggregateGroupBy = sqlNode(
-    SqlSyn.groupByClause,
-    [singlePart(_keyword('group')), singlePart(_keyword('by')), _pipeNamedList],
+  late final SqlGreenParser _pipeAggregateGroupBy = _groupByClauseParser(
+    aliases: true,
   );
-
-  late final SqlGreenListParser _pipeNamedList = greenSeq([
-    singlePart(_pipeNamed),
-    manyParts(pairParts(symbolToken(','), _pipeNamed)),
-  ]);
-
-  late final SqlGreenParser _pipeNamed = sqlNode(SqlSyn.pipeNamed, [
-    singlePart(expressions.expression),
-    optionalPart(expressions.aliasParser),
-  ]);
 
   String? _validatePipeAggregate(SqlGreen green) {
     final children = _greenChildren(green);
@@ -324,10 +322,9 @@ final class SqlGrammar {
     if (RegExp(r'\bover\s*\(', caseSensitive: false).hasMatch(text)) {
       return 'window functions are not allowed in AGGREGATE';
     }
-    if (RegExp(
-      r'\b(grouping\s+sets|rollup|cube)\s*\(',
-      caseSensitive: false,
-    ).hasMatch(text)) {
+    final groupByNode = groupBy.isEmpty ? null : groupBy.first;
+    if (groupByNode != null &&
+        _hasGroupingAnalytics(lowerGroupingClause(groupByNode, dialect))) {
       return 'grouping analytics are not allowed in AGGREGATE';
     }
     if (RegExp(
@@ -658,12 +655,200 @@ final class SqlGrammar {
     singlePart(expressions.expression),
   ]);
 
-  /// `GROUP BY expr, ...`
-  late final SqlGreenParser groupByClause = sqlNode(SqlSyn.groupByClause, [
-    singlePart(_keyword('group')),
-    singlePart(_keyword('by')),
-    expressions.expressionListParser,
+  /// `GROUP BY item, ... [suffix]`
+  ///
+  /// One parser for the SELECT body, the pipe SELECT, and the pipe AGGREGATE.
+  /// The grammar matches Spark's `aggregationClause`: a comma-separated list
+  /// of grouping analytics or named expressions, or an all-plain list with a
+  /// `WITH ROLLUP`, `WITH CUBE`, or `GROUPING SETS (...)` suffix.
+  late final SqlGreenParser groupByClause = _groupByClauseParser(
+    aliases: false,
+  );
+
+  SqlGreenParser _groupByClauseParser({required bool aliases}) => sqlNode(
+    SqlSyn.groupByClause,
+    [singlePart(_keyword('group')), singlePart(_keyword('by')), _groupByItems],
+  ).flatMap(
+    (green) => _validated(green, _validateGroupBy(green, aliases: aliases)),
+  );
+
+  late final Parser<ParseError, List<SqlGreen>> _groupByItems = greenSeq([
+    singlePart(_groupByItem),
+    manyParts(pairParts(symbolToken(','), _groupByItem)),
+    optionalListPart(singlePart(_groupBySuffix)),
   ]);
+
+  late final SqlGreenParser _groupByItem =
+      _groupingAnalytics | _groupingExpression;
+
+  /// A plain GROUP BY item. An alias is parsed in every context and rejected
+  /// later where Spark sets `allowNamedGroupingExpressions = false`.
+  late final SqlGreenParser _groupingExpression = sqlNode(
+    SqlSyn.groupingExpression,
+    [singlePart(expressions.expression), optionalPart(_groupingAlias)],
+  );
+
+  /// `AS name` or a bare name that cannot start a suffix.
+  late final SqlGreenParser _groupingAlias =
+      expressions.asAliasParser | _groupingBareAlias;
+
+  late final SqlGreenParser _groupingBareAlias = sqlNode(SqlSyn.alias, [
+    singlePart(_groupingBareAliasName),
+  ]);
+
+  late final SqlGreenParser _groupingBareAliasName = identifierToken().flatMap((
+    green,
+  ) {
+    final text = significantText(green)?.toLowerCase();
+    if (text == null ||
+        (!text.startsWith('`') &&
+            (_groupingStopWords.contains(text) ||
+                aliasStopWords.contains(text)))) {
+      return failure<ParseError, SqlGreen>(
+        CustomError('grouping alias', Location.zero),
+      );
+    }
+    return succeed<ParseError, SqlGreen>(green);
+  });
+
+  /// `ROLLUP(...)`, `CUBE(...)`, or `GROUPING SETS (...)`.
+  late final SqlGreenParser _groupingAnalytics =
+      _rollupOrCube | _groupingSetsAnalytics;
+
+  late final SqlGreenParser _rollupOrCube = sqlNode(SqlSyn.groupingAnalytics, [
+    singlePart(_keyword('rollup') | _keyword('cube')),
+    singlePart(symbolToken('(')),
+    optionalListPart(
+      greenSeq([
+        singlePart(_groupingSet),
+        manyParts(pairParts(symbolToken(','), _groupingSet)),
+      ]),
+    ),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenParser _groupingSetsAnalytics = sqlNode(
+    SqlSyn.groupingAnalytics,
+    [
+      singlePart(_keyword('grouping')),
+      singlePart(_keyword('sets')),
+      singlePart(symbolToken('(')),
+      optionalListPart(
+        greenSeq([
+          singlePart(_groupingElement),
+          manyParts(pairParts(symbolToken(','), _groupingElement)),
+        ]),
+      ),
+      singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    ],
+  );
+
+  /// A nested analytics form or one grouping set.
+  ///
+  /// The analytics branch is deferred: grouping sets contain elements, an
+  /// element may contain nested analytics, and the cycle would otherwise
+  /// construct the grammar forever.
+  late final SqlGreenParser _groupingElement =
+      sqlNode(SqlSyn.groupingElement, [
+        singlePart(defer<ParseError, SqlGreen>(() => _groupingAnalytics)),
+      ]) |
+      sqlNode(SqlSyn.groupingElement, [singlePart(_groupingSet)]);
+
+  /// `(expr, ...)` or a bare expression, normalized to a one-element set.
+  late final SqlGreenParser _groupingSet =
+      sqlNode(SqlSyn.groupingSet, [
+        singlePart(symbolToken('(')),
+        optionalListPart(expressions.expressionListParser),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.groupingSet, [singlePart(expressions.expression)]);
+
+  /// `WITH ROLLUP`, `WITH CUBE`, or `GROUPING SETS (...)` after a plain list.
+  late final SqlGreenParser _groupBySuffix =
+      sqlNode(SqlSyn.groupingSuffix, [
+        singlePart(_keyword('with')),
+        singlePart(_keyword('rollup') | _keyword('cube')),
+      ]) |
+      sqlNode(SqlSyn.groupingSuffix, [singlePart(_groupingSetsAnalytics)]);
+
+  /// Whether analytics must appear after the plain list, not inside it.
+  String? _validateGroupBy(SqlGreen green, {required bool aliases}) {
+    final children = _greenChildren(green);
+    final suffix = _firstGreenOfKind(children, SqlSyn.groupingSuffix);
+    final analytics =
+        children
+            .where((child) => _greenKind(child) == SqlSyn.groupingAnalytics)
+            .toList();
+    if (suffix != null && analytics.isNotEmpty) {
+      return 'a grouping suffix cannot follow a grouping-analytics item';
+    }
+    if (!aliases) {
+      for (final child in children) {
+        if (_greenKind(child) != SqlSyn.groupingExpression) continue;
+        if (_firstGreenOfKind(_greenChildren(child), SqlSyn.alias) != null) {
+          return 'a GROUP BY alias is not allowed here';
+        }
+      }
+    }
+    for (final child in analytics) {
+      final reason = _validateGroupingAnalytics(child);
+      if (reason != null) return reason;
+    }
+    if (suffix != null) {
+      final nested = _firstGreenOfKind(
+        _greenChildren(suffix),
+        SqlSyn.groupingAnalytics,
+      );
+      if (nested != null) {
+        final reason = _validateGroupingAnalytics(nested);
+        if (reason != null) return reason;
+      }
+    }
+    return null;
+  }
+
+  String? _validateGroupingAnalytics(SqlGreen node) {
+    final children = _greenChildren(node);
+    final words = <String>{};
+    for (final child in children) {
+      final token = significantToken(child);
+      if (token != null && token.kind == SqlTok.keyword) {
+        words.add(token.text.toLowerCase());
+      }
+    }
+    if (words.contains('rollup') || words.contains('cube')) {
+      final sets =
+          children
+              .where((child) => _greenKind(child) == SqlSyn.groupingSet)
+              .toList();
+      if (sets.isEmpty) {
+        return 'ROLLUP and CUBE require at least one grouping set';
+      }
+      for (final set in sets) {
+        final count =
+            _greenChildren(set)
+                .where((child) => expressionKinds.contains(_greenKind(child)))
+                .length;
+        if (count == 0) {
+          return 'ROLLUP and CUBE do not accept an empty grouping set';
+        }
+      }
+    }
+    for (final child in children) {
+      final kind = _greenKind(child);
+      if (kind == SqlSyn.groupingAnalytics) {
+        final reason = _validateGroupingAnalytics(child);
+        if (reason != null) return reason;
+      } else if (kind == SqlSyn.groupingElement) {
+        for (final nested in _greenChildren(child)) {
+          if (_greenKind(nested) != SqlSyn.groupingAnalytics) continue;
+          final reason = _validateGroupingAnalytics(nested);
+          if (reason != null) return reason;
+        }
+      }
+    }
+    return null;
+  }
 
   /// `HAVING expr`
   late final SqlGreenParser havingClause = sqlNode(SqlSyn.havingClause, [
@@ -691,6 +876,22 @@ final class SqlGrammar {
 
   SqlGreenParser _keyword(String word) => keywordToken(word);
 }
+
+/// Bare names that start a grouping suffix rather than an alias.
+const Set<String> _groupingStopWords = {
+  'with',
+  'grouping',
+  'sets',
+  'rollup',
+  'cube',
+};
+
+bool _hasGroupingAnalytics(List<SqlGrouping> groupings) => groupings.any(
+  (grouping) =>
+      grouping is SqlRollup ||
+      grouping is SqlCube ||
+      grouping is SqlGroupingSets,
+);
 
 /// Wraps [green] in a located failure when [reason] is not null.
 Parser<ParseError, SqlGreen> _validated(SqlGreen green, Reason reason) {

@@ -632,8 +632,35 @@ Reason validateLateralJoin({
 }
 
 /// Validates the content of `IDENTIFIER('...')`.
-Reason validateIdentifierLiteral(String content) {
-  if (content.isEmpty) return 'IDENTIFIER literal is empty';
+Reason validateIdentifierLiteral(String content) =>
+    _parseIdentifierLiteral(content).reason;
+
+/// The parts of an `IDENTIFIER('...')` literal, or null when it is invalid.
+///
+/// Backtick quoting protects a dot, so `` `a.b` `` is one part and `a.b` is
+/// two. The parts keep their backticks; use `decodeIdentifier` to remove them.
+List<String>? identifierLiteralParts(String content) =>
+    _parseIdentifierLiteral(content).parts;
+
+/// Validates an `IDENTIFIER('...')` literal where exactly one part is needed,
+/// as in `|> AS IDENTIFIER(...)`.
+///
+/// Spark's `getIdentifierText` requires one part and raises
+/// `IDENTIFIER_TOO_MANY_NAME_PARTS` otherwise. The literal still has to pass
+/// [validateIdentifierLiteral] first.
+Reason validateSingleIdentifierLiteral(String content) {
+  final parsed = _parseIdentifierLiteral(content);
+  if (parsed.reason != null) return parsed.reason;
+  if (parsed.parts!.length != 1) {
+    return 'IDENTIFIER literal must name exactly one part';
+  }
+  return null;
+}
+
+({List<String>? parts, Reason reason}) _parseIdentifierLiteral(String content) {
+  if (content.isEmpty) {
+    return (parts: null, reason: 'IDENTIFIER literal is empty');
+  }
   final parts = <String>[];
   var current = StringBuffer();
   var quoted = false;
@@ -650,17 +677,24 @@ Reason validateIdentifierLiteral(String content) {
     }
   }
   parts.add(current.toString());
-  if (quoted) return 'IDENTIFIER literal has an unclosed backtick';
+  if (quoted) {
+    return (parts: null, reason: 'IDENTIFIER literal has an unclosed backtick');
+  }
   for (final part in parts) {
-    if (part.isEmpty) return 'IDENTIFIER literal has an empty part';
+    if (part.isEmpty) {
+      return (parts: null, reason: 'IDENTIFIER literal has an empty part');
+    }
     if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
       continue;
     }
     if (RegExp(r'\s').hasMatch(part)) {
-      return 'IDENTIFIER literal "$part" contains whitespace';
+      return (
+        parts: null,
+        reason: 'IDENTIFIER literal "$part" contains whitespace',
+      );
     }
   }
-  return null;
+  return (parts: parts, reason: null);
 }
 
 /// The offset of the first unclosed block comment, or null.

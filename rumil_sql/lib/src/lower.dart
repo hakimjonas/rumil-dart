@@ -209,9 +209,7 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
         _lowerQuantifier(select),
         _lowerSelectItems(select, dialect),
         groupBy:
-            groupBy == null
-                ? const []
-                : _lowerExpressions(childrenOf(groupBy), dialect),
+            groupBy == null ? const [] : lowerGroupingClause(groupBy, dialect),
       );
     case SqlSyn.pipeExtend:
       return SqlPipeExtend(_lowerSelectItemChildren(children, dialect));
@@ -237,7 +235,9 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
       final nested = firstOfKind(children, SqlSyn.pipeAlias);
       if (nested != null) {
         final text = firstTextOfKind(childrenOf(nested), SqlTok.string);
-        return text == null ? null : SqlPipeAlias(decodeStringLiteral(text));
+        return text == null
+            ? null
+            : SqlPipeAlias(decodeIdentifier(decodeStringLiteral(text)));
       }
       final alias = firstTextOfKind(children, SqlTok.identifier);
       return alias == null ? null : SqlPipeAlias(decodeIdentifier(alias));
@@ -256,7 +256,8 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
       final groupBy = firstOfKind(children, SqlSyn.groupByClause);
       return SqlPipeAggregate(
         items,
-        groupBy: groupBy == null ? const [] : _lowerPipeNamed(groupBy, dialect),
+        groupBy:
+            groupBy == null ? const [] : lowerGroupingClause(groupBy, dialect),
       );
     default:
       return null;
@@ -311,18 +312,6 @@ SqlPipeJoin? _lowerPipeJoin(SqlGreen node, SqlDialect dialect) {
   );
 }
 
-List<SqlNamed> _lowerPipeNamed(SqlGreen groupBy, SqlDialect dialect) {
-  final names = <SqlNamed>[];
-  for (final child in childrenOf(groupBy)) {
-    if (syntaxKindOf(child) != SqlSyn.pipeNamed) continue;
-    final namedChildren = childrenOf(child);
-    final expression = _lowerFirstExpression(namedChildren, dialect);
-    if (expression == null) return const [];
-    names.add(SqlNamed(expression, _lowerAlias(namedChildren)));
-  }
-  return names;
-}
-
 List<SqlSelectItem> _lowerSelectItemChildren(
   List<SqlGreen> children,
   SqlDialect dialect,
@@ -345,7 +334,7 @@ SqlSelect? _lowerSelectBody(SqlGreen statement, SqlDialect dialect) {
     items: _lowerSelectItems(select, dialect),
     from: _lowerFrom(clauses, dialect),
     where: _lowerClauseExpression(clauses, SqlSyn.whereClause, dialect),
-    groupBy: _lowerClauseExpressions(clauses, SqlSyn.groupByClause, dialect),
+    groupBy: _lowerGroupBy(clauses, dialect),
     having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
   );
 }
@@ -597,15 +586,109 @@ SqlExpression? _lowerClauseExpression(
   return _lowerFirstExpression(childrenOf(clause), dialect);
 }
 
-List<SqlExpression> _lowerClauseExpressions(
-  List<SqlGreen> clauses,
-  SqlSyn kind,
+List<SqlGrouping> _lowerGroupBy(List<SqlGreen> clauses, SqlDialect dialect) {
+  final clause = firstOfKind(clauses, SqlSyn.groupByClause);
+  return clause == null ? const [] : lowerGroupingClause(clause, dialect);
+}
+
+/// Lower a `groupByClause` to its grouping items.
+///
+/// A suffix rewrites the plain list: `WITH ROLLUP`/`WITH CUBE` become one set
+/// per expression, and a suffix `GROUPING SETS` keeps the plain expressions
+/// separate from its sets.
+List<SqlGrouping> lowerGroupingClause(SqlGreen clause, SqlDialect dialect) {
+  final items = <SqlGrouping>[];
+  final expressions = <SqlExpression>[];
+  SqlGreen? suffix;
+  for (final child in childrenOf(clause)) {
+    switch (syntaxKindOf(child)) {
+      case SqlSyn.groupingExpression:
+        final grouping = _lowerGroupingExpression(child, dialect);
+        if (grouping != null) {
+          items.add(grouping);
+          expressions.add(grouping.expression);
+        }
+      case SqlSyn.groupingAnalytics:
+        final grouping = _lowerGroupingAnalytics(child, dialect);
+        if (grouping != null) items.add(grouping);
+      case SqlSyn.groupingSuffix:
+        suffix = child;
+      default:
+        break;
+    }
+  }
+  if (suffix == null) return items;
+  final nested = firstOfKind(childrenOf(suffix), SqlSyn.groupingAnalytics);
+  if (nested != null) {
+    final grouping = _lowerGroupingAnalytics(nested, dialect);
+    if (grouping is SqlGroupingSets) {
+      return [SqlGroupingSets(grouping.elements, plain: expressions)];
+    }
+    return items;
+  }
+  final words = <String>{};
+  for (final child in childrenOf(suffix)) {
+    final token = significantToken(child);
+    if (token != null && token.kind == SqlTok.keyword) {
+      words.add(token.text.toLowerCase());
+    }
+  }
+  final sets = [
+    for (final expression in expressions) SqlGroupingSetNode([expression]),
+  ];
+  return [words.contains('cube') ? SqlCube(sets) : SqlRollup(sets)];
+}
+
+SqlGroupingExpression? _lowerGroupingExpression(
+  SqlGreen node,
   SqlDialect dialect,
 ) {
-  final clause = firstOfKind(clauses, kind);
-  if (clause == null) return const [];
-  return _lowerExpressions(childrenOf(clause), dialect);
+  final children = childrenOf(node);
+  final expression = _lowerFirstExpression(children, dialect);
+  return expression == null
+      ? null
+      : SqlGroupingExpression(expression, _lowerAlias(children));
 }
+
+SqlGrouping? _lowerGroupingAnalytics(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final words = <String>{};
+  for (final child in children) {
+    final token = significantToken(child);
+    if (token != null && token.kind == SqlTok.keyword) {
+      words.add(token.text.toLowerCase());
+    }
+  }
+  if (words.contains('rollup') || words.contains('cube')) {
+    final sets = <SqlGroupingSetNode>[];
+    for (final child in children) {
+      if (syntaxKindOf(child) != SqlSyn.groupingSet) continue;
+      sets.add(_lowerGroupingSet(child, dialect));
+    }
+    return words.contains('cube') ? SqlCube(sets) : SqlRollup(sets);
+  }
+  if (words.contains('grouping') && words.contains('sets')) {
+    final elements = <SqlGrouping>[];
+    for (final child in children) {
+      if (syntaxKindOf(child) != SqlSyn.groupingElement) continue;
+      final element = _lowerGroupingElement(child, dialect);
+      if (element != null) elements.add(element);
+    }
+    return SqlGroupingSets(elements);
+  }
+  return null;
+}
+
+SqlGrouping? _lowerGroupingElement(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final analytics = firstOfKind(children, SqlSyn.groupingAnalytics);
+  if (analytics != null) return _lowerGroupingAnalytics(analytics, dialect);
+  final set = firstOfKind(children, SqlSyn.groupingSet);
+  return set == null ? null : _lowerGroupingSet(set, dialect);
+}
+
+SqlGroupingSetNode _lowerGroupingSet(SqlGreen node, SqlDialect dialect) =>
+    SqlGroupingSetNode(_lowerExpressions(childrenOf(node), dialect));
 
 List<SqlSortKey> _lowerSortKeys(List<SqlGreen> clauses, SqlDialect dialect) {
   final clause = firstOfKind(clauses, SqlSyn.orderByClause);

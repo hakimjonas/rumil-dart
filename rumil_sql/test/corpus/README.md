@@ -22,7 +22,10 @@ recursively.
 | `order-by.sql` | `order-by-grouped.sql`, `order-by-expression.sql`, `order-by-where.sql` |
 | `order-by-alias.sql` | `order-by-alias-case.sql`, `order-by-backticked.sql` |
 | `having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-subquery.sql`, `having-or-null-test.sql` |
-| `group-by-ordinal.sql` | `group-by-ordinal.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-order.sql`, `group-by-negative.sql` |
+| `group-by-ordinal.sql` | `group-by-ordinal.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-order.sql`, `group-by-negative.sql`, `group-by-ordinal-cube.sql` |
+| `group-analytics.sql` | `group-analytics-cube-function.sql`, `group-analytics-cube-suffix.sql`, `group-analytics-rollup-function.sql`, `group-analytics-rollup-suffix.sql`, `group-analytics-grouping-sets-suffix.sql`, `group-analytics-grouping-sets-nested.sql` |
+| `grouping_set.sql` | `grouping-set-empty.sql` |
+| `postgreSQL/groupingsets.sql` | `groupingsets-empty.sql` |
 | `conditional-functions.sql` | `case-searched.sql` |
 | `null-handling.sql` | `case-not-and.sql`, `case-mixed.sql`, `where-or.sql`, `aggregates-multi.sql`, `distinct-select.sql` |
 | `count.sql` | `count-distinct-multi.sql`, `count-distinct-args.sql`, `count-distinct-decimal.sql`, `count-empty-args.sql` |
@@ -57,7 +60,7 @@ recursively.
 | `subquery/scalar-subquery/scalar-subquery-count-bug.sql` | `subquery-scalar-select.sql` |
 | `subquery/resolution-edge-cases.sql` | `subquery-resolution.sql` |
 
-91 files, 39 upstream sources.
+100 files, 42 upstream sources.
 
 ## Exclusions
 

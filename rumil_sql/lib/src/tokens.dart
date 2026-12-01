@@ -225,8 +225,25 @@ enum SqlSyn {
   /// `WHERE expr`
   whereClause,
 
-  /// `GROUP BY expr, expr, ...`
+  /// `GROUP BY item, item, ...`
   groupByClause,
+
+  /// One plain GROUP BY item: an expression with an optional alias.
+  groupingExpression,
+
+  /// `ROLLUP(...)`, `CUBE(...)`, or `GROUPING SETS (...)`.
+  groupingAnalytics,
+
+  /// One element of a `GROUPING SETS` list: a grouping set or nested
+  /// analytics.
+  groupingElement,
+
+  /// `(expr, ...)` or one bare expression in a grouping-analytics position.
+  groupingSet,
+
+  /// The suffix after an all-plain item list: `WITH ROLLUP`, `WITH CUBE`, or
+  /// `GROUPING SETS (...)`.
+  groupingSuffix,
 
   /// `HAVING expr`
   havingClause,
