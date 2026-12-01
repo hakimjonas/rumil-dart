@@ -840,8 +840,13 @@ Future<OracleReport?> _run() async {
   final perStatement = StringBuffer();
   final excludedConfigVariants = <Map<String, Object?>>[];
   var singlePipeEnabled = true;
+  String? currentFile;
 
   for (final match in matches) {
+    if (match.statement.file != currentFile) {
+      currentFile = match.statement.file;
+      singlePipeEnabled = true;
+    }
     final text = match.statement.text;
     final toggle = RegExp(
       r'set\s+spark\.sql\.parser\.singleCharacterPipeOperator\.enabled\s*=\s*(true|false)',
@@ -938,6 +943,13 @@ Future<OracleReport?> _run() async {
         );
       }
     }
+  }
+  if (excludedConfigVariants.length != 2) {
+    stderr.writeln(
+      'expected exactly 2 single-character-pipe config-region exclusions, '
+      'found ${excludedConfigVariants.length}',
+    );
+    return null;
   }
   final analyzer = await _analyzerCrossCheck(resultFiles);
 

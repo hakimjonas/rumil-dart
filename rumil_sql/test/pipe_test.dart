@@ -33,7 +33,8 @@ void main() {
       final op = pipe.operator as SqlPipeSelect;
       expect(op.quantifier, SqlQuantifier.distinct);
       expect(op.items, hasLength(2));
-      expect(op.groupBy.single, isA<SqlColumn>());
+      final grouping = op.groupBy.single as SqlGroupingExpression;
+      expect(grouping.expression, isA<SqlColumn>());
       expect((pipe.input as SqlTableQuery).name.joined, 't');
     });
 
@@ -94,8 +95,9 @@ void main() {
               ).operator
               as SqlPipeAggregate;
       expect(op.items, hasLength(1));
-      expect(op.groupBy.single.alias, 'gkey');
-      expect(op.groupBy.single.expression, isA<SqlBinary>());
+      final grouping = op.groupBy.single as SqlGroupingExpression;
+      expect(grouping.alias, 'gkey');
+      expect(grouping.expression, isA<SqlBinary>());
     });
 
     test('AGGREGATE accepts a non-aggregate expression', () {
@@ -289,6 +291,23 @@ void main() {
       }
     });
 
+    test('AS IDENTIFIER literal must name exactly one part', () {
+      expectRejected("TABLE t |> AS IDENTIFIER('')");
+      expectRejected("TABLE t |> AS IDENTIFIER('a b')");
+      expectRejected("TABLE t |> AS IDENTIFIER('a.b')");
+    });
+
+    test('AS IDENTIFIER decodes a single backtick-quoted part', () {
+      final spaced =
+          pipeOf(queryOf("TABLE t |> AS IDENTIFIER('`a b`')")).operator
+              as SqlPipeAlias;
+      expect(spaced.alias, 'a b');
+      final dotted =
+          pipeOf(queryOf("TABLE t |> AS IDENTIFIER('`a.b`')")).operator
+              as SqlPipeAlias;
+      expect(dotted.alias, 'a.b');
+    });
+
     test('EXTEND DISTINCT is not a named expression', () {
       expectRejected('TABLE t |> EXTEND DISTINCT x AS z');
     });
@@ -299,10 +318,24 @@ void main() {
 
     test('AGGREGATE rejects grouping analytics and functions', () {
       expectRejected('TABLE t |> AGGREGATE sum(x) GROUP BY ALL');
-      expectRejected('TABLE t |> AGGREGATE sum(x) GROUP BY ROLLUP(a)');
-      expectRejected('TABLE t |> AGGREGATE sum(x) GROUP BY CUBE(a)');
       expectRejected('TABLE t |> AGGREGATE GROUPING(a)');
       expectRejected('TABLE t |> AGGREGATE GROUPING_ID(a)');
+    });
+
+    test('AGGREGATE rejects every grouping-analytics form', () {
+      for (final grouping in [
+        'ROLLUP(a)',
+        'CUBE(a)',
+        'GROUPING SETS (a)',
+        'GROUPING SETS ((a), (b))',
+        'GROUPING SETS (ROLLUP(a))',
+        'a WITH ROLLUP',
+        'a WITH CUBE',
+        'a GROUPING SETS (b)',
+        'a, CUBE(b)',
+      ]) {
+        expectRejected('TABLE t |> AGGREGATE sum(x) GROUP BY $grouping');
+      }
     });
 
     test('AGGREGATE rejects window functions', () {

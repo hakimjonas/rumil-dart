@@ -38,8 +38,14 @@ are not fetched. The pinned tag has 349 `.out` result files, not the 208
 recorded in the earlier baseline note. The lexer has 482 non-fragment rules plus
 6 fragments (488 rules total), not 462.
 
-The parser grammar has 283 rules and 1,550 alternatives when each rule is split
-at its top-level `|`; 1,224 of those are continuation lines.
+The parser grammar has 285 rules and 1,552 alternatives when each rule is split
+at its top-level `|`. The earlier 283/1,550 count came from a rule extractor
+that missed `ansiNonReserved` and `nonReserved` when a comment separated the
+rule name from its colon. The two keyword rules were already present as
+alternatives inside `strictNonReserved`, so the corrected total is not
+comparable with earlier coverage percentages: the rule count grew by two, and
+`operatorPipeSetAssignmentSeq` now reports its own one alternative instead of
+the 345 that belonged to `ansiNonReserved`.
 
 ## Method
 
@@ -108,19 +114,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12373 | 12161 | 212 | 10526 | 212 | 0 | 1635 | 86.79% |
+| select | 12373 | 12161 | 212 | 10678 | 212 | 0 | 1483 | 88.01% |
 | with | 272 | 268 | 4 | 0 | 4 | 0 | 268 | 1.47% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16549 | 16277 | 272 | 10526 | 272 | 0 | 5751 | 65.25% |
+| total | 16549 | 16277 | 272 | 10678 | 272 | 0 | 5599 | 66.17% |
 
-SELECT acceptance is 10,526 of 12,373 (85.1%) and parity is 86.79%. The query
-class (SELECT and WITH) is 10,526 true accepts and 216 true rejects of 12,645,
-a parity of 84.95%; WITH contributes 4 true rejects and 268 false rejects. The
-overall parity is 65.25% because the parser does not attempt the 4,136 labelled
+SELECT acceptance is 10,678 of 12,373 (86.3%) and parity is 88.01%. The query
+class (SELECT and WITH) is 10,678 true accepts and 216 true rejects of 12,645,
+a parity of 86.15%; WITH contributes 4 true rejects and 268 false rejects. The
+overall parity is 66.17% because the parser does not attempt the 4,136 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,549 after excluding the two config-region pipe statements.
 
@@ -288,14 +294,17 @@ namedExpression, ...]`, exactly one `joinRelation`, a set operation with a
 `queryPrimary`, and `ORDER BY`/`LIMIT` (one per pipe). The right side can also
 use `TABLE`, `VALUES`, and parenthesized query sources. `FROM`, CTEs,
 `PIVOT`/`UNPIVOT`, `TABLESAMPLE`, `WINDOW`, `CLUSTER`/`DISTRIBUTE`/`SORT BY`,
-`OFFSET`, and grouping analytics are out.
+and `OFFSET` are out. A pipe `SELECT` uses the same group-by parser as a plain
+`SELECT`, so `ROLLUP`, `CUBE`, `GROUPING SETS`, and the suffix forms lower to
+the analytics nodes; a pipe `AGGREGATE` rejects every one of them.
 
 AST: `SqlPipe(input, operator)` is a `SqlQueryBody`. `SqlPipeOperator` is
 sealed over `SqlPipeSelect`, `SqlPipeWhere`, `SqlPipeExtend`, `SqlPipeSet`,
 `SqlPipeDrop`, `SqlPipeAlias`, `SqlPipeJoin`, `SqlPipeAggregate`,
 `SqlPipeOrderBy`, and `SqlPipeLimit`. `SqlAssignment(name, expression)` is a
-`SET` assignment; `SqlNamed(expression, alias)` is a `GROUP BY` item in a pipe
-aggregate. A pipe set operation lowers to the existing
+`SET` assignment; a pipe aggregate's `GROUP BY` is a `List<SqlGrouping>` whose
+plain items are `SqlGroupingExpression(expression, alias)`. A pipe set
+operation lowers to the existing
 `SqlSetOperation(kind, input, right, all)`; the green tree keeps the `|>` token
 so the source round-trips. A pipe select is not a `SqlSelect`.
 
@@ -306,15 +315,17 @@ is a pipe. The expression `|` operator checks the same predicate and fails so
 the query-level pipe can consume the token.
 
 Parse-time rejections: empty right side, multi-part or aliased `SET`, an `AS`
-right side that is not one identifier, `EXTEND DISTINCT`, empty
-`AGGREGATE`, `GROUP BY ALL`, `ROLLUP`/`CUBE`/grouping sets, `GROUPING`/
-`GROUPING_ID`, a window spec in an aggregate, a grouping alias in a pipe
-`SELECT`, two result clauses, more than one join, and `FROM` as a right side.
-The `|> AGGREGATE` statement with neither a list nor a grouping is a Spark
-parser acceptance (the failure is an analysis error) but is rejected here per
-the charter, so it stays a false reject. `TABLE other |> AGGREGATE GROUP BY`
-is accepted by Spark as a grouping on the column `group` with alias `by`; the
-bare-alias stop set still rejects it, so it stays a false reject.
+right side that is not one identifier or one `IDENTIFIER` part, `EXTEND
+DISTINCT`, empty `AGGREGATE`, every grouping-analytics form in an aggregate
+(`ROLLUP`, `CUBE`, `GROUPING SETS`, and the `WITH`/suffix forms), `GROUP BY
+ALL`, `GROUPING`/`GROUPING_ID` in an aggregate, a window spec in an aggregate,
+a grouping alias in a pipe `SELECT`, two result clauses, more than one join,
+and `FROM` as a right side. `TABLE other |> AGGREGATE` with neither a list nor
+a grouping is a Spark `ParseException` (`_LEGACY_ERROR_TEMP_0035`), so the
+parser rejection is a true reject, not a deliberate false reject.
+`TABLE other |> AGGREGATE GROUP BY` is accepted by Spark as a grouping on the
+column `group` with alias `by`; the bare-alias stop set still rejects it, so it
+stays a false reject.
 
 Config region: `pipe-operators.sql` toggles
 `spark.sql.parser.singleCharacterPipeOperator.enabled` around two statements.
@@ -325,22 +336,74 @@ denominator is 16,549, not 16,551. The two excluded statements are recorded in
 `oracle.json` with their reason.
 
 Delta: the pipe cause fell from 140 to 0. Overall true accepts moved from
-10,348 to 10,526 and overall false rejects from 5,930 to 5,751. The 325
-pipe-labelled statements are 217 true accepts, 72 false rejects, 0 false
-accepts, and 34 true rejects. The 72 remaining pipe false rejects need a
-right side outside this increment (fromStatement, CTE, pivot/unpivot, sample,
-window, grouping analytics) or hit the two deliberate edge cases above.
+10,348 to 10,526 and overall false rejects from 5,930 to 5,751. The 274
+labelled pipe statements (2 excluded) are 181 true accepts, 57 false rejects,
+34 true rejects, and 0 false accepts. The 57 false rejects decompose as
+`fromStatement`/CTE 15, window clause 15, `TABLESAMPLE` 8,
+`OFFSET`/`CLUSTER`/`DISTRIBUTE`/`SORT` 8, `PIVOT` 6, `UNPIVOT` 3, and
+aggregate-expression gaps 2.
+
+## Grouping analytics
+
+One group-by parser now serves the `SELECT` body, the pipe `SELECT`, and the
+pipe `AGGREGATE`. It matches Spark's `aggregationClause`:
+
+- A comma-separated list of `groupingAnalytics` or named expressions. The
+  analytics branch is tried first, so `CUBE(a)` in a group-by position is a
+  cube node, not a function call. `GROUPING(a)` remains a function call because
+  `GROUPING SETS` is recognized only as the two words followed by `(`.
+- `ROLLUP(...)` and `CUBE(...)` hold grouping sets. A grouping set is
+  `(expr, ...)`, the empty set `()`, or a bare expression normalized to a
+  one-element set.
+- `GROUPING SETS (...)` holds grouping elements. An element is a grouping set
+  or nested analytics; the nesting is kept in the AST rather than flattened.
+- An all-plain list may end with `WITH ROLLUP`, `WITH CUBE`, or `GROUPING SETS
+  (...)`. The `WITH` forms normalize to `SqlRollup`/`SqlCube` with one set per
+  expression. A suffix `GROUPING SETS` keeps the preceding expressions in
+  `SqlGroupingSets.plain`, separate from its sets.
+- Ordinals are ordinary numeric literals; no resolution happens at parse time.
+
+The AST replaces the three `List<SqlExpression>` group-by fields and removes
+`SqlNamed`:
+
+- `SqlGrouping` is sealed over `SqlGroupingExpression(expression, alias)`,
+  `SqlGroupingSetNode(expressions)`, `SqlRollup(sets)`, `SqlCube(sets)`, and
+  `SqlGroupingSets(elements, plain)`.
+- `SqlSelect.groupBy`, `SqlPipeSelect.groupBy`, and
+  `SqlPipeAggregate.groupBy` are `List<SqlGrouping>`. This is an API break:
+  `SqlNamed` is gone and the three fields are retyped; every consumer and the
+  measurement tool were updated.
+
+Validations, each a located parse rejection:
+
+| Rule | Spark source | Example |
+|---|---|---|
+| `ROLLUP`/`CUBE` do not accept an empty member, including a nested one | `AstBuilder.visitGroupingAnalytics`, `invalidGroupingSetError` | `GROUP BY ROLLUP(())`, `GROUPING SETS (ROLLUP(()))` |
+| No suffix after an analytics item | `aggregationClause` has no such alternative | `GROUP BY a, CUBE(b) WITH ROLLUP` |
+| A grouping alias is rejected where `allowNamedGroupingExpressions = false` | `AstBuilder.withAggregationClause` | `SELECT ... GROUP BY a AS x`; legal in a pipe `AGGREGATE` |
+| Every analytics form is rejected in a pipe `AGGREGATE` | `visitOperatorPipeAggregate` | `ROLLUP`, `CUBE`, `GROUPING SETS`, `WITH ROLLUP`, nested forms |
+
+`GROUPING SETS (())` is accepted: its element is an empty grouping set, not an
+empty `ROLLUP`/`CUBE` member. `GROUP BY ()` and `GROUP BY WITH ROLLUP` fail
+naturally because the item list is empty.
+
+Delta: grouping sets, the largest SELECT cause at 132, moved 152 statements
+from false reject to true accept. SELECT true accepts moved from 10,526 to
+10,678, and SELECT false rejects from 1,635 to 1,483. The remaining three
+grouping statements are blocked by other features: `IS DISTINCT FROM`,
+`FILTER`, and the simple `CASE` form. All 14 Spark parse rejections that
+contain a grouping keyword stay rejected, including the repeated
+`ROLLUP(())`/`CUBE(())` and empty `WITH` forms.
 
 ## False rejects
 
-The parser rejects 5,751 statements that Spark's parser accepts: 1,635 SELECT,
+The parser rejects 5,599 statements that Spark's parser accepts: 1,483 SELECT,
 268 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `grouping sets` | 132 | `group-analytics.sql:12` |
 | `hex/binary` | 123 | `binary.sql:0` |
 | `lambda` | 101 | `higher-order-functions.sql:1` |
 | `WITHIN GROUP` | 100 | `listagg-collations.sql:0` |
@@ -361,15 +424,14 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | `inline table` | 31 | `identifier-clause.sql:23` |
 | `try_cast` | 27 | `try_cast.sql:0` |
 | `array` | 25 | `array.sql:75` |
-| `udf` | 24 | `udf/udf-count.sql:1` |
-| other | 282 | |
-| total | 1635 | |
+| other | 286 | |
+| total | 1483 | |
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
-overlap. Grouping sets is now the largest single cause (132), followed by
-hex/binary literals (123), lambdas (101), `WITHIN GROUP` (100), `FILTER` (86),
-subqueries (85), subscripts (77), window frames (76), `PIVOT` (64), predicates
-(54), `EXTRACT` (52), `NULLS FIRST/LAST` (48), and `ILIKE` (46). `COLLATE`,
+overlap. Hex/binary literals are now the largest single cause (123), followed
+by lambdas (101), `WITHIN GROUP` (100), `FILTER` (86), subqueries (85),
+subscripts (77), window frames (76), `PIVOT` (64), predicates (54), `EXTRACT`
+(52), `NULLS FIRST/LAST` (48), and `ILIKE` (46). Grouping sets, `COLLATE`,
 star `EXCEPT`, and pipe operators are 0.
 
 The false-reject samples are in `conformance/out/oracle.json` (50 samples, up to
@@ -420,27 +482,29 @@ alternatives are handled. `missing` means none are.
 
 | Parser | Count |
 |---|---:|
-| Rules | 283 |
-| Alternatives (top-level split) | 1,550 |
+| Rules | 285 |
+| Alternatives (top-level split) | 1,552 |
 | Tested | 48 |
-| Implemented, untested | 5 |
-| Partial | 16 |
-| Missing | 214 |
+| Implemented, untested | 8 |
+| Partial | 17 |
+| Missing | 212 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 145 | 37 | 4 | 16 | 88 | 28.28% |
-| with | 19 | 6 | 3 | 1 | 9 | 47.37% |
-| ddl | 199 | 38 | 4 | 16 | 141 | 21.11% |
-| dml | 163 | 37 | 4 | 16 | 106 | 25.15% |
-| set | 145 | 37 | 4 | 16 | 88 | 28.28% |
-| describe | 149 | 37 | 4 | 16 | 92 | 27.52% |
-| other | 249 | 40 | 5 | 16 | 188 | 18.07% |
+| select | 147 | 37 | 7 | 17 | 86 | 29.93% |
+| with | 21 | 6 | 3 | 2 | 10 | 42.86% |
+| ddl | 201 | 38 | 7 | 17 | 139 | 22.39% |
+| dml | 165 | 37 | 7 | 17 | 104 | 26.67% |
+| set | 147 | 37 | 7 | 17 | 86 | 29.93% |
+| describe | 151 | 37 | 7 | 17 | 90 | 29.14% |
+| other | 251 | 40 | 8 | 17 | 186 | 19.12% |
 Coverage counts `tested` and `implemented` as covered; `partial` and `missing`
 are not. A rule can belong to several classes, so the class rows overlap. The
-select row has 91 missing rules, mostly grouping sets, window frames, pivots,
-lateral views, complex types, hints, and the expression forms listed under the
-false rejects. The DDL row has 144 missing rules; DML 109; other 191.
+select row has 86 missing rules, mostly window frames, pivots, lateral views,
+complex types, hints, and the expression forms listed under the false rejects.
+The DDL row has 139 missing rules; DML 104; other 186. The class percentages are
+not comparable with the previous increment because the extractor now counts
+`ansiNonReserved` and `nonReserved`.
 
 ### Parser rules
 
@@ -530,7 +594,7 @@ false rejects. The DDL row has 144 missing rules; DML 109; other 191.
 | `dmlStatementNoWith` | 5 | 0 | missing | dml, other |
 | `identifierReference` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `catalogIdentifierReference` | 3 | 0 | missing |  |
-| `queryOrganization` | 1 | 0 | partial | ddl, describe, dml, other, select, set |
+| `queryOrganization` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
 | `multiInsertQueryBody` | 1 | 0 | missing | dml, other |
 | `queryTerm` | 6 | 5 | partial | ddl, describe, dml, other, select, set |
 | `queryPrimary` | 5 | 4 | partial | ddl, describe, dml, other, select, set |
@@ -559,11 +623,11 @@ false rejects. The DDL row has 144 missing rules; DML 109; other 191.
 | `temporalClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `changesClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `streamChangesClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `aggregationClause` | 2 | 1 | partial | ddl, describe, dml, other, select, set |
-| `groupByClause` | 2 | 1 | partial | ddl, describe, dml, other, select, set |
-| `groupingAnalytics` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `groupingElement` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `groupingSet` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `aggregationClause` | 2 | 2 | partial | ddl, describe, dml, other, select, set |
+| `groupByClause` | 2 | 2 | partial | ddl, describe, dml, other, select, set |
+| `groupingAnalytics` | 2 | 2 | implemented | ddl, describe, dml, other, select, set |
+| `groupingElement` | 2 | 2 | implemented | ddl, describe, dml, other, select, set |
+| `groupingSet` | 2 | 2 | implemented | ddl, describe, dml, other, select, set |
 | `pivotClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `pivotColumn` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `pivotValue` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
@@ -727,8 +791,11 @@ false rejects. The DDL row has 144 missing rules; DML 109; other 191.
 | `comment` | 2 | 0 | missing | other |
 | `version` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `operatorPipeRightSide` | 13 | 10 | partial | ddl, describe, dml, other, select, set |
-| `operatorPipeSetAssignmentSeq` | 345 | 1 | tested | ddl, describe, dml, other, select, set |
-| `strictNonReserved` | 425 | 1 | tested | ddl, describe, dml, other, select, set, with |
+| `operatorPipeSetAssignmentSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `ansiNonReserved` | 345 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `strictNonReserved` | 16 | 1 | tested | ddl, describe, dml, other, select, set, with |
+| `nonReserved` | 410 | 1 | partial | ddl, describe, dml, other, select, set, with |
+
 ### Lexer rules
 
 | Lexer | Count |
@@ -736,8 +803,8 @@ false rejects. The DDL row has 144 missing rules; DML 109; other 191.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 233 |
-| Implemented, untested | 237 |
+| Tested | 236 |
+| Implemented, untested | 234 |
 | Partial | 2 |
 | Missing | 10 |
 
@@ -747,72 +814,76 @@ it; `tested` means the keyword appears in the test suite. Symbol rules are
 implemented when every literal alternative is in `sqlSymbols` in
 `lib/src/lexer.dart`. The counts cover the 482 non-fragment rules.
 
-**tested** (233)
+**tested** (236)
 
 ```text
-SEMICOLON, LEFT_PAREN, RIGHT_PAREN, COMMA, DOT, ADD, AFTER, AGGREGATE, ALL, ALTER, ANALYZE, AND,
-ANTI, ANY, ARRAY, AS, ASC, AT, BETWEEN, BINARY, BOOLEAN, BOTH, BY, CACHE, CALL, CASE, CAST, CHANGE,
-CHANGES, CHAR, CHARACTER, CHECK, CLOSE, COLLATE, COLLATION, COLUMN, COLUMNS, COMMENT, COMMIT,
-CONDITION, CONTAINS, CONTINUE, CREATE, CROSS, CUBE, DAY, DATA, DATE, DATEADD, DEC, DECIMAL, DEFAULT,
-DELETE, DESC, DESCRIBE, DIRECTORY, DISTINCT, DIV, DO, DOUBLE, DROP, ELSE, END, ESCAPE, EXACT, EXCEPT,
-EXCLUDE, EXISTS, EXIT, EXTEND, EXTRACT, FALSE, FIRST, FOR, FROM, FULL, FUNCTION, FUNCTIONS, GROUP,
-GROUPING, HAVING, BINARY_HEX, HOUR, IDENTIFIER_KW, IF, IMPORT, IN, INCLUDE, INDEX, INDEXES, INNER,
-INPUT, INSERT, INTERSECT, INTERVAL, INT, INTEGER, INTO, IS, ITEMS, JOIN, JSON, KEY, LAST, LATERAL,
-LEADING, LEAVE, LEFT, LEVEL, LIKE, ILIKE, LIMIT, LIST, LOCAL, LOCATION, LOCK, LOGICAL, LONG, MAP,
-MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS, MONTH, MONTHS, NAME, NATURAL, NEXT, NO, NONE, NOT,
-NULL, NULLS, OF, OFFSET, ON, ONLY, OPEN, OR, ORDER, OUT, OUTER, OVER, PARTITION, PATH, QUERY, RANGE,
-READ, RECOVER, RECURSIVE, REPLACE, RETURN, RIGHT, ROLLUP, ROW, ROWS, SECOND, SECONDS, SELECT, SEMI,
-SET, SETMINUS, SETS, SHOW, SINGLE, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
-STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, THEN, TIME, TIMESTAMP, TIMESTAMP_LTZ,
-TIMESTAMP_NTZ, TO, TRAILING, TRIM, TRUE, TYPE, UNION, UNKNOWN, UPDATE, USE, USING, VALUE, VALUES,
-VARCHAR, VAR, VIEW, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, YEAR, YEARS, ZONE,
-EQ, NSEQ, NEQ, NEQJ, LT, GT, PLUS, MINUS, ASTERISK, SLASH, PERCENT, TILDE, AMPERSAND, PIPE,
-CONCAT_PIPE, OPERATOR_PIPE, DOUBLE_COLON, IDENTIFIER, WS, UNRECOGNIZED
+ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, ARRAY, AS, ASC,
+ASTERISK, AT, BETWEEN, BINARY, BINARY_HEX, BOOLEAN, BOTH, BY, CACHE, CALL, CASE, CAST,
+CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLOSE, COLLATE, COLLATION, COLUMN, COLUMNS, COMMA,
+COMMENT, COMMIT, CONCAT_PIPE, CONDITION, CONTAINS, CONTINUE, CREATE, CROSS, CUBE, DATA,
+DATE, DATEADD, DAY, DEC, DECIMAL, DEFAULT, DELETE, DESC, DESCRIBE, DIRECTORY, DISTINCT, DIV,
+DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE, EXACT, EXCEPT, EXCLUDE, EXISTS,
+EXIT, EXTEND, EXTRACT, FALSE, FIRST, FOR, FROM, FULL, FUNCTION, FUNCTIONS, GROUP, GROUPING,
+GT, HAVING, HOUR, IDENTIFIER, IDENTIFIER_KW, IF, ILIKE, IMPORT, IN, INCLUDE, INDEX, INDEXES,
+INNER, INPUT, INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, IS, ITEMS, JOIN, JSON, KEY,
+LAST, LATERAL, LEADING, LEAVE, LEFT, LEFT_PAREN, LEVEL, LIKE, LIMIT, LIST, LOCAL, LOCATION,
+LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS, MINUS, MONTH,
+MONTHS, NAME, NATURAL, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF,
+OFFSET, ON, ONLY, OPEN, OPERATOR_PIPE, OR, ORDER, OUT, OUTER, OVER, PARTITION, PATH,
+PERCENT, PIPE, PLUS, POSITION, QUERY, RANGE, READ, RECOVER, RECURSIVE, REPEAT, REPLACE,
+RETURN, RIGHT, RIGHT_PAREN, ROLLUP, ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON,
+SET, SETMINUS, SETS, SHOW, SINGLE, SLASH, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE,
+START, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, THEN, TILDE, TIME,
+TIMESTAMP, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRIM, TRUE, TYPE, UNION, UNKNOWN,
+UNRECOGNIZED, UPDATE, USE, USING, VALUE, VALUES, VAR, VARCHAR, VIEW, VOID, WEEK, WEEKS,
+WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (237)
+**implemented** (234)
 
 ```text
-ALWAYS, ANY_VALUE, APPROX, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BEGIN, BERNOULLI, BIGINT,
-BINDING, BUCKET, BUCKETS, BYTE, CALLED, CASCADE, CATALOG, CATALOGS, CLEAR, CLUSTER, CLUSTERED,
-CODEGEN, COLLATIONS, COLLECTION, COMPACT, COMPACTIONS, COMPENSATION, COMPUTE, CONCATENATE,
-CONSTRAINT, COST, CURRENT, CURRENT_DATABASE, CURRENT_DATE, CURRENT_PATH, CURRENT_SCHEMA,
-CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR, DAYS, DAYOFYEAR, DATABASE, DATABASES,
-DATE_ADD, DATEDIFF, DATE_DIFF, DBPROPERTIES, DECLARE, DEFAULT_PATH, DEFINED, DEFINER, DELAY,
-DELIMITED, DETERMINISTIC, DFS, DIRECTORIES, DISTANCE, DISTRIBUTE, ELSEIF, ENFORCED, ESCAPED,
-EVOLUTION, EXCHANGE, EXCLUSIVE, EXPLAIN, EXPORT, EXTENDED, EXTERNAL, FETCH, FIELDS, FILTER,
-FILEFORMAT, FLOAT, FLOW, FOLLOWING, FOREIGN, FORMAT, FORMATTED, FOUND, GENERATED, GEOGRAPHY,
-GEOMETRY, GLOBAL, GRANT, HANDLER, HOURS, IDENTIFIED, IDENTITY, IGNORE, IMMEDIATE, INCLUSIVE,
-INCREMENT, INPATH, INPUTFORMAT, INSENSITIVE, INVOKER, ITERATE, KEYS, LANGUAGE, LAZY, LINES, LOAD,
-LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECOND, MILLISECONDS, MINUTE, MINUTES,
-MODIFIES, MSCK, NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NEAREST, NUMERIC, NORELY, OPTION,
-OPTIONS, OUTPUTFORMAT, OVERLAPS, OVERLAY, OVERWRITE, PARTITIONED, PARTITIONS, PERCENTLIT, PIVOT,
-PLACING, POSITION, PRECEDING, PRIMARY, PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, QUALIFY,
-QUARTER, READS, REAL, RECORDREADER, RECORDWRITER, RECURSION, REDUCE, REFERENCES, REFRESH, RELY,
-RENAME, REPAIR, REPEAT, REPEATABLE, RESET, RESPECT, RESTRICT, RETURNS, REVOKE, RLIKE, ROLE, ROLES,
-ROLLBACK, SCHEMA, SCHEMAS, SECURITY, SEPARATED, SERDE, SERDEPROPERTIES, SESSION_USER, SHORT,
-SIMILARITY, SKEWED, SMALLINT, SOME, SQLEXCEPTION, STATISTICS, STORED, STRATIFY, STREAM, STREAMING,
-SYSTEM, SYSTEM_TIME, SYSTEM_VERSION, SYSTEM_PATH, TABLESAMPLE, TARGET, TBLPROPERTIES, TERMINATED,
-TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF, TINYINT, EXECUTE, TOUCH, TRANSACTION, TRANSACTIONS, TRANSFORM,
-TRUNCATE, TRY_CAST, UNARCHIVE, UNBOUNDED, UNCACHE, UNIQUE, UNLOCK, UNPIVOT, UNSET, UNTIL, USER,
-VARIABLE, VARIANT, VERSION, VIEWS, WATERMARK, WHILE, HAT, HENT_START, HENT_END, STRING_LITERAL,
-BEGIN_DOLLAR_QUOTED_STRING, DOUBLEQUOTED_STRING, BIGINT_LITERAL, SMALLINT_LITERAL, TINYINT_LITERAL,
-INTEGER_VALUE, EXPONENT_VALUE, DECIMAL_VALUE, FLOAT_LITERAL, DOUBLE_LITERAL, BIGDECIMAL_LITERAL,
-BACKQUOTED_IDENTIFIER, SIMPLE_COMMENT, BRACKETED_COMMENT, DOLLAR_QUOTED_STRING_BODY,
-END_DOLLAR_QUOTED_STRING
+ALWAYS, ANY_VALUE, APPROX, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
+BACKQUOTED_IDENTIFIER, BEGIN, BEGIN_DOLLAR_QUOTED_STRING, BERNOULLI, BIGDECIMAL_LITERAL,
+BIGINT, BIGINT_LITERAL, BINDING, BRACKETED_COMMENT, BUCKET, BUCKETS, BYTE, CALLED, CASCADE,
+CATALOG, CATALOGS, CLEAR, CLUSTER, CLUSTERED, CODEGEN, COLLATIONS, COLLECTION, COMPACT,
+COMPACTIONS, COMPENSATION, COMPUTE, CONCATENATE, CONSTRAINT, COST, CURRENT,
+CURRENT_DATABASE, CURRENT_DATE, CURRENT_PATH, CURRENT_SCHEMA, CURRENT_TIME,
+CURRENT_TIMESTAMP, CURRENT_USER, CURSOR, DATABASE, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF,
+DAYOFYEAR, DAYS, DBPROPERTIES, DECIMAL_VALUE, DECLARE, DEFAULT_PATH, DEFINED, DEFINER,
+DELAY, DELIMITED, DETERMINISTIC, DFS, DIRECTORIES, DISTANCE, DISTRIBUTE,
+DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
+END_DOLLAR_QUOTED_STRING, ENFORCED, ESCAPED, EVOLUTION, EXCHANGE, EXCLUSIVE, EXECUTE,
+EXPLAIN, EXPONENT_VALUE, EXPORT, EXTENDED, EXTERNAL, FETCH, FIELDS, FILEFORMAT, FILTER,
+FLOAT, FLOAT_LITERAL, FLOW, FOLLOWING, FOREIGN, FORMAT, FORMATTED, FOUND, GENERATED,
+GEOGRAPHY, GEOMETRY, GLOBAL, GRANT, HANDLER, HAT, HENT_END, HENT_START, HOURS, IDENTIFIED,
+IDENTITY, IGNORE, IMMEDIATE, INCLUSIVE, INCREMENT, INPATH, INPUTFORMAT, INSENSITIVE,
+INTEGER_VALUE, INVOKER, ITERATE, KEYS, LANGUAGE, LAZY, LINES, LOAD, LOCKS, LOOP, MACRO,
+MATERIALIZED, MEASURE, METRICS, MILLISECOND, MILLISECONDS, MINUTE, MINUTES, MODIFIES, MSCK,
+NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NEAREST, NORELY, OPTION, OPTIONS,
+OUTPUTFORMAT, OVERLAPS, OVERLAY, OVERWRITE, PARTITIONED, PARTITIONS, PERCENTLIT, PIVOT,
+PLACING, PRECEDING, PRIMARY, PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, QUALIFY,
+QUARTER, READS, REAL, RECORDREADER, RECORDWRITER, RECURSION, REDUCE, REFERENCES, REFRESH,
+RELY, RENAME, REPAIR, REPEATABLE, RESET, RESPECT, RESTRICT, RETURNS, REVOKE, RLIKE, ROLE,
+ROLES, ROLLBACK, SCHEMA, SCHEMAS, SECURITY, SEPARATED, SERDE, SERDEPROPERTIES, SESSION_USER,
+SHORT, SIMILARITY, SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SOME, SQLEXCEPTION,
+STATISTICS, STORED, STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM, SYSTEM_PATH,
+SYSTEM_TIME, SYSTEM_VERSION, TABLESAMPLE, TARGET, TBLPROPERTIES, TERMINATED, TIMEDIFF,
+TIMESTAMPADD, TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS,
+TRANSFORM, TRUNCATE, TRY_CAST, UNARCHIVE, UNBOUNDED, UNCACHE, UNIQUE, UNLOCK, UNPIVOT,
+UNSET, UNTIL, USER, VARIABLE, VARIANT, VERSION, VIEWS, WATERMARK, WHILE
 ```
 
 **partial** (2)
 
 ```text
-LTE, GTE
+GTE, LTE
 ```
 
 **missing** (10)
 
 ```text
-LEFT_BRACKET, RIGHT_BRACKET, BANG, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, COLON, ARROW,
-FAT_ARROW, QUESTION
+ARROW, BANG, COLON, FAT_ARROW, LEFT_BRACKET, QUESTION, RIGHT_BRACKET, SHIFT_LEFT,
+SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED
 ```
 
 Fragments: `DOLLAR_QUOTED_TAG`, `DECIMAL_DIGITS`, `EXPONENT`, `DIGIT`, `LETTER`,
@@ -832,7 +903,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 86.79%, 0 false accepts, 1,635 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 88.01%, 0 false accepts, 1,483 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 1.47%, 0 false accepts, 268 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -840,14 +911,14 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 3.39%, 0 false accepts, 485 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 145 rules | 28.28% | FAIL |
-| Grammar coverage, with | 100% of 19 rules | 47.37% | FAIL |
-| Grammar coverage, ddl | 100% of 199 rules | 21.11% | FAIL |
-| Grammar coverage, dml | 100% of 163 rules | 25.15% | FAIL |
-| Grammar coverage, set | 100% of 145 rules | 28.28% | FAIL |
-| Grammar coverage, describe | 100% of 149 rules | 27.52% | FAIL |
-| Grammar coverage, other | 100% of 249 rules | 18.07% | FAIL |
-| Parser rule count | 283 | 283 | PASS |
+| Grammar coverage, select | 100% of 147 rules | 29.93% | FAIL |
+| Grammar coverage, with | 100% of 21 rules | 42.86% | FAIL |
+| Grammar coverage, ddl | 100% of 201 rules | 22.39% | FAIL |
+| Grammar coverage, dml | 100% of 165 rules | 26.67% | FAIL |
+| Grammar coverage, set | 100% of 147 rules | 29.93% | FAIL |
+| Grammar coverage, describe | 100% of 151 rules | 29.14% | FAIL |
+| Grammar coverage, other | 100% of 251 rules | 19.12% | FAIL |
+| Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
 | `Success` without AST | 0 | 0 | PASS |
@@ -876,11 +947,12 @@ cases are the fourth check. The full language is the finish line.
 
 1. Query class to 100%.
    - Validation false accepts are closed: SELECT false accepts are 0.
-   - Set operations, `COLLATE`, star `EXCEPT`, and pipe operators are closed.
-   - Implement the next causes in order: grouping sets (132), hex/binary
-     literals (123), lambdas (101), `WITHIN GROUP` (100), `FILTER` (86),
-     subqueries (85), subscripts (77), window frames (76), `PIVOT` (64),
-     predicates (54), `EXTRACT` (52), `NULLS` ordering (48), and `ILIKE` (46).
+   - Set operations, `COLLATE`, star `EXCEPT`, pipe operators, and grouping
+     analytics are closed.
+   - Implement the next causes in order: hex/binary literals (123), lambdas
+     (101), `WITHIN GROUP` (100), `FILTER` (86), subqueries (85), subscripts
+     (77), window frames (76), `PIVOT` (64), predicates (54), `EXTRACT` (52),
+     `NULLS` ordering (48), and `ILIKE` (46).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -888,13 +960,15 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The next feature increment is
-grouping sets, the largest remaining single cause. Set operations, validation,
-collation, star `EXCEPT`, and pipe operators are complete.
+hex/binary literals, the largest remaining single cause. Set operations,
+validation, collation, star `EXCEPT`, pipe operators, and grouping analytics are
+complete.
 
 ## Known gaps
 
 The parser implements a query with `SELECT [ALL | DISTINCT]`, `FROM` relation
-lists with joins, `WHERE`, `GROUP BY`, `HAVING`, set operations
+lists with joins, `WHERE`, `GROUP BY` with grouping analytics (`ROLLUP`,
+`CUBE`, `GROUPING SETS`, and the `WITH`/suffix forms), `HAVING`, set operations
 (`UNION`/`INTERSECT`/`EXCEPT`/`MINUS` with `ALL`/`DISTINCT`), parentheses,
 `TABLE`, `VALUES`, and query-level `ORDER BY`/`LIMIT ALL | expression`.
 
@@ -911,8 +985,7 @@ Not implemented:
 - DDL collation (`DEFAULT COLLATION`, `CREATE TABLE`/`VIEW ... COLLATE`, and
   `ALTER ... COLLATE`).
 - Pipe right sides that need `PIVOT`/`UNPIVOT`, `TABLESAMPLE`, `WINDOW`,
-  `CLUSTER`/`DISTRIBUTE`/`SORT BY`, `OFFSET`, grouping analytics,
-  `fromStatement`, or a CTE.
+  `CLUSTER`/`DISTRIBUTE`/`SORT BY`, `OFFSET`, `fromStatement`, or a CTE.
 - `spark.sql.parser.singleCharacterPipeOperator.enabled=false`. The two
   config-region statements are excluded from the labelled corpus.
 - `LIKE`/`ILIKE` `ANY`/`SOME`/`ALL` lists and quantified comparisons not in
@@ -1000,6 +1073,16 @@ denominator moved from 16,551 to 16,549. Overall true accepts moved from 10,348
 to 10,526 and overall false rejects from 5,930 to 5,751. The pipe cause fell
 from 140 to 0. SELECT parity is 86.79%, query parity 84.95%, and overall parity
 65.25%. The statement SHA-256 did not change.
+
+Increment 8 added grouping analytics and the five increment-7 corrections. The
+`SqlNamed` type is removed; the three group-by fields are `List<SqlGrouping>`.
+SELECT true accepts moved from 10,526 to 10,678 and SELECT false rejects from
+1,635 to 1,483; overall true accepts moved from 10,526 to 10,678 and overall
+false rejects from 5,751 to 5,599. The grouping-sets cause fell from 132 to 0.
+SELECT parity is 88.01%, query parity 86.15%, and overall parity 66.17%. The
+grid now has 285 rules and 1,552 alternatives after the extractor fix. The
+statement SHA-256 remains
+`3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2`.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

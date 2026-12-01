@@ -159,15 +159,19 @@ const Map<String, int> _implementedAlternatives = {
   'fromClause': 1,
   'whereClause': 1,
   'havingClause': 1,
-  'groupByClause': 1,
+  'groupByClause': 2,
+  'groupingAnalytics': 2,
+  'groupingElement': 2,
+  'groupingSet': 2,
   'sortItem': 1,
+  'queryOrganization': 1,
   'errorCapturingIdentifier': 1,
   'errorCapturingIdentifierExtra': 2,
   'nonReserved': 1,
   'strictNonReserved': 1,
   'operatorPipeRightSide': 10,
   'operatorPipeSetAssignmentSeq': 1,
-  'aggregationClause': 1,
+  'aggregationClause': 2,
 };
 
 /// Rules whose one alternative is only partly handled.
@@ -567,7 +571,7 @@ String _stripComments(String source) =>
 List<ParserRule> _parserRules(String text) {
   final matches =
       RegExp(
-        r'^([a-z][A-Za-z0-9_]*)[ \t]*\n?[ \t]*:',
+        r'^([a-z][A-Za-z0-9_]*)[ \t\r\n]*:',
         multiLine: true,
       ).allMatches(text).toList();
   final rules = <ParserRule>[];

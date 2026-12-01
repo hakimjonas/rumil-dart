@@ -44,7 +44,10 @@ void main() {
 
       final group =
           parseOk('SELECT a FROM t GROUP BY a COLLATE utf8_lcase').ast!.select;
-      expect(group.groupBy.single, isA<SqlCollate>());
+      expect(
+        (group.groupBy.single as SqlGroupingExpression).expression,
+        isA<SqlCollate>(),
+      );
 
       final order =
           parseOk('SELECT a FROM t ORDER BY a COLLATE utf8_lcase').ast!;

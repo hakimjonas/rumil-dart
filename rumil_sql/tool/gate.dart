@@ -442,10 +442,10 @@ GateReport evaluateGate({
     GateCheck(
       group: 'Grammar coverage',
       name: 'Parser rule count',
-      threshold: '283',
+      threshold: '285',
       current: parserRuleCount.toDouble(),
       unit: 'count',
-      pass: parserRuleCount == 283,
+      pass: parserRuleCount == 285,
       detail: '$parserRuleCount rules',
     ),
   );

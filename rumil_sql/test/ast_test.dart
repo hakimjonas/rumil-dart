@@ -40,7 +40,7 @@ void main() {
       '[SqlExpressionItem(SqlColumn(a)), '
       'SqlExpressionItem(SqlFunctionCall(sum, [SqlColumn(b)]))], '
       'from: SqlFrom([SqlTable(t)]), where: SqlBinary(SqlColumn(a) > SqlNumber(1)), '
-      'groupBy: [SqlColumn(a)], '
+      'groupBy: [SqlGroupingExpression(SqlColumn(a))], '
       'having: SqlBinary(SqlFunctionCall(sum, [SqlColumn(b)]) > SqlNumber(2)))',
     );
   });
