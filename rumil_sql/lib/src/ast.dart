@@ -610,8 +610,8 @@ final class SqlFunctionCall extends SqlExpression {
   /// The `FILTER (WHERE ...)` condition, or null.
   final SqlExpression? filter;
 
-  /// The `OVER (...)` specification, or null.
-  final SqlWindow? window;
+  /// The `OVER` specification, or null.
+  final SqlWindowSpec? window;
 
   /// Creates a function call.
   const SqlFunctionCall(
@@ -636,19 +636,146 @@ final class SqlFunctionCall extends SqlExpression {
   }
 }
 
-/// A window specification: `OVER (PARTITION BY ... ORDER BY ...)`.
-final class SqlWindow {
+/// A window specification: a reference to a named window or a definition.
+sealed class SqlWindowSpec {
+  /// Allows subclass construction.
+  const SqlWindowSpec();
+}
+
+/// `OVER name`, `OVER (name)`, or `AS name` in a `WINDOW` clause.
+final class SqlWindowReference extends SqlWindowSpec {
+  /// The referenced name, decoded.
+  final String name;
+
+  /// Creates a window reference.
+  const SqlWindowReference(this.name);
+
+  @override
+  String toString() => 'SqlWindowReference($name)';
+}
+
+/// `( [PARTITION BY ...] [ORDER BY ...] [frame] )`.
+final class SqlWindowDefinition extends SqlWindowSpec {
   /// The `PARTITION BY` expressions, in source order.
   final List<SqlExpression> partitionBy;
 
   /// The `ORDER BY` keys, in source order.
   final List<SqlSortKey> orderBy;
 
-  /// Creates a window specification.
-  const SqlWindow({this.partitionBy = const [], this.orderBy = const []});
+  /// The frame, or null.
+  final SqlWindowFrame? frame;
+
+  /// Creates a window definition.
+  const SqlWindowDefinition({
+    this.partitionBy = const [],
+    this.orderBy = const [],
+    this.frame,
+  });
 
   @override
-  String toString() => 'SqlWindow($partitionBy, $orderBy)';
+  String toString() =>
+      'SqlWindowDefinition(partitionBy: $partitionBy, '
+      'orderBy: $orderBy, frame: $frame)';
+}
+
+/// The frame kind.
+enum SqlFrameKind {
+  /// `ROWS`.
+  rows,
+
+  /// `RANGE`.
+  range,
+}
+
+/// `ROWS|RANGE bound [BETWEEN bound AND bound]`.
+final class SqlWindowFrame {
+  /// The frame kind.
+  final SqlFrameKind kind;
+
+  /// The start bound.
+  final SqlFrameBound start;
+
+  /// The end bound, or null for a single-bound frame.
+  final SqlFrameBound? end;
+
+  /// Creates a window frame.
+  const SqlWindowFrame(this.kind, this.start, [this.end]);
+
+  @override
+  String toString() =>
+      'SqlWindowFrame(${kind.name}, $start${end == null ? '' : ', $end'})';
+}
+
+/// One frame bound.
+sealed class SqlFrameBound {
+  /// Allows subclass construction.
+  const SqlFrameBound();
+}
+
+/// `UNBOUNDED PRECEDING`.
+final class SqlUnboundedPreceding extends SqlFrameBound {
+  /// Creates an unbounded preceding bound.
+  const SqlUnboundedPreceding();
+
+  @override
+  String toString() => 'SqlUnboundedPreceding';
+}
+
+/// `UNBOUNDED FOLLOWING`.
+final class SqlUnboundedFollowing extends SqlFrameBound {
+  /// Creates an unbounded following bound.
+  const SqlUnboundedFollowing();
+
+  @override
+  String toString() => 'SqlUnboundedFollowing';
+}
+
+/// `CURRENT ROW`.
+final class SqlCurrentRow extends SqlFrameBound {
+  /// Creates a current-row bound.
+  const SqlCurrentRow();
+
+  @override
+  String toString() => 'SqlCurrentRow';
+}
+
+/// `expr PRECEDING`.
+final class SqlPreceding extends SqlFrameBound {
+  /// The written value.
+  final SqlExpression value;
+
+  /// Creates a preceding bound.
+  const SqlPreceding(this.value);
+
+  @override
+  String toString() => 'SqlPreceding($value)';
+}
+
+/// `expr FOLLOWING`.
+final class SqlFollowing extends SqlFrameBound {
+  /// The written value.
+  final SqlExpression value;
+
+  /// Creates a following bound.
+  const SqlFollowing(this.value);
+
+  @override
+  String toString() => 'SqlFollowing($value)';
+}
+
+/// One `name AS windowSpec` entry in a `WINDOW` clause.
+final class SqlNamedWindow {
+  /// The decoded window name.
+  final String name;
+
+  /// The referenced or defined specification.
+  final SqlWindowSpec spec;
+
+  /// Creates a named window.
+  const SqlNamedWindow(this.name, this.spec);
+
+  @override
+  String toString() => 'SqlNamedWindow($name, $spec)';
 }
 
 /// A sort direction.
@@ -1230,8 +1357,16 @@ final class SqlPipeSelect extends SqlPipeOperator {
   /// The GROUP BY items.
   final List<SqlGrouping> groupBy;
 
+  /// The named windows, in source order.
+  final List<SqlNamedWindow> windows;
+
   /// Creates a pipe select.
-  const SqlPipeSelect(this.quantifier, this.items, {this.groupBy = const []});
+  const SqlPipeSelect(
+    this.quantifier,
+    this.items, {
+    this.groupBy = const [],
+    this.windows = const [],
+  });
 
   @override
   String toString() => 'SqlPipeSelect($quantifier, $items, groupBy: $groupBy)';
@@ -1404,6 +1539,9 @@ final class SqlSelect extends SqlQueryBody {
   /// The HAVING condition, or null.
   final SqlExpression? having;
 
+  /// The named windows, in source order.
+  final List<SqlNamedWindow> windows;
+
   /// Creates a SELECT body.
   const SqlSelect({
     this.quantifier = SqlQuantifier.none,
@@ -1412,10 +1550,12 @@ final class SqlSelect extends SqlQueryBody {
     this.where,
     this.groupBy = const [],
     this.having,
+    this.windows = const [],
   });
 
   @override
   String toString() =>
       'SqlSelect(quantifier: $quantifier, items: $items, '
-      'from: $from, where: $where, groupBy: $groupBy, having: $having)';
+      'from: $from, where: $where, groupBy: $groupBy, having: $having, '
+      'windows: $windows)';
 }

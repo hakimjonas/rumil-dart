@@ -172,10 +172,11 @@ final class SqlGrammar {
     return GreenTree<SqlTok, SqlSyn>(SqlSyn.pipe, [left, pipeToken, right]);
   }
 
-  /// `SELECT ... [GROUP BY ...]`; no FROM, HAVING, or WINDOW.
+  /// `SELECT ... [GROUP BY ...] [WINDOW ...]`; no FROM or HAVING.
   late final SqlGreenParser _pipeSelectRight = sqlNode(SqlSyn.pipeSelect, [
     singlePart(selectClause),
     optionalPart(groupByClause),
+    optionalPart(expressions.windowClauseParser),
   ]);
 
   /// `EXTEND namedExpressionSeq`.
@@ -351,6 +352,7 @@ final class SqlGrammar {
     optionalPart(whereClause),
     optionalPart(groupByClause),
     optionalPart(havingClause),
+    optionalPart(expressions.windowClauseParser),
   ]);
 
   /// `ORDER BY ...` and `LIMIT ...` at the query level.
@@ -519,7 +521,10 @@ final class SqlGrammar {
         }
       }
     }
-    return _validated(green, validateInlineTable(widths, aliasWidth));
+    return _validated(
+      green,
+      validateInlineTable(widths, aliasWidth) ?? _validateInlineCasts(green),
+    );
   });
 
   /// One inline-table row: `(expr, ...)` or a single expression.
@@ -873,6 +878,51 @@ final class SqlGrammar {
       ]);
 
   SqlGreenParser _keyword(String word) => keywordToken(word);
+}
+
+const Set<String> _integerTypes = {
+  'tinyint',
+  'byte',
+  'smallint',
+  'short',
+  'int',
+  'integer',
+  'bigint',
+  'long',
+};
+
+/// Spark eagerly evaluates an inline table at parse time. Mirrors that for a
+/// string-to-integer cast, which fails when the string is not an integer.
+String? _validateInlineCasts(SqlGreen green) {
+  for (final child in _greenChildren(green)) {
+    if (_greenKind(child) != SqlSyn.inlineRow) continue;
+    final reason = _walkInlineCast(child);
+    if (reason != null) return reason;
+  }
+  return null;
+}
+
+String? _walkInlineCast(SqlGreen node) {
+  if (node is GreenTree<SqlTok, SqlSyn>) {
+    if (node.kind == SqlSyn.castExpr) {
+      final string = firstOfKind(node.children, SqlSyn.stringLiteral);
+      final type = firstOfKind(node.children, SqlSyn.typeName);
+      if (string != null && type != null) {
+        final typeName = GreenNodeOps.toSource(type).trim().toLowerCase();
+        final raw = firstTextOfKind(childrenOf(string), SqlTok.string);
+        if (_integerTypes.contains(typeName) &&
+            raw != null &&
+            int.tryParse(decodeStringLiteral(raw)) == null) {
+          return 'invalid inline table cast';
+        }
+      }
+    }
+    for (final child in node.children) {
+      final reason = _walkInlineCast(child);
+      if (reason != null) return reason;
+    }
+  }
+  return null;
 }
 
 /// Bare names that start a grouping suffix rather than an alias.

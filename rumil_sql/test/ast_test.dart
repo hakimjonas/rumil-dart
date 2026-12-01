@@ -11,7 +11,7 @@ void main() {
     expect(
       shape('SELECT 1'),
       'SqlSelect(quantifier: SqlQuantifier.none, items: [SqlExpressionItem(SqlNumber(1))], '
-      'from: null, where: null, groupBy: [], having: null)',
+      'from: null, where: null, groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -20,7 +20,7 @@ void main() {
       shape('SELECT a AS x, b y FROM db.t'),
       'SqlSelect(quantifier: SqlQuantifier.none, items: '
       '[SqlExpressionItem(SqlColumn(a) AS x), SqlExpressionItem(SqlColumn(b) AS y)], '
-      'from: SqlFrom([SqlTable(db.t)]), where: null, groupBy: [], having: null)',
+      'from: SqlFrom([SqlTable(db.t)]), where: null, groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -29,7 +29,7 @@ void main() {
       shape('SELECT count(*) AS n FROM t'),
       'SqlSelect(quantifier: SqlQuantifier.none, items: '
       '[SqlExpressionItem(SqlFunctionCall(count, []) AS n)], '
-      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null)',
+      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -41,7 +41,7 @@ void main() {
       'SqlExpressionItem(SqlFunctionCall(sum, [SqlColumn(b)]))], '
       'from: SqlFrom([SqlTable(t)]), where: SqlBinary(SqlColumn(a) > SqlNumber(1)), '
       'groupBy: [SqlGroupingExpression(SqlColumn(a))], '
-      'having: SqlBinary(SqlFunctionCall(sum, [SqlColumn(b)]) > SqlNumber(2)))',
+      'having: SqlBinary(SqlFunctionCall(sum, [SqlColumn(b)]) > SqlNumber(2)), windows: [])',
     );
   });
 
@@ -63,7 +63,7 @@ void main() {
       'SqlSelect(quantifier: SqlQuantifier.none, items: '
       '[SqlExpressionItem(SqlCase([SqlWhen(SqlIsNull(SqlColumn(a), negated: '
       'true) -> SqlString(y))], else: null) AS f)], '
-      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null)',
+      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -72,7 +72,7 @@ void main() {
       shape('SELECT CAST(a AS DECIMAL(10, 2)) FROM t'),
       'SqlSelect(quantifier: SqlQuantifier.none, items: '
       '[SqlExpressionItem(SqlCast(SqlColumn(a) AS SqlType(DECIMAL(10, 2))))], '
-      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null)',
+      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -81,9 +81,9 @@ void main() {
       shape('SELECT sum(x) OVER (PARTITION BY a ORDER BY b) FROM t'),
       'SqlSelect(quantifier: SqlQuantifier.none, items: '
       '[SqlExpressionItem(SqlFunctionCall(sum, [SqlColumn(x)]) OVER '
-      'SqlWindow([SqlColumn(a)], [SqlSortKey(SqlColumn(b), '
-      'SqlSortDirection.unspecified)]))], '
-      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null)',
+      'SqlWindowDefinition(partitionBy: [SqlColumn(a)], orderBy: '
+      '[SqlSortKey(SqlColumn(b), SqlSortDirection.unspecified)], frame: null))], '
+      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -93,9 +93,9 @@ void main() {
       'SqlSelect(quantifier: SqlQuantifier.none, items: [SqlExpressionItem(SqlColumn(a))], '
       'from: SqlFrom([SqlSubquery(SqlQuery(body: SqlSelect(quantifier: SqlQuantifier.none, items: '
       '[SqlExpressionItem(SqlColumn(b))], from: SqlFrom([SqlTable(t)]), where: null, '
-      'groupBy: [], having: null), orderBy: [], limit: null) AS q)]), '
+      'groupBy: [], having: null, windows: []), orderBy: [], limit: null) AS q)]), '
       'where: SqlIn(SqlColumn(a), [SqlNumber(1), SqlNumber(2)], negated: false), '
-      'groupBy: [], having: null)',
+      'groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -105,7 +105,7 @@ void main() {
       'SqlSelect(quantifier: SqlQuantifier.none, items: '
       '[SqlExpressionItem(SqlBinary(SqlBetween(SqlColumn(a), SqlNumber(1), '
       'SqlNumber(2), negated: false) AND SqlColumn(b)))], '
-      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null)',
+      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -113,7 +113,7 @@ void main() {
     expect(
       shape('SELECT t.* FROM t'),
       'SqlSelect(quantifier: SqlQuantifier.none, items: [SqlStarItem(t)], from: SqlFrom([SqlTable(t)]), '
-      'where: null, groupBy: [], having: null)',
+      'where: null, groupBy: [], having: null, windows: [])',
     );
   });
 
@@ -121,7 +121,7 @@ void main() {
     expect(
       shape('SELECT DISTINCT a FROM t'),
       'SqlSelect(quantifier: SqlQuantifier.distinct, items: [SqlExpressionItem(SqlColumn(a))], '
-      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null)',
+      'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null, windows: [])',
     );
   });
 }

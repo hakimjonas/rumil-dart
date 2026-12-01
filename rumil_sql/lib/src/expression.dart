@@ -724,25 +724,130 @@ final class SqlExpressions {
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
-  /// `OVER ( [PARTITION BY ...] [ORDER BY ...] )`.
+  /// `OVER name`, `OVER (name)`, or `OVER (definition [frame])`.
   late final SqlGreenParser windowSpecParser = sqlNode(SqlSyn.windowSpec, [
     singlePart(_keyword('over')),
-    singlePart(symbolToken('(')),
-    optionalPart(
+    singlePart(_windowSpecBody),
+  ]);
+
+  late final SqlGreenParser _windowSpecBody =
+      _windowReference | _windowDefinition;
+
+  late final SqlGreenParser _windowReference =
+      sqlNode(SqlSyn.windowReference, [singlePart(_windowName)]) |
+      _parenthesizedReference;
+
+  /// `( name )`, recognized before a definition so the leading `(` is not
+  /// committed to the definition branch.
+  late final SqlGreenParser _parenthesizedReference =
+      _parenthesizedReferenceAhead.flatMap(
+        (_) => sqlNode(SqlSyn.windowReference, [
+          singlePart(symbolToken('(')),
+          singlePart(_windowName),
+          singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        ]),
+      );
+
+  late final Parser<ParseError, SqlGreen> _parenthesizedReferenceAhead =
+      symbolToken(
+        '(',
+      ).thenSkip(_windowName).thenSkip(symbolToken(')')).lookAhead;
+
+  late final SqlGreenParser _windowDefinition =
+      sqlNode(SqlSyn.windowDefinition, [
+        singlePart(symbolToken('(')),
+        _windowDefinitionBody,
+        optionalPart(windowFrameParser),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  /// `CLUSTER BY ...`, or the optional `PARTITION BY` and `ORDER BY` pair.
+  late final Parser<ParseError, List<SqlGreen>> _windowDefinitionBody =
+      singlePart(_clusterByClause) |
+      greenSeq([
+        optionalPart(_windowPartitionClause),
+        optionalPart(_windowOrderClause),
+      ]);
+
+  late final SqlGreenParser _clusterByClause =
       sqlNode(SqlSyn.windowPartitionBy, [
-        singlePart(_keyword('partition')),
+        singlePart(_keyword('cluster')),
         singlePart(_keyword('by')),
         expressionListParser,
-      ]),
-    ),
-    optionalPart(
-      sqlNode(SqlSyn.windowOrderBy, [
-        singlePart(_keyword('order')),
+      ]);
+
+  late final SqlGreenParser _windowPartitionClause =
+      sqlNode(SqlSyn.windowPartitionBy, [
+        singlePart(_keyword('partition') | _keyword('distribute')),
         singlePart(_keyword('by')),
-        sortKeyListParser,
-      ]),
-    ),
-    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        expressionListParser,
+      ]);
+
+  late final SqlGreenParser _windowOrderClause = sqlNode(SqlSyn.windowOrderBy, [
+    singlePart(_keyword('order') | _keyword('sort')),
+    singlePart(_keyword('by')),
+    sortKeyListParser,
+  ]);
+
+  /// `ROWS|RANGE bound`, or `ROWS|RANGE BETWEEN bound AND bound`.
+  late final SqlGreenParser windowFrameParser =
+      sqlNode(SqlSyn.windowFrame, [
+        singlePart(_frameKind),
+        singlePart(_keyword('between')),
+        singlePart(_frameBound),
+        singlePart(_keyword('and')),
+        singlePart(_frameBound),
+      ]) |
+      sqlNode(SqlSyn.windowFrame, [
+        singlePart(_frameKind),
+        singlePart(_frameBound),
+      ]);
+
+  late final SqlGreenParser _frameKind = _keyword('rows') | _keyword('range');
+
+  late final SqlGreenParser _frameBound =
+      sqlNode(SqlSyn.frameBound, [
+        singlePart(_keyword('unbounded')),
+        singlePart(_keyword('preceding') | _keyword('following')),
+      ]) |
+      sqlNode(SqlSyn.frameBound, [
+        singlePart(_keyword('current')),
+        singlePart(_keyword('row')),
+      ]) |
+      sqlNode(SqlSyn.frameBound, [
+        singlePart(defer(() => expression)),
+        singlePart(_keyword('preceding') | _keyword('following')),
+      ]).flatMap((green) => _validated(green, _validateFrameBound(green)));
+
+  /// A window name: one identifier or `IDENTIFIER('...')`, single-part.
+  late final SqlGreenParser _windowName =
+      sqlNode(SqlSyn.windowName, [
+        singlePart(_keyword('identifier')),
+        singlePart(symbolToken('(')),
+        singlePart(stringToken()),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]).flatMap((green) {
+        final raw = _firstTokenText(green, SqlTok.string);
+        return _validated(
+          green,
+          raw == null
+              ? 'window name requires an identifier literal'
+              : validateSingleIdentifierLiteral(sqlStringValue(raw)),
+        );
+      }) |
+      sqlNode(SqlSyn.windowName, [singlePart(identifierToken())]);
+
+  /// `WINDOW name AS spec, ...`
+  late final SqlGreenParser windowClauseParser = sqlNode(SqlSyn.windowClause, [
+    singlePart(_keyword('window')),
+    singlePart(_namedWindow),
+    manyParts(pairParts(symbolToken(','), _namedWindow)),
+  ]).flatMap((green) => _validated(green, _validateWindowClause(green)));
+
+  late final SqlGreenParser _namedWindow = sqlNode(SqlSyn.namedWindow, [
+    singlePart(_windowName),
+    singlePart(_keyword('as')),
+    singlePart(_windowSpecBody),
   ]);
 
   /// `expr, expr, ...`
@@ -938,6 +1043,146 @@ const Set<String> _datetimeUnitFunctions = {
   'timediff',
 };
 
+const Set<SqlSyn> _boundLiteralKinds = {
+  SqlSyn.numberLiteral,
+  SqlSyn.stringLiteral,
+  SqlSyn.nullLiteral,
+  SqlSyn.booleanLiteral,
+  SqlSyn.typedLiteral,
+  SqlSyn.intervalLiteral,
+};
+
+const Set<SqlSyn> _expressionSyntaxKinds = {
+  SqlSyn.numberLiteral,
+  SqlSyn.stringLiteral,
+  SqlSyn.nullLiteral,
+  SqlSyn.booleanLiteral,
+  SqlSyn.typedLiteral,
+  SqlSyn.intervalLiteral,
+  SqlSyn.qualifiedName,
+  SqlSyn.starExpr,
+  SqlSyn.parenExpr,
+  SqlSyn.unaryExpr,
+  SqlSyn.binaryExpr,
+  SqlSyn.isNullExpr,
+  SqlSyn.betweenExpr,
+  SqlSyn.inExpr,
+  SqlSyn.likeExpr,
+  SqlSyn.existsExpr,
+  SqlSyn.inSubquery,
+  SqlSyn.scalarSubquery,
+  SqlSyn.caseExpr,
+  SqlSyn.castExpr,
+  SqlSyn.collateExpr,
+  SqlSyn.functionCall,
+};
+
+String? _validateFrameBound(SqlGreen bound) {
+  for (final child in _childrenOf(bound)) {
+    if (child is! GreenTree<SqlTok, SqlSyn>) continue;
+    if (!_expressionSyntaxKinds.contains(child.kind)) continue;
+    return _isLiteralBound(child) ? null : 'frame bound must be a literal';
+  }
+  return null;
+}
+
+bool _isLiteralBound(SqlGreen node) {
+  if (node is! GreenTree<SqlTok, SqlSyn>) return false;
+  if (_boundLiteralKinds.contains(node.kind)) return true;
+  if (node.kind != SqlSyn.parenExpr &&
+      node.kind != SqlSyn.unaryExpr &&
+      node.kind != SqlSyn.binaryExpr &&
+      node.kind != SqlSyn.castExpr) {
+    return false;
+  }
+  final expressions = [
+    for (final child in node.children)
+      if (child is GreenTree<SqlTok, SqlSyn> &&
+          _expressionSyntaxKinds.contains(child.kind))
+        child,
+  ];
+  return expressions.isNotEmpty && expressions.every(_isLiteralBound);
+}
+
+String? _firstTokenText(SqlGreen node, SqlTok kind) {
+  for (final child in _childrenOf(node)) {
+    final token = significantToken(child);
+    if (token != null && token.kind == kind) return token.text;
+  }
+  return null;
+}
+
+String _decodeName(String raw) {
+  if (raw.length >= 2 && raw.startsWith('`') && raw.endsWith('`')) {
+    return raw.substring(1, raw.length - 1).replaceAll('``', '`');
+  }
+  return raw;
+}
+
+String _windowNameText(SqlGreen node) {
+  for (final child in _childrenOf(node)) {
+    final token = significantToken(child);
+    if (token == null) continue;
+    if (token.kind == SqlTok.identifier) return _decodeName(token.text);
+    if (token.kind == SqlTok.string) {
+      return _decodeName(sqlStringValue(token.text));
+    }
+  }
+  return '';
+}
+
+SqlGreen? _childOfKind(SqlGreen node, Set<SqlSyn> kinds) {
+  for (final child in _childrenOf(node)) {
+    if (child is GreenTree<SqlTok, SqlSyn> && kinds.contains(child.kind)) {
+      return child;
+    }
+  }
+  return null;
+}
+
+String? _validateWindowClause(SqlGreen clause) {
+  final named = <SqlGreen>[];
+  for (final child in _childrenOf(clause)) {
+    if (child is GreenTree<SqlTok, SqlSyn> &&
+        child.kind == SqlSyn.namedWindow) {
+      named.add(child);
+    }
+  }
+  final names = <String>[];
+  final targets = <String, String?>{};
+  for (final entry in named) {
+    final nameNode = _childOfKind(entry, {SqlSyn.windowName});
+    if (nameNode == null) continue;
+    final name = _windowNameText(nameNode);
+    names.add(name);
+    final spec = _childOfKind(entry, {
+      SqlSyn.windowReference,
+      SqlSyn.windowDefinition,
+    });
+    String? target;
+    if (spec != null &&
+        spec is GreenTree<SqlTok, SqlSyn> &&
+        spec.kind == SqlSyn.windowReference) {
+      final targetNode = _childOfKind(spec, {SqlSyn.windowName});
+      target = targetNode == null ? '' : _windowNameText(targetNode);
+    }
+    targets[name] = target;
+  }
+  if (names.toSet().length != names.length) {
+    return 'duplicate window definition';
+  }
+  for (final target in targets.values) {
+    if (target == null) continue;
+    if (!targets.containsKey(target)) {
+      return 'window reference "$target" is not defined';
+    }
+    if (targets[target] != null) {
+      return 'a window reference cannot refer to another reference';
+    }
+  }
+  return null;
+}
+
 String? _validateFunctionCall(SqlGreen call) {
   if (call is! GreenTree<SqlTok, SqlSyn>) return null;
   final children = call.children;
@@ -957,7 +1202,6 @@ String? _validateFunctionCall(SqlGreen call) {
     // Only the identifier-lite form is checked here. A suffix makes this an
     // ordinary function call, as in AstBuilder.visitFunctionCall.
     if (children.any((child) => isKeyword(child, 'distinct')) ||
-        _directChild(call, SqlSyn.withinGroupClause) != null ||
         _directChild(call, SqlSyn.filterClause) != null ||
         _directChild(call, SqlSyn.windowSpec) != null) {
       return null;

@@ -211,6 +211,7 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
         _lowerSelectItems(select, dialect),
         groupBy:
             groupBy == null ? const [] : lowerGroupingClause(groupBy, dialect),
+        windows: _lowerNamedWindows(children, dialect),
       );
     case SqlSyn.pipeExtend:
       return SqlPipeExtend(_lowerSelectItemChildren(children, dialect));
@@ -337,6 +338,7 @@ SqlSelect? _lowerSelectBody(SqlGreen statement, SqlDialect dialect) {
     where: _lowerClauseExpression(clauses, SqlSyn.whereClause, dialect),
     groupBy: _lowerGroupBy(clauses, dialect),
     having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
+    windows: _lowerNamedWindows(clauses, dialect),
   );
 }
 
@@ -1045,17 +1047,98 @@ SqlExpression? _lowerFunctionCall(List<SqlGreen> children, SqlDialect dialect) {
   );
 }
 
-SqlWindow? _lowerWindow(SqlGreen node, SqlDialect dialect) {
+SqlWindowSpec? _lowerWindow(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final reference = firstOfKind(children, SqlSyn.windowReference);
+  if (reference != null) return _lowerWindowSpecNode(reference, dialect);
+  final definition = firstOfKind(children, SqlSyn.windowDefinition);
+  return definition == null ? null : _lowerWindowSpecNode(definition, dialect);
+}
+
+SqlWindowSpec? _lowerWindowSpecNode(SqlGreen node, SqlDialect dialect) {
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.windowReference:
+      final nameNode = firstOfKind(childrenOf(node), SqlSyn.windowName);
+      final name = nameNode == null ? null : _lowerWindowName(nameNode);
+      return name == null ? null : SqlWindowReference(name);
+    case SqlSyn.windowDefinition:
+      return _lowerWindowDefinition(node, dialect);
+    default:
+      return null;
+  }
+}
+
+SqlWindowDefinition? _lowerWindowDefinition(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final partitionBy = firstOfKind(children, SqlSyn.windowPartitionBy);
   final orderBy = firstOfKind(children, SqlSyn.windowOrderBy);
-  return SqlWindow(
+  final frame = firstOfKind(children, SqlSyn.windowFrame);
+  return SqlWindowDefinition(
     partitionBy:
         partitionBy == null
             ? const []
             : _lowerExpressions(childrenOf(partitionBy), dialect),
     orderBy: orderBy == null ? const [] : _lowerSortKeysIn(orderBy, dialect),
+    frame: frame == null ? null : _lowerWindowFrame(frame, dialect),
   );
+}
+
+SqlWindowFrame? _lowerWindowFrame(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final kind =
+      hasKeyword(children, 'range') ? SqlFrameKind.range : SqlFrameKind.rows;
+  final bounds = <SqlFrameBound>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.frameBound) continue;
+    final bound = _lowerFrameBound(child, dialect);
+    if (bound != null) bounds.add(bound);
+  }
+  if (bounds.isEmpty) return null;
+  return SqlWindowFrame(kind, bounds[0], bounds.length > 1 ? bounds[1] : null);
+}
+
+SqlFrameBound? _lowerFrameBound(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  if (hasKeyword(children, 'unbounded')) {
+    return hasKeyword(children, 'following')
+        ? const SqlUnboundedFollowing()
+        : const SqlUnboundedPreceding();
+  }
+  if (hasKeyword(children, 'current')) return const SqlCurrentRow();
+  final value = _lowerFirstExpression(children, dialect);
+  if (value == null) return null;
+  return hasKeyword(children, 'following')
+      ? SqlFollowing(value)
+      : SqlPreceding(value);
+}
+
+String? _lowerWindowName(SqlGreen node) {
+  final identifier = firstTextOfKind(childrenOf(node), SqlTok.identifier);
+  if (identifier != null) return decodeIdentifier(identifier);
+  final string = firstTextOfKind(childrenOf(node), SqlTok.string);
+  return string == null ? null : decodeIdentifier(decodeStringLiteral(string));
+}
+
+List<SqlNamedWindow> _lowerNamedWindows(
+  List<SqlGreen> clauses,
+  SqlDialect dialect,
+) {
+  final clause = firstOfKind(clauses, SqlSyn.windowClause);
+  if (clause == null) return const [];
+  final windows = <SqlNamedWindow>[];
+  for (final child in childrenOf(clause)) {
+    if (syntaxKindOf(child) != SqlSyn.namedWindow) continue;
+    final nameNode = firstOfKind(childrenOf(child), SqlSyn.windowName);
+    final specNode =
+        firstOfKind(childrenOf(child), SqlSyn.windowReference) ??
+        firstOfKind(childrenOf(child), SqlSyn.windowDefinition);
+    final name = nameNode == null ? null : _lowerWindowName(nameNode);
+    final spec =
+        specNode == null ? null : _lowerWindowSpecNode(specNode, dialect);
+    if (name == null || spec == null) return const [];
+    windows.add(SqlNamedWindow(name, spec));
+  }
+  return windows;
 }
 
 List<SqlSortKey> _lowerSortKeysIn(SqlGreen clause, SqlDialect dialect) {

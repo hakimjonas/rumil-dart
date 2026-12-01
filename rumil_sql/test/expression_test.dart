@@ -217,7 +217,7 @@ void main() {
       final node =
           expression('sum(x) OVER (PARTITION BY a, b ORDER BY c DESC)')
               as SqlFunctionCall;
-      final window = node.window!;
+      final window = node.window! as SqlWindowDefinition;
       expect(window.partitionBy, hasLength(2));
       expect(window.orderBy, hasLength(1));
       expect(window.orderBy.single.direction, SqlSortDirection.descending);
@@ -226,7 +226,7 @@ void main() {
     test('empty window specification', () {
       final node = expression('sum(x) OVER ()') as SqlFunctionCall;
       expect(node.window, isNotNull);
-      expect(node.window!.partitionBy, isEmpty);
+      expect((node.window! as SqlWindowDefinition).partitionBy, isEmpty);
     });
 
     test('qualified function name', () {
@@ -236,8 +236,9 @@ void main() {
 
     test('window with only order by', () {
       final node = expression('rank() OVER (ORDER BY a)') as SqlFunctionCall;
-      expect(node.window!.partitionBy, isEmpty);
-      expect(node.window!.orderBy, hasLength(1));
+      final window = node.window! as SqlWindowDefinition;
+      expect(window.partitionBy, isEmpty);
+      expect(window.orderBy, hasLength(1));
     });
   });
 

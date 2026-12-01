@@ -158,7 +158,8 @@ void main() {
 
     test('window ORDER BY', () {
       final call = callOf('SELECT sum(x) OVER (ORDER BY a DESC NULLS FIRST)');
-      final key = call.window!.orderBy.single;
+      final window = call.window! as SqlWindowDefinition;
+      final key = window.orderBy.single;
       expect(key.direction, SqlSortDirection.descending);
       expect(key.nulls, SqlNullsOrdering.first);
     });

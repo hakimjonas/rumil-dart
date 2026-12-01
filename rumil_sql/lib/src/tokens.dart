@@ -333,14 +333,35 @@ enum SqlSyn {
   /// `FILTER (WHERE expr)`.
   filterClause,
 
-  /// `OVER ( ... )`
+  /// `OVER ...`: a reference or a definition.
   windowSpec,
 
-  /// `PARTITION BY expr, ...`
+  /// A bare or parenthesised window name.
+  windowReference,
+
+  /// `( [PARTITION BY ...] [ORDER BY ...] [frame] )`.
+  windowDefinition,
+
+  /// `PARTITION|DISTRIBUTE|CLUSTER BY expr, ...`
   windowPartitionBy,
 
-  /// `ORDER BY sortItem, ...`
+  /// `ORDER|SORT BY sortItem, ...`
   windowOrderBy,
+
+  /// `ROWS|RANGE bound [BETWEEN bound AND bound]`.
+  windowFrame,
+
+  /// One frame bound.
+  frameBound,
+
+  /// A decoded window name, from an identifier or `IDENTIFIER('...')`.
+  windowName,
+
+  /// `WINDOW name AS spec, ...`
+  windowClause,
+
+  /// One `name AS spec` entry.
+  namedWindow,
 
   /// A numeric literal.
   numberLiteral,

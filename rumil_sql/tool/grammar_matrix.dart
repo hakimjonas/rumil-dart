@@ -125,7 +125,7 @@ const Map<String, int> _implementedAlternatives = {
   'predicate': 5,
   'valueExpression': 9,
   'primaryExpression': 11,
-  'literalType': 6,
+  'literalType': 7,
   'constant': 6,
   'comparisonOperator': 8,
   'arithmeticOperator': 11,
@@ -139,13 +139,13 @@ const Map<String, int> _implementedAlternatives = {
   'primitiveType': 3,
   'dataType': 1,
   'whenClause': 1,
-  'functionName': 1,
+  'functionName': 6,
   'functionArgument': 1,
   'expressionSeq': 1,
   'qualifiedName': 1,
   'identifier': 2,
   'simpleIdentifier': 2,
-  'strictIdentifier': 3,
+  'strictIdentifier': 4,
   'number': 10,
   'stringLit': 1,
   'relation': 1,
@@ -172,26 +172,27 @@ const Map<String, int> _implementedAlternatives = {
   'errorCapturingIdentifier': 1,
   'errorCapturingIdentifierExtra': 2,
   'nonReserved': 1,
-  'strictNonReserved': 1,
+  'strictNonReserved': 16,
   'operatorPipeRightSide': 10,
   'operatorPipeSetAssignmentSeq': 1,
   'aggregationClause': 2,
+  'windowSpec': 3,
+  'windowClause': 1,
+  'namedWindow': 1,
+  'windowFrame': 4,
+  'frameBound': 3,
 };
 
-/// Rules whose one alternative is only partly handled.
-const Set<String> _partialRules = {
+/// Rules whose single alternative is handled only in part.
+///
+/// The alternative counts cannot show a missing optional subclause, so these
+/// stay partial even when `implemented == alternatives`.
+const Set<String> _subclausePartialRules = {
   'query',
-  'queryTerm',
-  'queryPrimary',
-  'operatorPipeRightSide',
   'queryOrganization',
-  'querySpecification',
   'selectClause',
   'namedExpression',
-  'primaryExpression',
-  'windowSpec',
   'relation',
-  'relationPrimary',
   'fromClause',
 };
 
@@ -252,6 +253,11 @@ const Map<String, List<String>> _testKeywords = {
   'whereClause': ['WHERE'],
   'havingClause': ['HAVING'],
   'groupByClause': ['GROUP BY'],
+  'windowSpec': ['OVER'],
+  'windowClause': ['WINDOW'],
+  'namedWindow': ['WINDOW'],
+  'windowFrame': ['ROWS', 'RANGE'],
+  'frameBound': ['PRECEDING', 'FOLLOWING'],
   'groupingAnalytics': ['ROLLUP', 'CUBE', 'GROUPING SETS'],
   'groupingElement': ['GROUPING SETS'],
   'groupingSet': ['GROUPING SETS'],
@@ -358,7 +364,11 @@ Future<void> main(List<String> args) async {
     if (rule.name == 'nonReserved') {
       rule.implemented = rule.alternatives.length;
     }
-    rule.partial = !rule.outOfScope && _partialRules.contains(rule.name);
+    rule.partial =
+        !rule.outOfScope &&
+        (_subclausePartialRules.contains(rule.name) ||
+            (rule.implemented > 0 &&
+                rule.implemented < rule.alternatives.length));
     final keywords = _testKeywords[rule.name];
     rule.tested = keywords != null && keywords.any(testSource.contains);
   }

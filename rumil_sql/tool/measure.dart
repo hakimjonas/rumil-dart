@@ -141,9 +141,24 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlLateralRelation) return 1 + astNodes(value.relation);
   if (value is SqlLimitAll) return 1;
   if (value is SqlLimitExpression) return 1 + astNodes(value.expression);
-  if (value is SqlWindow) {
-    return 1 + astNodes(value.partitionBy) + astNodes(value.orderBy);
+  if (value is SqlWindowReference) return 1;
+  if (value is SqlWindowDefinition) {
+    return 1 +
+        astNodes(value.partitionBy) +
+        astNodes(value.orderBy) +
+        astNodes(value.frame);
   }
+  if (value is SqlWindowFrame) {
+    return 1 + astNodes(value.start) + astNodes(value.end);
+  }
+  if (value is SqlPreceding) return 1 + astNodes(value.value);
+  if (value is SqlFollowing) return 1 + astNodes(value.value);
+  if (value is SqlUnboundedPreceding ||
+      value is SqlUnboundedFollowing ||
+      value is SqlCurrentRow) {
+    return 1;
+  }
+  if (value is SqlNamedWindow) return 1 + astNodes(value.spec);
   if (value is SqlWhen) {
     return 1 + astNodes(value.condition) + astNodes(value.result);
   }
