@@ -251,8 +251,12 @@ enum SqlSyn {
   /// `ORDER BY sortItem, sortItem, ...`
   orderByClause,
 
-  /// One `ORDER BY` element: an expression and an optional ASC or DESC.
+  /// One `ORDER BY` element: an expression, an optional direction, and an
+  /// optional `NULLS FIRST | LAST`.
   sortItem,
+
+  /// `NULLS FIRST` or `NULLS LAST`.
+  nullsOrdering,
 
   /// `LIMIT expr`
   limitClause,
@@ -322,6 +326,12 @@ enum SqlSyn {
 
   /// The parenthesized argument list of a function call.
   functionArgs,
+
+  /// `WITHIN GROUP (ORDER BY sortItem, ...)`.
+  withinGroupClause,
+
+  /// `FILTER (WHERE expr)`.
+  filterClause,
 
   /// `OVER ( ... )`
   windowSpec,

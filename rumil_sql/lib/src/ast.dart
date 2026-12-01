@@ -604,6 +604,12 @@ final class SqlFunctionCall extends SqlExpression {
   /// The arguments, in source order. Empty when [star] is true.
   final List<SqlExpression> arguments;
 
+  /// The `WITHIN GROUP (ORDER BY ...)` keys, or null.
+  final List<SqlSortKey>? withinGroup;
+
+  /// The `FILTER (WHERE ...)` condition, or null.
+  final SqlExpression? filter;
+
   /// The `OVER (...)` specification, or null.
   final SqlWindow? window;
 
@@ -613,14 +619,21 @@ final class SqlFunctionCall extends SqlExpression {
     this.distinct = false,
     this.star = false,
     this.arguments = const [],
+    this.withinGroup,
+    this.filter,
     this.window,
   });
 
   @override
-  String toString() =>
-      window == null
-          ? 'SqlFunctionCall(${name.joined}, $arguments)'
-          : 'SqlFunctionCall(${name.joined}, $arguments) OVER $window';
+  String toString() {
+    final buffer = StringBuffer('SqlFunctionCall(${name.joined}, $arguments)');
+    if (withinGroup != null) {
+      buffer.write(' WITHIN GROUP (ORDER BY ${withinGroup!.join(', ')})');
+    }
+    if (filter != null) buffer.write(' FILTER (WHERE $filter)');
+    if (window != null) buffer.write(' OVER $window');
+    return buffer.toString();
+  }
 }
 
 /// A window specification: `OVER (PARTITION BY ... ORDER BY ...)`.
@@ -662,6 +675,15 @@ enum SqlQuantifier {
   distinct,
 }
 
+/// The null ordering on a sort key.
+enum SqlNullsOrdering {
+  /// `NULLS FIRST`.
+  first,
+
+  /// `NULLS LAST`.
+  last,
+}
+
 /// One `ORDER BY` element.
 final class SqlSortKey {
   /// The sort expression.
@@ -670,14 +692,22 @@ final class SqlSortKey {
   /// The direction, or [SqlSortDirection.unspecified].
   final SqlSortDirection direction;
 
+  /// The null ordering, or null when none was written.
+  final SqlNullsOrdering? nulls;
+
   /// Creates a sort key.
   const SqlSortKey(
     this.expression, [
     this.direction = SqlSortDirection.unspecified,
+    this.nulls,
   ]);
 
   @override
-  String toString() => 'SqlSortKey($expression, $direction)';
+  String toString() {
+    final base = 'SqlSortKey($expression, $direction)';
+    if (nulls == null) return base;
+    return '$base NULLS ${nulls == SqlNullsOrdering.first ? 'FIRST' : 'LAST'}';
+  }
 }
 
 /// One item in a select list.

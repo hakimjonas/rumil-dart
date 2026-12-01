@@ -4,8 +4,9 @@ One Spark SQL statement per file. Every file must parse as `Success`, round-trip
 exactly through `GreenNodeOps.toSource`, and lower to a non-null AST. The test
 that enforces this is `test/corpus_test.dart`.
 
-Each file starts with a `-- Source:` line naming the upstream file. Queries are
-copied verbatim except for the attribution line.
+Each file starts with a `-- Source: apache/spark v4.2.1 sql/...` line naming the
+upstream file. Queries are copied verbatim except for the attribution line.
+The table below lists every corpus file under its upstream source.
 
 ## Sources
 
@@ -17,60 +18,77 @@ recursively.
 
 | Upstream file | Corpus files |
 |---|---|
-| `limit.sql` | `limit-star.sql`, `limit-expression.sql`, `limit-cast.sql`, `limit-negative.sql` |
-| `table-aliases.sql` | `table-alias-star.sql`, `table-alias-subquery.sql`, `table-alias-columns.sql`, `table-alias-subquery-columns.sql` |
-| `order-by.sql` | `order-by-grouped.sql`, `order-by-expression.sql`, `order-by-where.sql` |
-| `order-by-alias.sql` | `order-by-alias-case.sql`, `order-by-backticked.sql` |
-| `having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-subquery.sql`, `having-or-null-test.sql` |
-| `group-by-ordinal.sql` | `group-by-ordinal.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-order.sql`, `group-by-negative.sql`, `group-by-ordinal-cube.sql` |
-| `group-analytics.sql` | `group-analytics-cube-function.sql`, `group-analytics-cube-suffix.sql`, `group-analytics-rollup-function.sql`, `group-analytics-rollup-suffix.sql`, `group-analytics-grouping-sets-suffix.sql`, `group-analytics-grouping-sets-nested.sql` |
-| `grouping_set.sql` | `grouping-set-empty.sql` |
-| `postgreSQL/groupingsets.sql` | `groupingsets-empty.sql` |
-| `conditional-functions.sql` | `case-searched.sql` |
-| `null-handling.sql` | `case-not-and.sql`, `case-mixed.sql`, `where-or.sql`, `aggregates-multi.sql`, `distinct-select.sql` |
-| `count.sql` | `count-distinct-multi.sql`, `count-distinct-args.sql`, `count-distinct-decimal.sql`, `count-empty-args.sql` |
-| `bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql` |
-| `window-with-aggregates.sql` | `window-ratio.sql` |
-| `cast.sql` | `cast-string-int.sql`, `cast-interval.sql`, `cast-timestamp.sql`, `cast-date.sql` |
-| `predicate-functions.sql` | `cast-colon-on-null.sql` |
-| `literals.sql` | `boolean-literals-case.sql`, `null-literals-case.sql`, `big-integers.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql` |
-| `binary.sql` | `binary-literal-empty.sql`, `binary-literal-long.sql` |
-| `comparator.sql` | `binary-literal-compare.sql` |
-| `string-functions.sql` | `binary-literal-nested.sql` |
-| `kllquantiles.sql` | `binary-literal-function.sql` |
-| `misc-functions.sql` | `binary-literal-typeof.sql` |
-| `operators.sql` | `unary-and-precedence.sql`, `unary-nested-minus.sql`, `division.sql`, `division-by-null.sql` |
-| `comments.sql` | `comments-bracketed.sql` |
-| `interval.sql` | `interval-multi.sql`, `interval-multi-years.sql`, `interval-range.sql`, `interval-negative.sql`, `interval-day-to-second.sql`, `interval-day.sql` |
-| `date.sql` | `typed-date.sql` |
-| `time.sql` | `typed-time.sql`, `cast-time-precision.sql`, `cast-time-without-tz.sql` |
-| `timestamp.sql` | `typed-timestamp.sql` |
-| `timestamp-ntz.sql` | `typed-timestamp-ntz.sql` |
-| `timestamp-ltz.sql` | `typed-timestamp-ltz.sql` |
-| `inner-join.sql` | `join-inner.sql` |
-| `cross-join.sql` | `join-cross.sql`, `join-parenthesized.sql` |
-| `join-empty-relation.sql` | `join-left-outer.sql`, `join-right-outer.sql`, `join-full-outer.sql`, `join-semi.sql`, `join-anti.sql` |
-| `natural-join.sql` | `join-natural.sql` |
-| `using-join.sql` | `join-using.sql` |
-| `join-lateral.sql` | `join-lateral.sql` |
-| `inline-table.sql` | `inline-table.sql`, `inline-table-no-alias.sql`, `inline-table-rows.sql` |
-| `table-valued-functions.sql` | `table-function.sql`, `table-function-alias.sql` |
-| `columnresolution-negative.sql` | `join-multiple.sql` |
-| `subquery/exists-subquery/exists-count-bug.sql` | `subquery-exists.sql`, `subquery-not-exists.sql`, `subquery-exists-select.sql` |
-| `subquery/exists-subquery/exists-in-join-condition.sql` | `subquery-exists-join.sql` |
-| `subquery/in-subquery/in-nullability.sql` | `subquery-in.sql`, `subquery-not-in.sql` |
-| `subquery/in-subquery/in-null-semantics.sql` | `subquery-in-select.sql` |
-| `subquery/in-subquery/in-count-bug.sql` | `subquery-in-expression.sql` |
-| `subquery/scalar-subquery/scalar-subquery-group-by.sql` | `subquery-scalar-group-by.sql` |
-| `subquery/scalar-subquery/scalar-subquery-count-bug.sql` | `subquery-scalar-select.sql` |
-| `subquery/resolution-edge-cases.sql` | `subquery-resolution.sql` |
+| `core/src/test/resources/sql-tests/inputs/binary.sql` | `binary-literal-empty.sql`, `binary-literal-long.sql` |
+| `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql` |
+| `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql` |
+| `core/src/test/resources/sql-tests/inputs/collations-basic.sql` | `collate-expression.sql`, `collate-type.sql` |
+| `core/src/test/resources/sql-tests/inputs/columnresolution-negative.sql` | `join-multiple.sql` |
+| `core/src/test/resources/sql-tests/inputs/comments.sql` | `comments-bracketed.sql`, `comments-nested.sql` |
+| `core/src/test/resources/sql-tests/inputs/comparator.sql` | `binary-literal-compare.sql` |
+| `core/src/test/resources/sql-tests/inputs/conditional-functions.sql` | `case-searched.sql` |
+| `core/src/test/resources/sql-tests/inputs/count.sql` | `count-distinct-args.sql`, `count-distinct-decimal.sql`, `count-distinct-multi.sql`, `count-empty-args.sql` |
+| `core/src/test/resources/sql-tests/inputs/cross-join.sql` | `join-cross.sql`, `join-parenthesized.sql` |
+| `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
+| `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
+| `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
+| `core/src/test/resources/sql-tests/inputs/group-analytics.sql` | `group-analytics-cube-function.sql`, `group-analytics-cube-suffix.sql`, `group-analytics-grouping-sets-nested.sql`, `group-analytics-grouping-sets-suffix.sql`, `group-analytics-rollup-function.sql`, `group-analytics-rollup-suffix.sql` |
+| `core/src/test/resources/sql-tests/inputs/group-by-filter.sql` | `filter-count.sql`, `filter-distinct.sql`, `filter-multiple.sql`, `filter-subquery.sql` |
+| `core/src/test/resources/sql-tests/inputs/group-by-ordinal.sql` | `group-by-negative.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-cube.sql`, `group-by-ordinal-order.sql`, `group-by-ordinal.sql` |
+| `core/src/test/resources/sql-tests/inputs/grouping_set.sql` | `grouping-set-empty.sql` |
+| `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
+| `core/src/test/resources/sql-tests/inputs/inline-table.sql` | `inline-table-no-alias.sql`, `inline-table-rows.sql`, `inline-table.sql` |
+| `core/src/test/resources/sql-tests/inputs/inner-join.sql` | `join-inner.sql` |
+| `core/src/test/resources/sql-tests/inputs/intersect-all.sql` | `setop-intersect.sql` |
+| `core/src/test/resources/sql-tests/inputs/interval.sql` | `interval-day-to-second.sql`, `interval-day.sql`, `interval-multi-years.sql`, `interval-multi.sql`, `interval-negative.sql`, `interval-range.sql` |
+| `core/src/test/resources/sql-tests/inputs/join-empty-relation.sql` | `join-anti.sql`, `join-full-outer.sql`, `join-left-outer.sql`, `join-right-outer.sql`, `join-semi.sql` |
+| `core/src/test/resources/sql-tests/inputs/join-lateral.sql` | `join-lateral.sql` |
+| `core/src/test/resources/sql-tests/inputs/kllquantiles.sql` | `binary-literal-function.sql` |
+| `core/src/test/resources/sql-tests/inputs/limit.sql` | `limit-cast.sql`, `limit-expression.sql`, `limit-negative.sql`, `limit-star.sql` |
+| `core/src/test/resources/sql-tests/inputs/listagg.sql` | `listagg-basic.sql`, `listagg-desc.sql`, `listagg-distinct.sql`, `listagg-nulls-first.sql`, `listagg-over.sql` |
+| `core/src/test/resources/sql-tests/inputs/literals.sql` | `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
+| `core/src/test/resources/sql-tests/inputs/misc-functions.sql` | `binary-literal-typeof.sql` |
+| `core/src/test/resources/sql-tests/inputs/mode.sql` | `mode-within.sql` |
+| `core/src/test/resources/sql-tests/inputs/natural-join.sql` | `join-natural.sql` |
+| `core/src/test/resources/sql-tests/inputs/null-handling.sql` | `aggregates-multi.sql`, `case-mixed.sql`, `case-not-and.sql`, `distinct-select.sql`, `where-or.sql` |
+| `core/src/test/resources/sql-tests/inputs/operators.sql` | `division-by-null.sql`, `division.sql`, `unary-and-precedence.sql`, `unary-nested-minus.sql` |
+| `core/src/test/resources/sql-tests/inputs/order-by-alias.sql` | `order-by-alias-case.sql`, `order-by-backticked.sql` |
+| `core/src/test/resources/sql-tests/inputs/order-by-nulls-ordering.sql` | `order-by-nulls-last.sql` |
+| `core/src/test/resources/sql-tests/inputs/order-by.sql` | `order-by-expression.sql`, `order-by-grouped.sql`, `order-by-where.sql` |
+| `core/src/test/resources/sql-tests/inputs/percentiles.sql` | `percentiles-over.sql`, `percentiles-within.sql` |
+| `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-where-extend.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql` |
+| `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql` |
+| `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `star-except-qualified.sql`, `star-except.sql` |
+| `core/src/test/resources/sql-tests/inputs/string-functions.sql` | `binary-literal-nested.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-count-bug.sql` | `subquery-exists-select.sql`, `subquery-exists.sql`, `subquery-not-exists.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-in-join-condition.sql` | `subquery-exists-join.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-count-bug.sql` | `subquery-in-expression.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-null-semantics.sql` | `subquery-in-select.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-nullability.sql` | `subquery-in.sql`, `subquery-not-in.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/resolution-edge-cases.sql` | `subquery-resolution.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/scalar-subquery/scalar-subquery-count-bug.sql` | `subquery-scalar-select.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/scalar-subquery/scalar-subquery-group-by.sql` | `subquery-scalar-group-by.sql` |
+| `core/src/test/resources/sql-tests/inputs/table-aliases.sql` | `table-alias-columns.sql`, `table-alias-star.sql`, `table-alias-subquery-columns.sql`, `table-alias-subquery.sql` |
+| `core/src/test/resources/sql-tests/inputs/table-valued-functions.sql` | `table-function-alias.sql`, `table-function.sql` |
+| `core/src/test/resources/sql-tests/inputs/time.sql` | `cast-time-precision.sql`, `cast-time-without-tz.sql`, `typed-time.sql` |
+| `core/src/test/resources/sql-tests/inputs/timestamp-ltz.sql` | `typed-timestamp-ltz.sql` |
+| `core/src/test/resources/sql-tests/inputs/timestamp-ntz.sql` | `typed-timestamp-ntz.sql` |
+| `core/src/test/resources/sql-tests/inputs/timestamp.sql` | `typed-timestamp.sql` |
+| `core/src/test/resources/sql-tests/inputs/union.sql` | `setop-organization.sql`, `setop-parentheses.sql`, `setop-union.sql` |
+| `core/src/test/resources/sql-tests/inputs/using-join.sql` | `join-using.sql` |
+| `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 
-108 files, 48 upstream sources.
+142 files, 59 upstream sources.
 
 ## Exclusions
 
 `hll.sql` has binary literals only inside `INSERT` statements, which are DML and
 outside the subset, so it contributes no corpus file.
+
+The window `ORDER BY ... NULLS FIRST` examples in `order-by-nulls-ordering.sql`
+also carry a `ROWS BETWEEN` window frame, which is out of scope. The shared
+sort-item NULLS ordering is covered by unit tests and the query-level corpus
+sample instead.
 
 `limit.sql`'s `SELECT * FROM (SELECT * FROM range(10) LIMIT 5) WHERE id > 3;`
 was dropped: `range(10)` is a table-valued function, and the subset's

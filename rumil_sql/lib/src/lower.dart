@@ -713,7 +713,14 @@ SqlSortKey? _lowerSortKey(SqlGreen node, SqlDialect dialect) {
           : hasKeyword(children, 'asc')
           ? SqlSortDirection.ascending
           : SqlSortDirection.unspecified;
-  return SqlSortKey(expression, direction);
+  final nullsNode = firstOfKind(children, SqlSyn.nullsOrdering);
+  final nulls =
+      nullsNode == null
+          ? null
+          : hasKeyword(childrenOf(nullsNode), 'first')
+          ? SqlNullsOrdering.first
+          : SqlNullsOrdering.last;
+  return SqlSortKey(expression, direction, nulls);
 }
 
 List<SqlExpression> _lowerExpressions(
@@ -1020,12 +1027,20 @@ SqlExpression? _lowerFunctionCall(List<SqlGreen> children, SqlDialect dialect) {
     star = firstOfKind(argChildren, SqlSyn.starExpr) != null;
     if (!star) arguments = _lowerExpressions(argChildren, dialect);
   }
+  final withinGroup = firstOfKind(children, SqlSyn.withinGroupClause);
+  final filterClause = firstOfKind(children, SqlSyn.filterClause);
   final window = firstOfKind(children, SqlSyn.windowSpec);
   return SqlFunctionCall(
     name,
     distinct: hasKeyword(children, 'distinct'),
     star: star,
     arguments: arguments,
+    withinGroup:
+        withinGroup == null ? null : _lowerSortKeysIn(withinGroup, dialect),
+    filter:
+        filterClause == null
+            ? null
+            : _lowerFirstExpression(childrenOf(filterClause), dialect),
     window: window == null ? null : _lowerWindow(window, dialect),
   );
 }

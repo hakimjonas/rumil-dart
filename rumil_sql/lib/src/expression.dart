@@ -665,8 +665,31 @@ final class SqlExpressions {
     optionalPart(_keyword('distinct')),
     optionalPart(_functionArgs),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalPart(withinGroupSuffixParser),
+    optionalPart(filterSuffixParser),
     optionalPart(windowSpecParser),
   ]).flatMap((call) => _validated(call, _validateFunctionCall(call)));
+
+  /// `WITHIN GROUP (ORDER BY sortItem, ...)`.
+  late final SqlGreenParser withinGroupSuffixParser =
+      sqlNode(SqlSyn.withinGroupClause, [
+        singlePart(_keyword('within')),
+        singlePart(_keyword('group')),
+        singlePart(symbolToken('(')),
+        singlePart(_keyword('order')),
+        singlePart(_keyword('by')),
+        sortKeyListParser,
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  /// `FILTER (WHERE condition)`.
+  late final SqlGreenParser filterSuffixParser = sqlNode(SqlSyn.filterClause, [
+    singlePart(_keyword('filter')),
+    singlePart(symbolToken('(')),
+    singlePart(_keyword('where')),
+    singlePart(defer(() => expression)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
 
   late final SqlGreenParser _functionArgs =
       sqlNode(SqlSyn.functionArgs, [singlePart(starExpressionParser)]) |
@@ -734,10 +757,16 @@ final class SqlExpressions {
     manyParts(pairParts(symbolToken(','), sortKeyParser)),
   ]);
 
-  /// `expr [ASC | DESC]`
+  /// `expr [ASC | DESC] [NULLS FIRST | LAST]`
   late final SqlGreenParser sortKeyParser = sqlNode(SqlSyn.sortItem, [
     singlePart(defer(() => expression)),
     optionalPart(_keyword('asc') | _keyword('desc')),
+    optionalPart(
+      sqlNode(SqlSyn.nullsOrdering, [
+        singlePart(_keyword('nulls')),
+        singlePart(_keyword('first') | _keyword('last')),
+      ]),
+    ),
   ]);
 
   /// An identifier that may serve as a bare alias.
@@ -925,6 +954,14 @@ String? _validateFunctionCall(SqlGreen call) {
                 child,
           ];
   if (name == 'identifier') {
+    // Only the identifier-lite form is checked here. A suffix makes this an
+    // ordinary function call, as in AstBuilder.visitFunctionCall.
+    if (children.any((child) => isKeyword(child, 'distinct')) ||
+        _directChild(call, SqlSyn.withinGroupClause) != null ||
+        _directChild(call, SqlSyn.filterClause) != null ||
+        _directChild(call, SqlSyn.windowSpec) != null) {
+      return null;
+    }
     if (expressions.length != 1) return null;
     final expression = expressions.single;
     if (expression is GreenTree<SqlTok, SqlSyn> &&

@@ -193,7 +193,6 @@ const Set<String> _partialRules = {
   'relation',
   'relationPrimary',
   'fromClause',
-  'sortItem',
 };
 
 /// Test keywords per parser rule. A rule is `tested` when any keyword appears

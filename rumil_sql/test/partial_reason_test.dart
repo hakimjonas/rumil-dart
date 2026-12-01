@@ -96,9 +96,9 @@ void main() {
     );
   });
 
-  test('WITHIN GROUP is named as a cause', () {
+  test('an incomplete WITHIN GROUP is named as a cause', () {
     expect(
-      causeFor('select listagg(c1) WITHIN GROUP (ORDER BY c1) from t'),
+      causeFor('select listagg(c1) WITHIN GROUP (ORDER BY) from t'),
       'WITHIN GROUP',
     );
   });
