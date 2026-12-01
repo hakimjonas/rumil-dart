@@ -62,8 +62,8 @@ void main() {
   });
 
   test('a subscript is named instead of the closer', () {
-    expect(causeFor('select array(1, 2, 3)[5]'), 'subscript');
-    expect(causeFor('select a, b[0] from data'), 'subscript');
+    expect(causeFor('select array(1, 2, 3)[]'), 'subscript');
+    expect(causeFor('select a, b[0 from data'), 'subscript');
   });
 
   test('an invalid hex literal is named as the cause', () {

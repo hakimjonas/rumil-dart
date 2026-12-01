@@ -40,6 +40,8 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.caseExpr,
   SqlSyn.castExpr,
   SqlSyn.collateExpr,
+  SqlSyn.subscript,
+  SqlSyn.dereference,
   SqlSyn.lambda,
   SqlSyn.functionCall,
 };
@@ -890,6 +892,13 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       return operand == null || collation == null
           ? null
           : SqlCollate(operand, collation);
+    case SqlSyn.subscript:
+      final operands = _lowerExpressions(children, dialect);
+      return operands.length < 2
+          ? null
+          : SqlSubscript(operands[0], operands[1]);
+    case SqlSyn.dereference:
+      return _lowerDereference(children, dialect);
     case SqlSyn.functionCall:
       return _lowerFunctionCall(children, dialect);
     case SqlSyn.lambda:
@@ -929,6 +938,24 @@ SqlExpression? _lowerCast(List<SqlGreen> children, SqlDialect dialect) {
   if (operand == null || typeName == null) return null;
   final type = _lowerType(typeName);
   return type == null ? null : SqlCast(operand, type);
+}
+
+/// `base.field`.
+///
+/// A column base merges into the column's dotted name, matching Spark's
+/// `UnresolvedAttribute(parts :+ field)` branch, so `(st).z` and `st.z` share
+/// one AST shape. Any other base produces [SqlDereference], matching
+/// `UnresolvedExtractValue(base, Literal(field))`.
+SqlExpression? _lowerDereference(List<SqlGreen> children, SqlDialect dialect) {
+  final baseNode = children.isEmpty ? null : children.first;
+  final base = baseNode == null ? null : lowerExpression(baseNode, dialect);
+  final fieldNode = firstOfKind(children, SqlSyn.identifierName);
+  final field = fieldNode == null ? null : _lowerIdentifierName(fieldNode);
+  if (base == null || field == null) return null;
+  if (base is SqlColumn) {
+    return SqlColumn(SqlName([...base.name.parts, field]));
+  }
+  return SqlDereference(base, field);
 }
 
 SqlExpression? _lowerTypedLiteral(SqlGreen node) {

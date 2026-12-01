@@ -124,6 +124,12 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlCollate) {
     return 1 + astNodes(value.operand) + astNodes(value.collation);
   }
+  if (value is SqlSubscript) {
+    return 1 + astNodes(value.operand) + astNodes(value.index);
+  }
+  if (value is SqlDereference) {
+    return 1 + astNodes(value.base);
+  }
   if (value is SqlTable) return 1;
   if (value is SqlSubquery) return 1 + astNodes(value.query);
   if (value is SqlInlineTable) return 1 + astNodes(value.rows);

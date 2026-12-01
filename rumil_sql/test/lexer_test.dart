@@ -343,5 +343,36 @@ void main() {
     test('unrecognized text fails lexing', () {
       expect(tokenizeSql('a # b'), isA<Failure<ParseError, List<SqlToken>>>());
     });
+
+    test('brackets are single-character tokens', () {
+      expect(kindsOf('a[0]'), [
+        SqlTok.identifier,
+        SqlTok.lbracket,
+        SqlTok.number,
+        SqlTok.rbracket,
+      ]);
+      expect(kindsOf('[]'), [SqlTok.lbracket, SqlTok.rbracket]);
+    });
+
+    test('brackets do not disturb the angle-bracket symbols', () {
+      // ARRAY<INT> stays the type syntax, not a subscript.
+      expect(kindsOf('ARRAY<INT>'), [
+        SqlTok.identifier,
+        SqlTok.lt,
+        SqlTok.identifier,
+        SqlTok.gt,
+      ]);
+      expect(kindsOf('<= >= <> != ::'), [
+        SqlTok.lteq,
+        SqlTok.ws,
+        SqlTok.gteq,
+        SqlTok.ws,
+        SqlTok.neq,
+        SqlTok.ws,
+        SqlTok.neq,
+        SqlTok.ws,
+        SqlTok.doubleColon,
+      ]);
+    });
   });
 }

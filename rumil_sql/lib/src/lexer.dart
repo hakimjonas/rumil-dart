@@ -78,6 +78,8 @@ const Map<String, SqlTok> sqlSymbols = {
   '%': SqlTok.percent,
   '(': SqlTok.lparen,
   ')': SqlTok.rparen,
+  '[': SqlTok.lbracket,
+  ']': SqlTok.rbracket,
   ',': SqlTok.comma,
   '.': SqlTok.dot,
   ';': SqlTok.semicolon,

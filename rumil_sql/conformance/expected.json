@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 11292,
-        "partial": 1079,
+        "success": 11366,
+        "partial": 1005,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 11292,
-      "partial": 1079,
+      "success": 11366,
+      "partial": 1005,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,27 +82,27 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 1079,
+      "total": 1005,
       "top": [
         {
           "boundary": "end of input",
-          "count": 487
+          "count": 462
         },
         {
           "boundary": "skipped region",
-          "count": 229
+          "count": 210
         },
         {
           "boundary": ",",
-          "count": 118
-        },
-        {
-          "boundary": "from",
-          "count": 64
+          "count": 115
         },
         {
           "boundary": ")",
-          "count": 59
+          "count": 55
+        },
+        {
+          "boundary": "from",
+          "count": 46
         },
         {
           "boundary": "using",
@@ -113,30 +113,26 @@
           "count": 16
         },
         {
-          "boundary": "when",
-          "count": 13
-        },
-        {
           "boundary": "tablesample",
           "count": 11
+        },
+        {
+          "boundary": "when",
+          "count": 10
         },
         {
           "boundary": "pivot",
           "count": 8
         }
       ],
-      "other": 45
+      "other": 43
     },
     "partialReasons": {
-      "total": 1079,
+      "total": 1005,
       "top": [
         {
           "label": "selectItem: expression",
-          "count": 224
-        },
-        {
-          "label": "functionCall: )",
-          "count": 130
+          "count": 211
         },
         {
           "label": "relation: )",
@@ -144,7 +140,11 @@
         },
         {
           "label": "selectItem: )",
-          "count": 116
+          "count": 111
+        },
+        {
+          "label": "functionCall: )",
+          "count": 108
         },
         {
           "label": "selectItem: alias/end",
@@ -156,7 +156,7 @@
         },
         {
           "label": "whereClause: expression",
-          "count": 72
+          "count": 70
         },
         {
           "label": "relation: relation",
@@ -167,32 +167,32 @@
           "count": 37
         },
         {
-          "label": "whereClause: )",
-          "count": 35
-        },
-        {
           "label": "fromClause: join criteria",
           "count": 26
+        },
+        {
+          "label": "whereClause: )",
+          "count": 20
         },
         {
           "label": "limitClause: )",
           "count": 19
         },
         {
-          "label": "groupByClause: expression",
-          "count": 11
-        },
-        {
-          "label": "havingClause: expression",
-          "count": 11
-        },
-        {
           "label": "limitClause: expression",
           "count": 11
+        },
+        {
+          "label": "groupByClause: expression",
+          "count": 10
+        },
+        {
+          "label": "orderByClause: )",
+          "count": 6
         }
       ],
-      "other": 27,
-      "endOfInputTotal": 487,
+      "other": 16,
+      "endOfInputTotal": 462,
       "endOfInputByConstruct": [
         {
           "construct": "relation",
@@ -200,11 +200,11 @@
         },
         {
           "construct": "selectItem",
-          "count": 116
+          "count": 111
         },
         {
           "construct": "functionCall",
-          "count": 93
+          "count": 88
         },
         {
           "construct": "fromClause",
@@ -212,7 +212,7 @@
         },
         {
           "construct": "whereClause",
-          "count": 35
+          "count": 20
         },
         {
           "construct": "limitClause",
@@ -241,7 +241,7 @@
       ]
     },
     "partialCauses": {
-      "total": 1079,
+      "total": 1005,
       "top": [
         {
           "cause": "interval",
@@ -249,11 +249,7 @@
         },
         {
           "cause": "subquery",
-          "count": 80
-        },
-        {
-          "cause": "subscript",
-          "count": 76
+          "count": 79
         },
         {
           "cause": "pivot",
@@ -289,7 +285,7 @@
         },
         {
           "cause": "inline table",
-          "count": 39
+          "count": 38
         },
         {
           "cause": "join",
@@ -302,12 +298,16 @@
         {
           "cause": "array",
           "count": 25
+        },
+        {
+          "cause": "identifier as",
+          "count": 25
         }
       ],
-      "other": 301
+      "other": 280
     },
     "endOfInputByCause": {
-      "total": 487,
+      "total": 462,
       "byCause": [
         {
           "cause": "subquery",
@@ -336,10 +336,6 @@
         {
           "cause": "symbol :",
           "count": 25
-        },
-        {
-          "cause": "subscript",
-          "count": 22
         },
         {
           "cause": "typed literal",
@@ -404,10 +400,6 @@
         {
           "cause": "transform",
           "count": 4
-        },
-        {
-          "cause": "from_json",
-          "count": 3
         },
         {
           "cause": "identifier format",
@@ -649,11 +641,11 @@
         "total": 12373,
         "sparkAccepted": 12161,
         "sparkRejected": 212,
-        "trueAccept": 11290,
+        "trueAccept": 11364,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 871,
-        "parity": 0.9296047846116544
+        "falseReject": 797,
+        "parity": 0.9355855491796654
       },
       "with": {
         "total": 272,
@@ -720,11 +712,11 @@
       "total": 16549,
       "sparkAccepted": 16277,
       "sparkRejected": 272,
-      "trueAccept": 11290,
+      "trueAccept": 11364,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4987,
-      "parity": 0.6986524865550788
+      "falseReject": 4913,
+      "parity": 0.7031240558341894
     },
     "composition": {
       "accepted": {
@@ -782,42 +774,10 @@
       },
       {
         "file": "array.sql",
-        "index": 2,
-        "class": "select",
-        "statement": "\n\n-- index into array\nselect a, b[0], b[0] + b[1] from data",
-        "spark": "one\t11\t23",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 3,
-        "class": "select",
-        "statement": "\n\n-- index into array of arrays\nselect a, c[0][0] + c[0][0 + 1] from data",
-        "spark": "one\t223",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
         "index": 4,
         "class": "ddl",
         "statement": "\n\n\ncreate temporary view primitive_arrays as select * from values (\n  array(true),\n  array(2Y, 1Y),\n  array(2S, 1S),\n  array(2, 1),\n  array(2L, 1L),\n  array(9223372036854775809, 9223372036854775808),\n…",
         "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 22,
-        "class": "select",
-        "statement": "\n\nselect array(1, 2, 3)[5]",
-        "spark": "org.apache.spark.SparkArrayIndexOutOfBoundsException",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 23,
-        "class": "select",
-        "statement": "\nselect array(1, 2, 3)[-1]",
-        "spark": "org.apache.spark.SparkArrayIndexOutOfBoundsException",
         "ours": "reject"
       },
       {
@@ -869,11 +829,43 @@
         "ours": "reject"
       },
       {
+        "file": "array.sql",
+        "index": 81,
+        "class": "select",
+        "statement": "\nselect array_prepend(CAST(null AS ARRAY<String>), 'a')",
+        "spark": "NULL",
+        "ours": "reject"
+      },
+      {
+        "file": "array.sql",
+        "index": 82,
+        "class": "select",
+        "statement": "\nselect array_prepend(CAST(null AS ARRAY<String>), CAST(null as String))",
+        "spark": "NULL",
+        "ours": "reject"
+      },
+      {
+        "file": "array.sql",
+        "index": 84,
+        "class": "select",
+        "statement": "\nselect array_prepend(CAST(array() AS ARRAY<String>), CAST(NULL AS String))",
+        "spark": "[null]",
+        "ours": "reject"
+      },
+      {
         "file": "bitwise.sql",
         "index": 20,
         "class": "ddl",
         "statement": "\n\n-- test for bit_xor\n--\nCREATE OR REPLACE TEMPORARY VIEW bitwise_test AS SELECT * FROM VALUES\n  (1, 1, 1, 1L),\n  (2, 3, 4, null),\n  (7, 7, 7, 3L) AS bitwise_test(b1, b2, b3, b4)",
         "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 32,
+        "class": "select",
+        "statement": "\n\nSELECT 20181117 >> 2",
+        "spark": "5045279",
         "ours": "reject"
       },
       {
@@ -1226,10 +1218,10 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 254,
-        "implemented": 218,
+        "tested": 257,
+        "implemented": 217,
         "partial": 2,
-        "missing": 8,
+        "missing": 6,
         "out-of-scope": 0
       }
     }

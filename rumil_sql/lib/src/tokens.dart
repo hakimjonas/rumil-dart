@@ -104,6 +104,12 @@ enum SqlTok {
   /// `)`
   rparen,
 
+  /// `[`
+  lbracket,
+
+  /// `]`
+  rbracket,
+
   /// `,`
   comma,
 
@@ -323,6 +329,12 @@ enum SqlSyn {
 
   /// `expr COLLATE name`
   collateExpr,
+
+  /// `base[index]`
+  subscript,
+
+  /// `base.field` on a computed base.
+  dereference,
 
   /// `x -> body` or `(x, y, ...) -> body`.
   lambda,

@@ -18,9 +18,10 @@ recursively.
 
 | Upstream file | Corpus files |
 |---|---|
+| `core/src/test/resources/sql-tests/inputs/array.sql` | `subscript-array.sql`, `subscript-array-literal.sql`, `subscript-array-negative.sql`, `subscript-array-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/binary.sql` | `binary-literal-empty.sql`, `binary-literal-long.sql` |
 | `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql` |
-| `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql` |
+| `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql`, `subscript-cast.sql` |
 | `core/src/test/resources/sql-tests/inputs/collations-basic.sql` | `collate-expression.sql`, `collate-type.sql` |
 | `core/src/test/resources/sql-tests/inputs/columnresolution-negative.sql` | `join-multiple.sql` |
 | `core/src/test/resources/sql-tests/inputs/comments.sql` | `comments-bracketed.sql`, `comments-nested.sql` |
@@ -31,10 +32,12 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
 | `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
 | `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
+| `core/src/test/resources/sql-tests/inputs/extract-value-resolution-edge-cases.sql` | `subscript-function.sql`, `subscript-null-column.sql`, `subscript-null-key.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-analytics.sql` | `group-analytics-cube-function.sql`, `group-analytics-cube-suffix.sql`, `group-analytics-grouping-sets-nested.sql`, `group-analytics-grouping-sets-suffix.sql`, `group-analytics-rollup-function.sql`, `group-analytics-rollup-suffix.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-filter.sql` | `filter-count.sql`, `filter-distinct.sql`, `filter-multiple.sql`, `filter-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-ordinal.sql` | `group-by-negative.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-cube.sql`, `group-by-ordinal-order.sql`, `group-by-ordinal.sql` |
 | `core/src/test/resources/sql-tests/inputs/grouping_set.sql` | `grouping-set-empty.sql` |
+| `core/src/test/resources/sql-tests/inputs/having-and-order-by-recursive-type-name-resolution.sql` | `dereference-subscript.sql`, `subscript-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql` |
 | `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `window-identifier-def.sql`, `window-identifier-over.sql` |
@@ -58,7 +61,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/order-by-nulls-ordering.sql` | `order-by-nulls-last.sql`, `window-nulls-frame.sql` |
 | `core/src/test/resources/sql-tests/inputs/order-by.sql` | `order-by-expression.sql`, `order-by-grouped.sql`, `order-by-where.sql` |
 | `core/src/test/resources/sql-tests/inputs/percentiles.sql` | `percentiles-frame.sql`, `percentiles-over.sql`, `percentiles-within.sql` |
-| `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-where-extend.sql`, `window-pipe.sql` |
+| `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `dereference-paren-pipe.sql`, `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-where-extend.sql`, `window-pipe.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part1.sql` | `window-named-definition.sql`, `window-over-name.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part4.sql` | `window-unbounded.sql` |
@@ -73,6 +76,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/subquery/resolution-edge-cases.sql` | `subquery-resolution.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/scalar-subquery/scalar-subquery-count-bug.sql` | `subquery-scalar-select.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/scalar-subquery/scalar-subquery-group-by.sql` | `subquery-scalar-group-by.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/subquery-nested-data.sql` | `subscript-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/table-aliases.sql` | `table-alias-columns.sql`, `table-alias-star.sql`, `table-alias-subquery-columns.sql`, `table-alias-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/table-valued-functions.sql` | `table-function-alias.sql`, `table-function.sql` |
 | `core/src/test/resources/sql-tests/inputs/time.sql` | `cast-time-precision.sql`, `cast-time-without-tz.sql`, `typed-time.sql` |
@@ -88,7 +92,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-163 files, 69 upstream sources.
+175 files, 73 upstream sources.
 
 ## Exclusions
 

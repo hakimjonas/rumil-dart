@@ -354,6 +354,46 @@ final class SqlColumn extends SqlExpression {
   String toString() => 'SqlColumn(${name.joined})';
 }
 
+/// `base[index]`.
+///
+/// The base is any primary expression: a column, a call, a cast, a collation,
+/// a parenthesised expression, a lambda body value, or another subscript. The
+/// index is a value expression, so it can be a comparison but not a boolean
+/// connective.
+final class SqlSubscript extends SqlExpression {
+  /// The indexed expression.
+  final SqlExpression operand;
+
+  /// The index expression.
+  final SqlExpression index;
+
+  /// Creates a subscript.
+  const SqlSubscript(this.operand, this.index);
+
+  @override
+  String toString() => 'SqlSubscript($operand[$index])';
+}
+
+/// `base.field` where the base is not a plain column name.
+///
+/// A dereference on a column merges into [SqlColumn], so this node only holds
+/// a computed base: a subscript, a call, a cast, or an arithmetic expression.
+/// Spark's builder produces `UnresolvedExtractValue(base, Literal(field))`
+/// for those bases.
+final class SqlDereference extends SqlExpression {
+  /// The expression the field is read from.
+  final SqlExpression base;
+
+  /// The field name, decoded.
+  final String field;
+
+  /// Creates a field dereference.
+  const SqlDereference(this.base, this.field);
+
+  @override
+  String toString() => 'SqlDereference($base.$field)';
+}
+
 /// `expr COLLATE name`.
 final class SqlCollate extends SqlExpression {
   /// The operand.

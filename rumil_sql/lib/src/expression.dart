@@ -356,13 +356,16 @@ final class SqlExpressions {
   // ---- Postfix cast and primaries ----
 
   late final SqlGreenParser _postfixCast = _primary.flatMap(
-    (operand) => (_castSuffix | _collateSuffix).many.map((suffixes) {
-      var node = operand;
-      for (final suffix in suffixes) {
-        node = suffix(node);
-      }
-      return node;
-    }),
+    (operand) =>
+        (_castSuffix | _collateSuffix | _subscriptSuffix | _dereferenceSuffix)
+            .many
+            .map((suffixes) {
+              var node = operand;
+              for (final suffix in suffixes) {
+                node = suffix(node);
+              }
+              return node;
+            }),
   );
 
   late final Parser<ParseError, SqlGreen Function(SqlGreen)> _castSuffix =
@@ -386,6 +389,42 @@ final class SqlExpressions {
                   [operand, pair.$1, pair.$2],
                 ),
           );
+
+  /// `[ index ]` on any primary.
+  ///
+  /// The index is a `valueExpression`, which is the comparison level of the
+  /// ladder: a comparison is allowed (`a[b = 1]`), while `AND` and the other
+  /// boolean connectives sit above it and are not consumed (`a[b AND c]`
+  /// rejects). The `defer` keeps the cycle between this suffix and the
+  /// primary rule lazy.
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)> _subscriptSuffix =
+      symbolToken('[')
+          .zip(defer<ParseError, SqlGreen>(() => _comparison))
+          .zip(symbolToken(']'))
+          .map((pair) {
+            final (open, index) = pair.$1;
+            final close = pair.$2;
+            return (SqlGreen operand) => GreenTree<SqlTok, SqlSyn>(
+              SqlSyn.subscript,
+              [operand, open, index, close],
+            );
+          });
+
+  /// `. field` on any primary.
+  ///
+  /// The field is the identifier-lite form: a bare name, a backticked name, or
+  /// `IDENTIFIER('...')` with the single-part rule. A qualified field
+  /// (`a[0].b.c`) is two chained dereferences.
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)>
+  _dereferenceSuffix = symbolToken('.')
+      .zip(identifierNameParser)
+      .map(
+        (pair) =>
+            (SqlGreen operand) => GreenTree<SqlTok, SqlSyn>(
+              SqlSyn.dereference,
+              [operand, pair.$1, pair.$2],
+            ),
+      );
 
   /// A type name.
   ///
