@@ -165,6 +165,7 @@ void main() {
               as SqlPipe;
       final op = pipe.operator as SqlPipeSelect;
       expect(op.windows, hasLength(1));
+      expect(op.toString(), contains('windows: [SqlNamedWindow(w,'));
     });
 
     test('forward references are allowed', () {
