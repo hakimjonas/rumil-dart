@@ -394,6 +394,22 @@ final class SqlDereference extends SqlExpression {
   String toString() => 'SqlDereference($base.$field)';
 }
 
+/// `(item, item, ...)` with two or more items.
+///
+/// A one-item parenthesis stays a [SqlColumn] or the inner expression; it is
+/// not a row constructor. Item aliases parse but are dropped, matching
+/// Spark's `CreateStruct` over the item expressions.
+final class SqlRowConstructor extends SqlExpression {
+  /// The item expressions, in source order.
+  final List<SqlExpression> items;
+
+  /// Creates a row constructor.
+  const SqlRowConstructor(this.items);
+
+  @override
+  String toString() => 'SqlRowConstructor($items)';
+}
+
 /// `expr COLLATE name`.
 final class SqlCollate extends SqlExpression {
   /// The operand.
@@ -1059,6 +1075,96 @@ final class SqlTableAlias {
   String toString() => columns.isEmpty ? name : '$name(${columns.join(', ')})';
 }
 
+/// One `expression [AS alias]` pivot value.
+final class SqlPivotValue {
+  /// The value expression, which may be a [SqlRowConstructor].
+  final SqlExpression expression;
+
+  /// The value alias, decoded, or null.
+  final String? alias;
+
+  /// Creates a pivot value.
+  const SqlPivotValue(this.expression, [this.alias]);
+
+  @override
+  String toString() => alias == null ? '$expression' : '$expression AS $alias';
+}
+
+/// `PIVOT (aggregates FOR columns IN (values)) [alias]`.
+final class SqlPivot {
+  /// The aggregate expressions, with their aliases.
+  final List<SqlSelectItem> aggregates;
+
+  /// The `FOR` columns, in source order.
+  final List<SqlName> forColumns;
+
+  /// The `IN` values, in source order.
+  final List<SqlPivotValue> values;
+
+  /// The clause alias, decoded, or null.
+  final String? alias;
+
+  /// Creates a pivot clause.
+  const SqlPivot(this.aggregates, this.forColumns, this.values, {this.alias});
+
+  @override
+  String toString() =>
+      'SqlPivot($aggregates, FOR $forColumns IN $values'
+      '${alias == null ? '' : ' AS $alias'})';
+}
+
+/// One column tuple of a multi-value unpivot, with an optional alias.
+final class SqlUnpivotColumn {
+  /// The unpivoted column names, in source order.
+  final List<SqlName> columns;
+
+  /// The tuple alias, decoded, or null.
+  final String? alias;
+
+  /// Creates an unpivot column entry.
+  const SqlUnpivotColumn(this.columns, [this.alias]);
+
+  @override
+  String toString() =>
+      '(${columns.map((name) => name.joined).join(', ')})'
+      '${alias == null ? '' : ' AS $alias'}';
+}
+
+/// `UNPIVOT [INCLUDE | EXCLUDE NULLS] (operator) [alias]`.
+final class SqlUnpivot {
+  /// Whether `INCLUDE NULLS` was written, `EXCLUDE NULLS`, or null when the
+  /// clause was absent. Spark excludes nulls by default.
+  final bool? includeNulls;
+
+  /// The value columns, in source order. One for a single-value unpivot,
+  /// several for a multi-value one.
+  final List<SqlName> valueColumns;
+
+  /// The name column, decoded.
+  final String nameColumn;
+
+  /// The unpivoted column sets, in source order.
+  final List<SqlUnpivotColumn> columns;
+
+  /// The clause alias, decoded, or null.
+  final String? alias;
+
+  /// Creates an unpivot clause.
+  const SqlUnpivot(
+    this.includeNulls,
+    this.valueColumns,
+    this.nameColumn,
+    this.columns, {
+    this.alias,
+  });
+
+  @override
+  String toString() =>
+      'SqlUnpivot(${includeNulls == null ? '' : 'includeNulls: $includeNulls, '}'
+      '$valueColumns FOR $nameColumn IN $columns'
+      '${alias == null ? '' : ' AS $alias'})';
+}
+
 /// A relation in a FROM clause.
 sealed class SqlRelation {
   /// Allows subclass construction.
@@ -1251,6 +1357,42 @@ final class SqlLateralRelation extends SqlRelation {
 
   @override
   String toString() => 'SqlLateralRelation($relation)';
+}
+
+/// A relation followed by a `PIVOT` clause.
+final class SqlPivotRelation extends SqlRelation {
+  /// The pivoted relation.
+  final SqlRelation base;
+
+  /// The pivot clause.
+  final SqlPivot pivot;
+
+  /// Creates a pivoted relation.
+  const SqlPivotRelation(this.base, this.pivot);
+
+  @override
+  SqlTableAlias? get alias => null;
+
+  @override
+  String toString() => 'SqlPivotRelation($base, $pivot)';
+}
+
+/// A relation followed by an `UNPIVOT` clause.
+final class SqlUnpivotRelation extends SqlRelation {
+  /// The unpivoted relation.
+  final SqlRelation base;
+
+  /// The unpivot clause.
+  final SqlUnpivot unpivot;
+
+  /// Creates an unpivoted relation.
+  const SqlUnpivotRelation(this.base, this.unpivot);
+
+  @override
+  SqlTableAlias? get alias => null;
+
+  @override
+  String toString() => 'SqlUnpivotRelation($base, $unpivot)';
 }
 
 /// A FROM clause: one or more relations separated by commas.
@@ -1596,6 +1738,30 @@ final class SqlPipeLimit extends SqlPipeOperator {
 
   @override
   String toString() => 'SqlPipeLimit($limit)';
+}
+
+/// `|> PIVOT (...)`.
+final class SqlPipePivot extends SqlPipeOperator {
+  /// The pivot clause.
+  final SqlPivot pivot;
+
+  /// Creates a pipe pivot.
+  const SqlPipePivot(this.pivot);
+
+  @override
+  String toString() => 'SqlPipePivot($pivot)';
+}
+
+/// `|> UNPIVOT (...)`.
+final class SqlPipeUnpivot extends SqlPipeOperator {
+  /// The unpivot clause.
+  final SqlUnpivot unpivot;
+
+  /// Creates a pipe unpivot.
+  const SqlPipeUnpivot(this.unpivot);
+
+  @override
+  String toString() => 'SqlPipeUnpivot($unpivot)';
 }
 
 /// A SELECT query body.

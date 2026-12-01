@@ -288,6 +288,48 @@ enum SqlSyn {
   /// `( expr )`
   parenExpr,
 
+  /// `( item, item, ... )` with two or more items.
+  rowConstructor,
+
+  /// One named expression: an expression with an optional alias.
+  namedExpression,
+
+  /// `PIVOT ( aggregates FOR columns IN (values) ) [alias]`.
+  pivotClause,
+
+  /// The `FOR` column list of a pivot: one identifier or `(identifier, ...)`.
+  pivotColumn,
+
+  /// One pivot value: an expression with an optional alias.
+  pivotValue,
+
+  /// `UNPIVOT [INCLUDE | EXCLUDE NULLS] ( operator ) [alias]`.
+  unpivotClause,
+
+  /// `INCLUDE NULLS` or `EXCLUDE NULLS`.
+  unpivotNullClause,
+
+  /// `value FOR name IN (columns)`.
+  unpivotSingleValueColumnClause,
+
+  /// `(value, ...) FOR name IN ((column, ...), ...)`.
+  unpivotMultiValueColumnClause,
+
+  /// One parenthesised column tuple of a multi-value unpivot.
+  unpivotColumnSet,
+
+  /// One unpivoted column with an optional alias.
+  unpivotColumnAndAlias,
+
+  /// A single-value unpivot value column.
+  unpivotValueColumn,
+
+  /// A single-value unpivot name column.
+  unpivotNameColumn,
+
+  /// An unpivoted column: a dotted name.
+  unpivotColumn,
+
   /// A prefix operator and its operand.
   unaryExpr,
 

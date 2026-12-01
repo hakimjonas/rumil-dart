@@ -124,6 +124,9 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlCollate) {
     return 1 + astNodes(value.operand) + astNodes(value.collation);
   }
+  if (value is SqlRowConstructor) {
+    return 1 + astNodes(value.items);
+  }
   if (value is SqlSubscript) {
     return 1 + astNodes(value.operand) + astNodes(value.index);
   }
@@ -145,6 +148,35 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlJoinCriteria) return 1 + astNodes(value.on);
   if (value is SqlAliasedRelation) return 1 + astNodes(value.relation);
   if (value is SqlLateralRelation) return 1 + astNodes(value.relation);
+  if (value is SqlPivotRelation) {
+    return 1 + astNodes(value.base) + astNodes(value.pivot);
+  }
+  if (value is SqlUnpivotRelation) {
+    return 1 + astNodes(value.base) + astNodes(value.unpivot);
+  }
+  if (value is SqlPivot) {
+    return 1 +
+        astNodes(value.aggregates) +
+        astNodes(value.forColumns) +
+        astNodes(value.values) +
+        (value.alias == null ? 0 : 1);
+  }
+  if (value is SqlPivotValue) {
+    return 1 + astNodes(value.expression) + (value.alias == null ? 0 : 1);
+  }
+  if (value is SqlUnpivot) {
+    return 1 +
+        (value.includeNulls == null ? 0 : 1) +
+        astNodes(value.valueColumns) +
+        1 +
+        astNodes(value.columns) +
+        (value.alias == null ? 0 : 1);
+  }
+  if (value is SqlUnpivotColumn) {
+    return 1 + astNodes(value.columns) + (value.alias == null ? 0 : 1);
+  }
+  if (value is SqlPipePivot) return 1 + astNodes(value.pivot);
+  if (value is SqlPipeUnpivot) return 1 + astNodes(value.unpivot);
   if (value is SqlLimitAll) return 1;
   if (value is SqlLimitExpression) return 1 + astNodes(value.expression);
   if (value is SqlWindowReference) return 1;

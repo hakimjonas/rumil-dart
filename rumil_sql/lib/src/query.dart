@@ -156,9 +156,39 @@ final class SqlGrammar {
       _pipeAliasRight |
       whereClause |
       joinRelation |
+      _pipePivotRight |
+      _pipeUnpivotRight |
       _pipeSetOperationRight |
       _pipeOrganizationRight |
       _pipeAggregateRight;
+
+  /// `|> PIVOT (...)`, with the other clause rejected if it follows.
+  late final SqlGreenParser _pipePivotRight = pivotClause.flatMap(
+    (green) => _rejectSiblingClause(
+      green,
+      'a pipe allows one PIVOT or UNPIVOT clause',
+    ),
+  );
+
+  /// `|> UNPIVOT (...)`, with the other clause rejected if it follows.
+  late final SqlGreenParser _pipeUnpivotRight = unpivotClause.flatMap(
+    (green) => _rejectSiblingClause(
+      green,
+      'a pipe allows one PIVOT or UNPIVOT clause',
+    ),
+  );
+
+  /// Reject a clause when another `PIVOT (` or `UNPIVOT (` immediately
+  /// follows in the same pipe.
+  SqlGreenParser _rejectSiblingClause(SqlGreen green, String reason) =>
+      _pivotClauseAhead.flatMap(
+        (present) =>
+            present
+                ? failure<ParseError, SqlGreen>(
+                  CustomError(reason, Location.zero),
+                ).expect(reason)
+                : succeed<ParseError, SqlGreen>(green),
+      );
 
   SqlGreen _pipeNode(SqlGreen left, SqlGreen pipeToken, SqlGreen right) {
     if (right is GreenTree<SqlTok, SqlSyn> &&
@@ -453,12 +483,16 @@ final class SqlGrammar {
     manyParts(pairParts(symbolToken(','), relation)),
   ]);
 
-  /// `LATERAL? relationPrimary joinRelation*`
+  /// `LATERAL? relationPrimary relationExtension*`
   late final SqlGreenParser relation = sqlNode(SqlSyn.relation, [
     optionalPart(_keyword('lateral')),
     singlePart(relationPrimary),
-    manyParts(singlePart(joinRelation)),
+    manyParts(singlePart(_relationExtension)),
   ]);
+
+  /// A join, pivot, or unpivot applied to the relation on its left.
+  late final SqlGreenParser _relationExtension =
+      joinRelation | pivotClause | unpivotClause;
 
   /// A table, subquery, parenthesized relation, inline table, or table
   /// function.
@@ -649,6 +683,9 @@ final class SqlGrammar {
       ]);
 
   /// A table alias name without `AS`: strict, and not a clause word.
+  ///
+  /// `PIVOT` and `UNPIVOT` stay legal aliases (`FROM t pivot`) unless the
+  /// clause body follows, which starts the clause.
   late final SqlGreenParser _implicitTableAliasName = strictIdentifierToken()
       .flatMap((green) {
         final text = significantText(green)?.toLowerCase();
@@ -658,8 +695,49 @@ final class SqlGrammar {
             CustomError('table alias', Location.zero),
           );
         }
+        if (!text.startsWith('`') && (text == 'pivot' || text == 'unpivot')) {
+          final ahead = text == 'pivot' ? _parenAhead : _unpivotBodyAhead;
+          return ahead.flatMap(
+            (isClause) =>
+                isClause
+                    ? failure<ParseError, SqlGreen>(
+                      CustomError('table alias', Location.zero),
+                    )
+                    : succeed<ParseError, SqlGreen>(green),
+          );
+        }
         return succeed<ParseError, SqlGreen>(green);
       });
+
+  /// Whether the next significant token is `(`.
+  late final Parser<ParseError, bool> _parenAhead =
+      (symbolToken('(').lookAhead.map((_) => true)) |
+      succeed<ParseError, bool>(false);
+
+  /// Whether the next tokens start an unpivot body: `(`, `INCLUDE`, or
+  /// `EXCLUDE`.
+  late final Parser<ParseError, bool> _unpivotBodyAhead =
+      (triviaRun
+          .thenSkip(
+            symbolToken('(') | _keyword('include') | _keyword('exclude'),
+          )
+          .lookAhead
+          .map((_) => true)) |
+      succeed<ParseError, bool>(false);
+
+  /// Whether a `PIVOT (` or `UNPIVOT ...` clause starts at the current
+  /// position.
+  late final Parser<ParseError, bool> _pivotClauseAhead =
+      (triviaRun
+          .thenSkip(
+            (_keyword('pivot').thenSkip(symbolToken('('))) |
+                (_keyword('unpivot').thenSkip(
+                  symbolToken('(') | _keyword('include') | _keyword('exclude'),
+                )),
+          )
+          .lookAhead
+          .map((_) => true)) |
+      succeed<ParseError, bool>(false);
 
   /// `(name, name, ...)` used by table aliases and `USING`.
   late final SqlGreenParser columnList = sqlNode(SqlSyn.columnList, [
@@ -668,6 +746,204 @@ final class SqlGrammar {
     manyParts(pairParts(symbolToken(','), identifierToken())),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
+
+  /// `PIVOT (aggregates FOR columns IN (values)) [alias]`
+  late final SqlGreenParser pivotClause = sqlNode(SqlSyn.pivotClause, [
+    singlePart(_keyword('pivot')),
+    singlePart(symbolToken('(')),
+    _pivotAggregates,
+    singlePart(_keyword('for')),
+    singlePart(_pivotColumn),
+    singlePart(_keyword('in')),
+    singlePart(symbolToken('(')),
+    singlePart(_pivotValue),
+    manyParts(pairParts(symbolToken(','), _pivotValue)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalPart(_clauseAlias),
+  ]);
+
+  /// `namedExpression, ...` with at least one item.
+  late final SqlGreenListParser _pivotAggregates = greenSeq([
+    singlePart(_pivotAggregate),
+    manyParts(pairParts(symbolToken(','), _pivotAggregate)),
+  ]);
+
+  /// `expression [AS? alias]`, where a bare `FOR` is the clause keyword and
+  /// not an alias.
+  late final SqlGreenParser _pivotAggregate = sqlNode(SqlSyn.namedExpression, [
+    singlePart(expressions.expression),
+    optionalPart(_pivotAggregateAlias),
+  ]);
+
+  late final SqlGreenParser _pivotAggregateAlias =
+      expressions.asAliasParser |
+      sqlNode(SqlSyn.alias, [
+        singlePart(
+          expressions.aliasNameParser.flatMap((green) {
+            final text = significantText(green)?.toLowerCase();
+            return text == 'for'
+                ? failure<ParseError, SqlGreen>(
+                  CustomError('alias', Location.zero),
+                )
+                : succeed<ParseError, SqlGreen>(green);
+          }),
+        ),
+      ]);
+
+  /// One `FOR` column or a parenthesised column list.
+  late final SqlGreenParser _pivotColumn =
+      sqlNode(SqlSyn.pivotColumn, [
+        singlePart(symbolToken('(')),
+        singlePart(expressions.qualifiedNameParser),
+        manyParts(pairParts(symbolToken(','), expressions.qualifiedNameParser)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.pivotColumn, [
+        singlePart(expressions.qualifiedNameParser),
+      ]);
+
+  /// `expression [AS? alias]`.
+  late final SqlGreenParser _pivotValue = sqlNode(SqlSyn.pivotValue, [
+    singlePart(expressions.expression),
+    optionalPart(expressions.aliasParser),
+  ]);
+
+  /// `UNPIVOT [INCLUDE | EXCLUDE NULLS] (operator) [alias]`.
+  late final SqlGreenParser unpivotClause = sqlNode(SqlSyn.unpivotClause, [
+    singlePart(_keyword('unpivot')),
+    optionalPart(_unpivotNullClause),
+    singlePart(symbolToken('(')),
+    singlePart(_unpivotOperator),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalPart(_clauseAlias),
+  ]);
+
+  /// `INCLUDE NULLS` or `EXCLUDE NULLS`.
+  late final SqlGreenParser _unpivotNullClause =
+      sqlNode(SqlSyn.unpivotNullClause, [
+        singlePart(_keyword('include') | _keyword('exclude')),
+        singlePart(_keyword('nulls')),
+      ]);
+
+  /// The single- or multi-value operator. The multi form starts with `(`.
+  late final SqlGreenParser _unpivotOperator = _unpivotMulti | _unpivotSingle;
+
+  /// `value FOR name IN (column [AS? alias], ...)`.
+  late final SqlGreenParser _unpivotSingle =
+      sqlNode(SqlSyn.unpivotSingleValueColumnClause, [
+        singlePart(_unpivotValueColumn),
+        singlePart(_keyword('for')),
+        singlePart(_unpivotNameColumn),
+        singlePart(_keyword('in')),
+        singlePart(symbolToken('(')),
+        singlePart(_unpivotColumnAndAlias),
+        manyParts(pairParts(symbolToken(','), _unpivotColumnAndAlias)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  /// `(value, ...) FOR name IN ((column, ...) [alias], ...)`.
+  late final SqlGreenParser _unpivotMulti =
+      sqlNode(SqlSyn.unpivotMultiValueColumnClause, [
+        singlePart(symbolToken('(')),
+        singlePart(_unpivotValueColumn),
+        manyParts(pairParts(symbolToken(','), _unpivotValueColumn)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        singlePart(_keyword('for')),
+        singlePart(_unpivotNameColumn),
+        singlePart(_keyword('in')),
+        singlePart(symbolToken('(')),
+        singlePart(_unpivotColumnSet),
+        manyParts(pairParts(symbolToken(','), _unpivotColumnSet)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  /// `(column, ...) [alias]` in a multi-value unpivot.
+  late final SqlGreenParser _unpivotColumnSet =
+      sqlNode(SqlSyn.unpivotColumnSet, [
+        singlePart(symbolToken('(')),
+        singlePart(_unpivotColumn),
+        manyParts(pairParts(symbolToken(','), _unpivotColumn)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        optionalPart(_columnAlias),
+      ]);
+
+  /// `column [AS? alias]` in a single-value unpivot.
+  late final SqlGreenParser _unpivotColumnAndAlias = sqlNode(
+    SqlSyn.unpivotColumnAndAlias,
+    [singlePart(_unpivotColumn), optionalPart(_columnAlias)],
+  );
+
+  /// An unpivot value or name column: a single identifier.
+  late final SqlGreenParser _unpivotValueColumn = sqlNode(
+    SqlSyn.unpivotValueColumn,
+    [singlePart(expressions.identifierNameParser)],
+  );
+
+  late final SqlGreenParser _unpivotNameColumn = sqlNode(
+    SqlSyn.unpivotNameColumn,
+    [singlePart(expressions.identifierNameParser)],
+  );
+
+  /// An unpivoted column: a dotted name.
+  late final SqlGreenParser _unpivotColumn = sqlNode(SqlSyn.unpivotColumn, [
+    singlePart(expressions.qualifiedNameParser),
+  ]);
+
+  /// `AS? identifier` on a pivot or unpivot clause or column.
+  ///
+  /// The clause form stops at a following clause or `PIVOT (`/`UNPIVOT (`;
+  /// the column form is followed by `,` or `)` and needs no stop set.
+  late final SqlGreenParser _clauseAlias =
+      sqlNode(SqlSyn.alias, [
+        singlePart(_keyword('as')),
+        singlePart(expressions.identifierNameParser),
+      ]) |
+      sqlNode(SqlSyn.alias, [singlePart(_bareClauseAliasName)]);
+
+  late final SqlGreenParser _bareClauseAliasName = expressions
+      .identifierNameParser
+      .flatMap((green) {
+        final text = _identifierNameText(green);
+        if (text == null || text.startsWith('`')) {
+          return succeed<ParseError, SqlGreen>(green);
+        }
+        final lower = text.toLowerCase();
+        if (aliasStopWords.contains(lower)) {
+          return failure<ParseError, SqlGreen>(
+            CustomError('alias', Location.zero),
+          );
+        }
+        if (lower == 'pivot' || lower == 'unpivot') {
+          final ahead = lower == 'pivot' ? _parenAhead : _unpivotBodyAhead;
+          return ahead.flatMap(
+            (isClause) =>
+                isClause
+                    ? failure<ParseError, SqlGreen>(
+                      CustomError('alias', Location.zero),
+                    )
+                    : succeed<ParseError, SqlGreen>(green),
+          );
+        }
+        return succeed<ParseError, SqlGreen>(green);
+      });
+
+  late final SqlGreenParser _columnAlias =
+      sqlNode(SqlSyn.alias, [
+        singlePart(_keyword('as')),
+        singlePart(expressions.identifierNameParser),
+      ]) |
+      sqlNode(SqlSyn.alias, [singlePart(expressions.identifierNameParser)]);
+
+  /// The identifier text of an `identifierName` green, or null for the
+  /// `IDENTIFIER('...')` form.
+  String? _identifierNameText(SqlGreen green) {
+    for (final child in _greenChildren(green)) {
+      final token = significantToken(child);
+      if (token != null && token.kind == SqlTok.identifier) return token.text;
+    }
+    return null;
+  }
 
   Parser<ParseError, List<SqlGreen>> _keywords(List<String> words) =>
       greenSeq([for (final word in words) singlePart(_keyword(word))]);

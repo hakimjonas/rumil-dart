@@ -39,8 +39,8 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/grouping_set.sql` | `grouping-set-empty.sql` |
 | `core/src/test/resources/sql-tests/inputs/having-and-order-by-recursive-type-name-resolution.sql` | `dereference-subscript.sql`, `subscript-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
-| `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql` |
-| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `window-identifier-def.sql`, `window-identifier-over.sql` |
+| `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql`, `row-constructor-lambda.sql` |
+| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/inline-table.sql` | `inline-table-no-alias.sql`, `inline-table-rows.sql`, `inline-table.sql` |
 | `core/src/test/resources/sql-tests/inputs/inner-join.sql` | `join-inner.sql` |
 | `core/src/test/resources/sql-tests/inputs/intersect-all.sql` | `setop-intersect.sql` |
@@ -61,7 +61,8 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/order-by-nulls-ordering.sql` | `order-by-nulls-last.sql`, `window-nulls-frame.sql` |
 | `core/src/test/resources/sql-tests/inputs/order-by.sql` | `order-by-expression.sql`, `order-by-grouped.sql`, `order-by-where.sql` |
 | `core/src/test/resources/sql-tests/inputs/percentiles.sql` | `percentiles-frame.sql`, `percentiles-over.sql`, `percentiles-within.sql` |
-| `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `dereference-paren-pipe.sql`, `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-where-extend.sql`, `window-pipe.sql` |
+| `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `dereference-paren-pipe.sql`, `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-pivot.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-unpivot-include-nulls.sql`, `pipe-unpivot.sql`, `pipe-where-extend.sql`, `window-pipe.sql` |
+| `core/src/test/resources/sql-tests/inputs/pivot.sql` | `pivot-aggregates.sql`, `pivot-basic.sql`, `pivot-struct-values.sql`, `pivot-tuple.sql`, `pivot-value-aliases.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part1.sql` | `window-named-definition.sql`, `window-over-name.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part4.sql` | `window-unbounded.sql` |
@@ -85,14 +86,16 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/timestamp.sql` | `typed-timestamp.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/mapZipWith.sql` | `map-zip-with-three-params.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/windowFrameCoercion.sql` | `window-type-coercion.sql` |
+| `core/src/test/resources/sql-tests/inputs/udf/udf-pivot.sql` | `pivot-udf.sql` |
 | `core/src/test/resources/sql-tests/inputs/udtf/udtf.sql` | `named-arguments-udtf-duplicate.sql` |
 | `core/src/test/resources/sql-tests/inputs/union.sql` | `setop-organization.sql`, `setop-parentheses.sql`, `setop-union.sql` |
+| `core/src/test/resources/sql-tests/inputs/unpivot.sql` | `unpivot-column-aliases.sql`, `unpivot-include-nulls.sql`, `unpivot-multi-aliases.sql`, `unpivot-multi.sql`, `unpivot-single.sql` |
 | `core/src/test/resources/sql-tests/inputs/using-join.sql` | `join-using.sql` |
 | `core/src/test/resources/sql-tests/inputs/variant/named-function-arguments.sql` | `named-arguments-variant.sql` |
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-175 files, 73 upstream sources.
+192 files, 76 upstream sources.
 
 ## Exclusions
 

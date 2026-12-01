@@ -768,11 +768,26 @@ final class SqlExpressions {
         ),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]) |
+      _rowConstructor |
       sqlNode(SqlSyn.parenExpr, [
         singlePart(symbolToken('(')),
         singlePart(defer(() => expression)),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]);
+
+  /// `( item, item, ... )` with two or more items.
+  ///
+  /// The alternatives after the scalar-subquery branch are tried in this
+  /// order: the row constructor needs at least one comma, so `(a)` falls
+  /// through to the parenthesised expression. The lambda lookahead sits above
+  /// this rule, so `(x, y) -> body` stays a lambda.
+  late final SqlGreenParser _rowConstructor = sqlNode(SqlSyn.rowConstructor, [
+    singlePart(symbolToken('(')),
+    singlePart(namedExpressionParser),
+    pairParts(symbolToken(','), namedExpressionParser),
+    manyParts(pairParts(symbolToken(','), namedExpressionParser)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
 
   late final SqlGreenParser _nameOrCall = qualifiedNameParser.flatMap(
     (name) => _callWith(name) | succeed<ParseError, SqlGreen>(name),
@@ -1026,6 +1041,15 @@ final class SqlExpressions {
 
   /// `AS name` or a bare name.
   late final SqlGreenParser aliasParser = asAliasParser | bareAliasParser;
+
+  /// `expression [AS? alias]`.
+  ///
+  /// Used by row-constructor items and pivot aggregates. The alias stays in
+  /// the green tree; a row constructor drops it from the AST.
+  late final SqlGreenParser namedExpressionParser = sqlNode(
+    SqlSyn.namedExpression,
+    [singlePart(defer(() => expression)), optionalPart(aliasParser)],
+  );
 
   // ---- Helpers ----
 

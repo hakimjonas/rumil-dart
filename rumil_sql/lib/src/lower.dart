@@ -28,6 +28,7 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.qualifiedName,
   SqlSyn.starExpr,
   SqlSyn.parenExpr,
+  SqlSyn.rowConstructor,
   SqlSyn.unaryExpr,
   SqlSyn.binaryExpr,
   SqlSyn.isNullExpr,
@@ -264,6 +265,12 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
         groupBy:
             groupBy == null ? const [] : lowerGroupingClause(groupBy, dialect),
       );
+    case SqlSyn.pivotClause:
+      final pivot = _lowerPivot(node, dialect);
+      return pivot == null ? null : SqlPipePivot(pivot);
+    case SqlSyn.unpivotClause:
+      final unpivot = _lowerUnpivot(node, dialect);
+      return unpivot == null ? null : SqlPipeUnpivot(unpivot);
     default:
       return null;
   }
@@ -447,10 +454,22 @@ SqlRelation? _lowerRelation(SqlGreen node, SqlDialect dialect) {
     relation = SqlLateralRelation(relation);
   }
   for (final child in children) {
-    if (syntaxKindOf(child) != SqlSyn.join) continue;
-    final joined = _lowerJoin(child, relation, dialect);
-    if (joined == null) return null;
-    relation = joined;
+    switch (syntaxKindOf(child)) {
+      case SqlSyn.join:
+        final joined = _lowerJoin(child, relation, dialect);
+        if (joined == null) return null;
+        relation = joined;
+      case SqlSyn.pivotClause:
+        final pivot = _lowerPivot(child, dialect);
+        if (pivot == null) return null;
+        relation = SqlPivotRelation(relation, pivot);
+      case SqlSyn.unpivotClause:
+        final unpivot = _lowerUnpivot(child, dialect);
+        if (unpivot == null) return null;
+        relation = SqlUnpivotRelation(relation, unpivot);
+      default:
+        break;
+    }
   }
   return relation;
 }
@@ -792,6 +811,167 @@ SqlExpression? _lowerFirstExpression(
   return null;
 }
 
+/// `(item, item, ...)`; the aliases on the items are dropped.
+SqlExpression? _lowerRowConstructor(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final items = <SqlExpression>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.namedExpression) continue;
+    final expression = _lowerFirstExpression(childrenOf(child), dialect);
+    if (expression == null) return null;
+    items.add(expression);
+  }
+  return items.length < 2 ? null : SqlRowConstructor(items);
+}
+
+/// One `expression [AS? alias]` node, as a select item.
+SqlSelectItem? _lowerNamedExpression(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final expression = _lowerFirstExpression(children, dialect);
+  return expression == null
+      ? null
+      : SqlExpressionItem(expression, _lowerAlias(children));
+}
+
+SqlPivot? _lowerPivot(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final aggregates = <SqlSelectItem>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.namedExpression) continue;
+    final item = _lowerNamedExpression(child, dialect);
+    if (item == null) return null;
+    aggregates.add(item);
+  }
+  final columnNode = firstOfKind(children, SqlSyn.pivotColumn);
+  final forColumns = <SqlName>[];
+  if (columnNode != null) {
+    for (final child in childrenOf(columnNode)) {
+      if (syntaxKindOf(child) != SqlSyn.qualifiedName) continue;
+      final name = _lowerName(child);
+      if (name == null) return null;
+      forColumns.add(name);
+    }
+  }
+  final values = <SqlPivotValue>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.pivotValue) continue;
+    final valueChildren = childrenOf(child);
+    final expression = _lowerFirstExpression(valueChildren, dialect);
+    if (expression == null) return null;
+    values.add(SqlPivotValue(expression, _lowerAlias(valueChildren)));
+  }
+  if (aggregates.isEmpty || forColumns.isEmpty || values.isEmpty) return null;
+  return SqlPivot(
+    aggregates,
+    forColumns,
+    values,
+    alias: _lowerAliasNode(children),
+  );
+}
+
+SqlUnpivot? _lowerUnpivot(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  bool? includeNulls;
+  final nullNode = firstOfKind(children, SqlSyn.unpivotNullClause);
+  if (nullNode != null) {
+    includeNulls = hasKeyword(childrenOf(nullNode), 'include');
+  }
+  final single = firstOfKind(children, SqlSyn.unpivotSingleValueColumnClause);
+  final multi = firstOfKind(children, SqlSyn.unpivotMultiValueColumnClause);
+  final alias = _lowerAliasNode(children);
+  if (single != null) {
+    final singleChildren = childrenOf(single);
+    final valueNode = firstOfKind(singleChildren, SqlSyn.unpivotValueColumn);
+    final nameNode = firstOfKind(singleChildren, SqlSyn.unpivotNameColumn);
+    final value =
+        valueNode == null ? null : _lowerIdentifierNameNode(valueNode);
+    final name = nameNode == null ? null : _lowerIdentifierNameNode(nameNode);
+    if (value == null || name == null) return null;
+    final columns = <SqlUnpivotColumn>[];
+    for (final child in singleChildren) {
+      if (syntaxKindOf(child) != SqlSyn.unpivotColumnAndAlias) continue;
+      final entryChildren = childrenOf(child);
+      final columnNode = firstOfKind(entryChildren, SqlSyn.unpivotColumn);
+      final column = columnNode == null ? null : _lowerNameNode(columnNode);
+      if (column == null) return null;
+      columns.add(SqlUnpivotColumn([column], _lowerAliasNode(entryChildren)));
+    }
+    if (columns.isEmpty) return null;
+    return SqlUnpivot(
+      includeNulls,
+      [
+        SqlName([value]),
+      ],
+      name,
+      columns,
+      alias: alias,
+    );
+  }
+  if (multi != null) {
+    final multiChildren = childrenOf(multi);
+    final valueColumns = <SqlName>[];
+    for (final child in multiChildren) {
+      if (syntaxKindOf(child) != SqlSyn.unpivotValueColumn) continue;
+      final name = _lowerIdentifierNameNode(child);
+      if (name == null) return null;
+      valueColumns.add(SqlName([name]));
+    }
+    final nameNode = firstOfKind(multiChildren, SqlSyn.unpivotNameColumn);
+    final nameColumn =
+        nameNode == null ? null : _lowerIdentifierNameNode(nameNode);
+    if (valueColumns.isEmpty || nameColumn == null) return null;
+    final columns = <SqlUnpivotColumn>[];
+    for (final child in multiChildren) {
+      if (syntaxKindOf(child) != SqlSyn.unpivotColumnSet) continue;
+      final setChildren = childrenOf(child);
+      final names = <SqlName>[];
+      for (final sub in setChildren) {
+        if (syntaxKindOf(sub) != SqlSyn.unpivotColumn) continue;
+        final column = _lowerNameNode(sub);
+        if (column == null) return null;
+        names.add(column);
+      }
+      if (names.isEmpty) return null;
+      columns.add(SqlUnpivotColumn(names, _lowerAliasNode(setChildren)));
+    }
+    if (columns.isEmpty) return null;
+    return SqlUnpivot(
+      includeNulls,
+      valueColumns,
+      nameColumn,
+      columns,
+      alias: alias,
+    );
+  }
+  return null;
+}
+
+/// The decoded name of an `identifierName` child, or null.
+String? _lowerIdentifierNameNode(SqlGreen node) {
+  final nameNode = firstOfKind(childrenOf(node), SqlSyn.identifierName);
+  return nameNode == null ? null : _lowerIdentifierName(nameNode);
+}
+
+/// The dotted name of an `unpivotColumn` or `pivotColumn` entry, or null.
+SqlName? _lowerNameNode(SqlGreen node) {
+  final nameNode = firstOfKind(childrenOf(node), SqlSyn.qualifiedName);
+  return nameNode == null ? null : _lowerName(nameNode);
+}
+
+/// The decoded alias of an `alias` child, using the identifier-lite name when
+/// present.
+String? _lowerAliasNode(List<SqlGreen> children) {
+  final alias = firstOfKind(children, SqlSyn.alias);
+  if (alias == null) return null;
+  final aliasChildren = childrenOf(alias);
+  final nameNode = firstOfKind(aliasChildren, SqlSyn.identifierName);
+  if (nameNode != null) return _lowerIdentifierName(nameNode);
+  final text = firstTextOfKind(aliasChildren, SqlTok.identifier);
+  return text == null ? null : decodeIdentifier(text);
+}
+
 /// Lower one green node to an expression, or null if it is not one.
 SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
   final kind = syntaxKindOf(green);
@@ -820,6 +1000,8 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       return SqlStar(_lowerStarQualifier(green), _lowerExcluded(green));
     case SqlSyn.parenExpr:
       return _lowerFirstExpression(children, dialect);
+    case SqlSyn.rowConstructor:
+      return _lowerRowConstructor(children, dialect);
     case SqlSyn.unaryExpr:
       final operator =
           children.isEmpty ? null : significantText(children.first);
