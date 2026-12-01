@@ -58,6 +58,7 @@ const Map<String, SqlTok> sqlSymbols = {
   '<>': SqlTok.neq,
   '>=': SqlTok.gteq,
   '!=': SqlTok.neq,
+  '!': SqlTok.bang,
   '==': SqlTok.eq,
   '||': SqlTok.concat,
   '::': SqlTok.doubleColon,

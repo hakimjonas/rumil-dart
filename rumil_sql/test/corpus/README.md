@@ -41,6 +41,9 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql`, `row-constructor-lambda.sql` |
 | `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
+| `core/src/test/resources/sql-tests/inputs/ilike-all.sql` | `ilike-all.sql` |
+| `core/src/test/resources/sql-tests/inputs/ilike-any.sql` | `ilike-any.sql` |
+| `core/src/test/resources/sql-tests/inputs/ilike.sql` | `ilike-escape.sql`, `ilike-plain.sql` |
 | `core/src/test/resources/sql-tests/inputs/inline-table.sql` | `inline-table-no-alias.sql`, `inline-table-rows.sql`, `inline-table.sql` |
 | `core/src/test/resources/sql-tests/inputs/inner-join.sql` | `join-inner.sql` |
 | `core/src/test/resources/sql-tests/inputs/intersect-all.sql` | `setop-intersect.sql` |
@@ -48,6 +51,8 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/join-empty-relation.sql` | `join-anti.sql`, `join-full-outer.sql`, `join-left-outer.sql`, `join-right-outer.sql`, `join-semi.sql` |
 | `core/src/test/resources/sql-tests/inputs/join-lateral.sql` | `join-lateral.sql` |
 | `core/src/test/resources/sql-tests/inputs/kllquantiles.sql` | `binary-literal-function.sql` |
+| `core/src/test/resources/sql-tests/inputs/like-all.sql` | `like-all.sql` |
+| `core/src/test/resources/sql-tests/inputs/like-any.sql` | `like-any.sql` |
 | `core/src/test/resources/sql-tests/inputs/limit.sql` | `limit-cast.sql`, `limit-expression.sql`, `limit-negative.sql`, `limit-star.sql` |
 | `core/src/test/resources/sql-tests/inputs/listagg.sql` | `listagg-basic.sql`, `listagg-desc.sql`, `listagg-distinct.sql`, `listagg-nulls-first.sql`, `listagg-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/literals.sql` | `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
@@ -63,10 +68,12 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/percentiles.sql` | `percentiles-frame.sql`, `percentiles-over.sql`, `percentiles-within.sql` |
 | `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `dereference-paren-pipe.sql`, `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-pivot.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-unpivot-include-nulls.sql`, `pipe-unpivot.sql`, `pipe-where-extend.sql`, `window-pipe.sql` |
 | `core/src/test/resources/sql-tests/inputs/pivot.sql` | `pivot-aggregates.sql`, `pivot-basic.sql`, `pivot-struct-values.sql`, `pivot-tuple.sql`, `pivot-value-aliases.sql` |
-| `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/boolean.sql` | `predicate-is-not-false.sql`, `predicate-is-true.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql`, `predicate-having-distinct.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/select_distinct.sql` | `predicate-is-distinct.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part1.sql` | `window-named-definition.sql`, `window-over-name.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part4.sql` | `window-unbounded.sql` |
-| `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql` |
+| `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql`, `predicate-bang.sql` |
 | `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `star-except-qualified.sql`, `star-except.sql` |
 | `core/src/test/resources/sql-tests/inputs/string-functions.sql` | `binary-literal-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-count-bug.sql` | `subquery-exists-select.sql`, `subquery-exists.sql`, `subquery-not-exists.sql` |
@@ -95,7 +102,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-192 files, 76 upstream sources.
+203 files, 84 upstream sources.
 
 ## Exclusions
 

@@ -214,7 +214,22 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlIn) {
     return 1 + astNodes(value.operand) + astNodes(value.values);
   }
-  if (value is SqlLike) return 1 + astNodes(value.operand);
+  if (value is SqlLike) {
+    return 1 +
+        astNodes(value.operand) +
+        astNodes(value.pattern) +
+        (value.escape == null ? 0 : 1);
+  }
+  if (value is SqlQuantifiedLike) {
+    return 1 + astNodes(value.operand) + astNodes(value.values);
+  }
+  if (value is SqlRlike) {
+    return 1 + astNodes(value.operand) + astNodes(value.pattern);
+  }
+  if (value is SqlIsBoolean) return 1 + astNodes(value.operand);
+  if (value is SqlIsDistinctFrom) {
+    return 1 + astNodes(value.operand) + astNodes(value.right);
+  }
   if (value is SqlExists) return 1 + astNodes(value.query);
   if (value is SqlInSubquery) {
     return 1 + astNodes(value.operand) + astNodes(value.query);

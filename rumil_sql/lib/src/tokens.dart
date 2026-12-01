@@ -83,6 +83,9 @@ enum SqlTok {
   /// `!=` or `<>`
   neq,
 
+  /// `!`, the legacy prefix negation. `!=` is one token; a bare `!` is this.
+  bang,
+
   /// `<=>`, the null-safe equality operator.
   nullSafeEq,
 
@@ -347,6 +350,18 @@ enum SqlSyn {
 
   /// `expr [NOT] LIKE pattern`
   likeExpr,
+
+  /// `expr [NOT] LIKE|ILIKE (ANY|SOME|ALL) (value, ...)`
+  quantifiedLikeExpr,
+
+  /// `expr [NOT] RLIKE pattern`
+  rlikeExpr,
+
+  /// `expr IS [NOT] TRUE|FALSE|UNKNOWN`
+  isBooleanExpr,
+
+  /// `expr IS [NOT] DISTINCT FROM right`
+  isDistinctExpr,
 
   /// `CASE ... END`
   caseExpr,

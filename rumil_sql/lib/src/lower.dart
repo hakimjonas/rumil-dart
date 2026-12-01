@@ -35,6 +35,10 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.betweenExpr,
   SqlSyn.inExpr,
   SqlSyn.likeExpr,
+  SqlSyn.quantifiedLikeExpr,
+  SqlSyn.rlikeExpr,
+  SqlSyn.isBooleanExpr,
+  SqlSyn.isDistinctExpr,
   SqlSyn.existsExpr,
   SqlSyn.inSubquery,
   SqlSyn.scalarSubquery,
@@ -1016,6 +1020,20 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       return operand == null
           ? null
           : SqlIsNull(operand, negated: hasKeyword(children, 'not'));
+    case SqlSyn.isBooleanExpr:
+      final operand = _lowerFirstExpression(children, dialect);
+      final value = _booleanValueOf(children);
+      return operand == null || value == null
+          ? null
+          : SqlIsBoolean(operand, value, negated: hasKeyword(children, 'not'));
+    case SqlSyn.isDistinctExpr:
+      final expressions = _lowerExpressions(children, dialect);
+      if (expressions.length < 2) return null;
+      return SqlIsDistinctFrom(
+        expressions[0],
+        expressions[1],
+        negated: hasKeyword(children, 'not'),
+      );
     case SqlSyn.betweenExpr:
       final bounds = _lowerExpressions(children, dialect);
       if (bounds.length < 3) return null;
@@ -1027,7 +1045,7 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       );
     case SqlSyn.inExpr:
       final values = _lowerExpressions(children, dialect);
-      if (values.length < 2) return null;
+      if (values.isEmpty) return null;
       return SqlIn(
         values.first,
         values.sublist(1),
@@ -1052,12 +1070,38 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
       return query == null ? null : SqlScalarSubquery(query);
     case SqlSyn.likeExpr:
-      final operand = _lowerFirstExpression(children, dialect);
-      final pattern = firstTextOfKind(children, SqlTok.string);
-      if (operand == null || pattern == null) return null;
+      final expressions = _lowerExpressions(children, dialect);
+      if (expressions.length < 2) return null;
+      final escapeText = firstTextOfKind(children, SqlTok.string);
       return SqlLike(
-        operand,
-        decodeStringLiteral(pattern),
+        expressions[0],
+        expressions[1],
+        caseInsensitive: hasKeyword(children, 'ilike'),
+        escape: escapeText == null ? null : decodeStringLiteral(escapeText),
+        negated: hasKeyword(children, 'not'),
+      );
+    case SqlSyn.quantifiedLikeExpr:
+      final expressions = _lowerExpressions(children, dialect);
+      if (expressions.isEmpty) return null;
+      final quantifier =
+          hasKeyword(children, 'any')
+              ? SqlQuantifier.any
+              : hasKeyword(children, 'some')
+              ? SqlQuantifier.some
+              : SqlQuantifier.all;
+      return SqlQuantifiedLike(
+        expressions[0],
+        quantifier,
+        expressions.sublist(1),
+        caseInsensitive: hasKeyword(children, 'ilike'),
+        negated: hasKeyword(children, 'not'),
+      );
+    case SqlSyn.rlikeExpr:
+      final expressions = _lowerExpressions(children, dialect);
+      if (expressions.length < 2) return null;
+      return SqlRlike(
+        expressions[0],
+        expressions[1],
         negated: hasKeyword(children, 'not'),
       );
     case SqlSyn.caseExpr:
@@ -1097,6 +1141,20 @@ SqlExpression? _lowerBinary(List<SqlGreen> children, SqlDialect dialect) {
   final operator = significantText(children[1]);
   if (left == null || right == null || operator == null) return null;
   return SqlBinary(canonicalOperator(operator), left, right);
+}
+
+SqlBooleanValue? _booleanValueOf(List<SqlGreen> children) {
+  for (final child in children) {
+    switch (significantText(child)?.toLowerCase()) {
+      case 'true':
+        return SqlBooleanValue.trueValue;
+      case 'false':
+        return SqlBooleanValue.falseValue;
+      case 'unknown':
+        return SqlBooleanValue.unknown;
+    }
+  }
+  return null;
 }
 
 SqlExpression? _lowerCase(List<SqlGreen> children, SqlDialect dialect) {

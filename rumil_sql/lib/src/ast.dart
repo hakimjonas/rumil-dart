@@ -493,6 +493,55 @@ final class SqlIsNull extends SqlExpression {
   String toString() => 'SqlIsNull($operand, negated: $negated)';
 }
 
+/// The boolean literal in an `IS [NOT] TRUE|FALSE|UNKNOWN` test.
+enum SqlBooleanValue {
+  /// `TRUE`.
+  trueValue,
+
+  /// `FALSE`.
+  falseValue,
+
+  /// `UNKNOWN`.
+  unknown,
+}
+
+/// `expr IS [NOT] TRUE|FALSE|UNKNOWN`.
+final class SqlIsBoolean extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// The tested boolean value.
+  final SqlBooleanValue value;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates an IS boolean test.
+  const SqlIsBoolean(this.operand, this.value, {this.negated = false});
+
+  @override
+  String toString() =>
+      'SqlIsBoolean($operand, ${value.name}, negated: $negated)';
+}
+
+/// `expr IS [NOT] DISTINCT FROM right`.
+final class SqlIsDistinctFrom extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// The comparison expression.
+  final SqlExpression right;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates an IS DISTINCT FROM test.
+  const SqlIsDistinctFrom(this.operand, this.right, {this.negated = false});
+
+  @override
+  String toString() => 'SqlIsDistinctFrom($operand, $right, negated: $negated)';
+}
+
 /// `expr [NOT] BETWEEN lower AND upper`.
 final class SqlBetween extends SqlExpression {
   /// The tested expression.
@@ -580,22 +629,95 @@ final class SqlScalarSubquery extends SqlExpression {
   String toString() => 'SqlScalarSubquery($query)';
 }
 
-/// `expr [NOT] LIKE pattern`.
+/// `expr [NOT] LIKE|ILIKE pattern [ESCAPE string]`.
+///
+/// The pattern is any value expression, so it can be a column or an
+/// arithmetic expression, not only a string literal. [caseInsensitive] is
+/// true for `ILIKE`. [escape] is the decoded `ESCAPE` literal, with one
+/// character in practice.
 final class SqlLike extends SqlExpression {
   /// The tested expression.
   final SqlExpression operand;
 
-  /// The pattern literal, unquoted.
-  final String pattern;
+  /// The pattern value.
+  final SqlExpression pattern;
+
+  /// Whether the keyword was `ILIKE`.
+  final bool caseInsensitive;
+
+  /// The decoded `ESCAPE` literal, or null when absent.
+  final String? escape;
 
   /// Whether the test is negated.
   final bool negated;
 
-  /// Creates a LIKE test.
-  const SqlLike(this.operand, this.pattern, {this.negated = false});
+  /// Creates a LIKE or ILIKE test.
+  const SqlLike(
+    this.operand,
+    this.pattern, {
+    this.caseInsensitive = false,
+    this.escape,
+    this.negated = false,
+  });
 
   @override
-  String toString() => 'SqlLike($operand, "$pattern", negated: $negated)';
+  String toString() =>
+      'SqlLike($operand, $pattern'
+      '${caseInsensitive ? ', ilike' : ''}'
+      '${escape == null ? '' : ', escape: "$escape"'}'
+      ', negated: $negated)';
+}
+
+/// `expr [NOT] LIKE|ILIKE (ANY|SOME|ALL) (value, ...)`.
+final class SqlQuantifiedLike extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// Whether the keyword was `ILIKE`.
+  final bool caseInsensitive;
+
+  /// The quantifier: [SqlQuantifier.any], [SqlQuantifier.some], or
+  /// [SqlQuantifier.all].
+  final SqlQuantifier quantifier;
+
+  /// The listed patterns. Empty for the `()` form.
+  final List<SqlExpression> values;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates a quantified LIKE or ILIKE test.
+  const SqlQuantifiedLike(
+    this.operand,
+    this.quantifier,
+    this.values, {
+    this.caseInsensitive = false,
+    this.negated = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlQuantifiedLike($operand, '
+      '${caseInsensitive ? 'ilike' : 'like'} ${quantifier.name} $values'
+      ', negated: $negated)';
+}
+
+/// `expr [NOT] RLIKE pattern`.
+final class SqlRlike extends SqlExpression {
+  /// The tested expression.
+  final SqlExpression operand;
+
+  /// The pattern value.
+  final SqlExpression pattern;
+
+  /// Whether the test is negated.
+  final bool negated;
+
+  /// Creates an RLIKE test.
+  const SqlRlike(this.operand, this.pattern, {this.negated = false});
+
+  @override
+  String toString() => 'SqlRlike($operand, $pattern, negated: $negated)';
 }
 
 /// `CASE WHEN condition THEN result ... [ELSE result] END`.
@@ -893,6 +1015,12 @@ enum SqlQuantifier {
 
   /// `SELECT DISTINCT`.
   distinct,
+
+  /// `ANY` in a quantified predicate. `SELECT` never produces this value.
+  any,
+
+  /// `SOME` in a quantified predicate. `SELECT` never produces this value.
+  some,
 }
 
 /// The null ordering on a sort key.

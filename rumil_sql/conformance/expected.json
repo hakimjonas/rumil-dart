@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 11474,
-        "partial": 897,
+        "success": 11602,
+        "partial": 769,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 11474,
-      "partial": 897,
+      "success": 11602,
+      "partial": 769,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,7 +82,7 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 897,
+      "total": 769,
       "top": [
         {
           "boundary": "end of input",
@@ -90,19 +90,19 @@
         },
         {
           "boundary": "skipped region",
-          "count": 210
+          "count": 147
         },
         {
           "boundary": ",",
-          "count": 100
-        },
-        {
-          "boundary": ")",
           "count": 55
         },
         {
+          "boundary": ")",
+          "count": 54
+        },
+        {
           "boundary": "from",
-          "count": 46
+          "count": 31
         },
         {
           "boundary": "using",
@@ -117,22 +117,22 @@
           "count": 11
         },
         {
-          "boundary": "when",
-          "count": 10
+          "boundary": "group",
+          "count": 7
         },
         {
-          "boundary": "group",
+          "boundary": "qualify",
           "count": 7
         }
       ],
-      "other": 35
+      "other": 34
     },
     "partialReasons": {
-      "total": 897,
+      "total": 769,
       "top": [
         {
           "label": "selectItem: expression",
-          "count": 208
+          "count": 133
         },
         {
           "label": "selectItem: )",
@@ -153,10 +153,6 @@
         {
           "label": "relation: )",
           "count": 68
-        },
-        {
-          "label": "whereClause: expression",
-          "count": 60
         },
         {
           "label": "relation: relation",
@@ -187,11 +183,15 @@
           "count": 9
         },
         {
+          "label": "whereClause: expression",
+          "count": 8
+        },
+        {
           "label": "orderByClause: )",
           "count": 6
         }
       ],
-      "other": 16,
+      "other": 15,
       "endOfInputTotal": 378,
       "endOfInputByConstruct": [
         {
@@ -241,7 +241,7 @@
       ]
     },
     "partialCauses": {
-      "total": 897,
+      "total": 769,
       "top": [
         {
           "cause": "interval",
@@ -256,16 +256,8 @@
           "count": 62
         },
         {
-          "cause": "predicate",
-          "count": 57
-        },
-        {
           "cause": "EXTRACT",
           "count": 52
-        },
-        {
-          "cause": "ILIKE",
-          "count": 48
         },
         {
           "cause": "identifier offset",
@@ -274,10 +266,6 @@
         {
           "cause": "symbol :",
           "count": 43
-        },
-        {
-          "cause": "literal",
-          "count": 40
         },
         {
           "cause": "inline table",
@@ -302,9 +290,21 @@
         {
           "cause": "identifier as",
           "count": 23
+        },
+        {
+          "cause": "subscript",
+          "count": 17
+        },
+        {
+          "cause": "tablesample",
+          "count": 15
+        },
+        {
+          "cause": "case",
+          "count": 14
         }
       ],
-      "other": 229
+      "other": 200
     },
     "endOfInputByCause": {
       "total": 378,
@@ -463,9 +463,9 @@
     "matches": 16551,
     "alignment": {
       "matched": 16551,
-      "labelled": 16549,
+      "labelled": 16544,
       "configVariants": {
-        "total": 2,
+        "total": 7,
         "statements": [
           {
             "file": "pipe-operators.sql",
@@ -480,6 +480,41 @@
             "class": "select",
             "statement": "\n\n-- Try to use single pipe for SELECT - should fail with parse error.\ntable t\n| select x, y",
             "reason": "singleCharacterPipeOperator.enabled=false"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 89,
+            "class": "select",
+            "statement": "\nselect 1 ! between 0 and 2",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 90,
+            "class": "select",
+            "statement": "\nselect 1 ! in (3, 4)",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 91,
+            "class": "select",
+            "statement": "\nselect 'hello' ! like 'world'",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 92,
+            "class": "select",
+            "statement": "\nselect 1 is ! null",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 93,
+            "class": "select",
+            "statement": "\nselect false is ! true",
+            "reason": "bangEqualsNot=true"
           }
         ]
       },
@@ -626,14 +661,14 @@
     },
     "byClass": {
       "select": {
-        "total": 12373,
-        "sparkAccepted": 12161,
+        "total": 12368,
+        "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 11472,
+        "trueAccept": 11600,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 689,
-        "parity": 0.944314232603249
+        "falseReject": 556,
+        "parity": 0.955045278137128
       },
       "with": {
         "total": 272,
@@ -697,19 +732,19 @@
       }
     },
     "overall": {
-      "total": 16549,
-      "sparkAccepted": 16277,
+      "total": 16544,
+      "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 11472,
+      "trueAccept": 11600,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4805,
-      "parity": 0.7096501299172155
+      "falseReject": 4672,
+      "parity": 0.7176015473887815
     },
     "composition": {
       "accepted": {
         "data-or-empty": 3571,
-        "data": 9621,
+        "data": 9616,
         "analysis-exception": 2364,
         "other-exception": 691,
         "plan": 30
@@ -1143,19 +1178,19 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 71,
+        "tested": 73,
         "implemented": 4,
-        "partial": 20,
-        "missing": 189,
+        "partial": 19,
+        "missing": 188,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 61,
+          "tested": 63,
           "implemented": 3,
-          "partial": 19,
-          "missing": 63
+          "partial": 18,
+          "missing": 62
         },
         "with": {
           "rules": 20,
@@ -1166,38 +1201,38 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 62,
+          "tested": 64,
           "implemented": 3,
-          "partial": 19,
-          "missing": 116
+          "partial": 18,
+          "missing": 115
         },
         "dml": {
           "rules": 164,
-          "tested": 61,
+          "tested": 63,
           "implemented": 3,
-          "partial": 19,
-          "missing": 81
+          "partial": 18,
+          "missing": 80
         },
         "set": {
           "rules": 146,
-          "tested": 61,
+          "tested": 63,
           "implemented": 3,
-          "partial": 19,
-          "missing": 63
+          "partial": 18,
+          "missing": 62
         },
         "describe": {
           "rules": 150,
-          "tested": 61,
+          "tested": 63,
           "implemented": 3,
-          "partial": 19,
-          "missing": 67
+          "partial": 18,
+          "missing": 66
         },
         "other": {
           "rules": 250,
-          "tested": 63,
+          "tested": 65,
           "implemented": 4,
-          "partial": 20,
-          "missing": 163
+          "partial": 19,
+          "missing": 162
         }
       }
     },
@@ -1206,10 +1241,10 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 260,
-        "implemented": 214,
+        "tested": 265,
+        "implemented": 210,
         "partial": 2,
-        "missing": 6,
+        "missing": 5,
         "out-of-scope": 0
       }
     }

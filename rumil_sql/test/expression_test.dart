@@ -123,9 +123,12 @@ void main() {
       expect(node.negated, isTrue);
     });
 
-    test('like keeps the decoded pattern', () {
+    test('like keeps the pattern expression', () {
       final node = expression("a NOT LIKE 'x%'") as SqlLike;
-      expect(node.pattern, 'x%');
+      expect(node.pattern, isA<SqlString>());
+      expect((node.pattern as SqlString).value, 'x%');
+      expect(node.caseInsensitive, isFalse);
+      expect(node.escape, isNull);
       expect(node.negated, isTrue);
     });
 

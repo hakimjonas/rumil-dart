@@ -414,6 +414,37 @@ FileAlignment alignFile(
   );
 }
 
+/// Whether [source] contains a bare `!` outside quotes and comments.
+///
+/// `!=` is one token and is not a bang. This is used only inside a
+/// `spark.sql.legacy.bangEqualsNot=true` region, where every bare `!` is the
+/// infix spelling; the exclusion-count assertion pins the five statements.
+bool _containsBang(String source) {
+  var i = 0;
+  while (i < source.length) {
+    final char = source[i];
+    if (char == "'" || char == '"' || char == '`') {
+      i = _quotedEnd(source, i, char);
+      continue;
+    }
+    if (char == '-' && i + 1 < source.length && source[i + 1] == '-') {
+      final end = source.indexOf('\n', i);
+      i = end == -1 ? source.length : end + 1;
+      continue;
+    }
+    if (char == '/' && i + 1 < source.length && source[i + 1] == '*') {
+      final end = source.indexOf('*/', i + 2);
+      i = end == -1 ? source.length : end + 2;
+      continue;
+    }
+    if (char == '!' && (i + 1 >= source.length || source[i + 1] != '=')) {
+      return true;
+    }
+    i++;
+  }
+  return false;
+}
+
 bool _containsSingleCharacterPipe(String source) {
   var i = 0;
   while (i < source.length) {
@@ -840,12 +871,16 @@ Future<OracleReport?> _run() async {
   final perStatement = StringBuffer();
   final excludedConfigVariants = <Map<String, Object?>>[];
   var singlePipeEnabled = true;
+  var bangEqualsNot = false;
+  var pipeExclusions = 0;
+  var bangExclusions = 0;
   String? currentFile;
 
   for (final match in matches) {
     if (match.statement.file != currentFile) {
       currentFile = match.statement.file;
       singlePipeEnabled = true;
+      bangEqualsNot = false;
     }
     final text = match.statement.text;
     final toggle = RegExp(
@@ -855,12 +890,39 @@ Future<OracleReport?> _run() async {
     if (toggle != null) {
       singlePipeEnabled = toggle.group(1)!.toLowerCase() == 'true';
     } else if (!singlePipeEnabled && _containsSingleCharacterPipe(text)) {
+      pipeExclusions++;
       excludedConfigVariants.add({
         'file': match.statement.file,
         'index': match.statement.index,
         'class': match.statement.kind.label,
         'statement': _preview(text),
         'reason': 'singleCharacterPipeOperator.enabled=false',
+      });
+      perStatement.writeln(
+        jsonEncode({
+          'file': match.statement.file,
+          'index': match.statement.index,
+          'class': match.statement.kind.label,
+          'label': 'config-variant',
+          'ours': 'excluded',
+        }),
+      );
+      continue;
+    }
+    final bangToggle = RegExp(
+      r'set\s+spark\.sql\.legacy\.bangEqualsNot\s*=\s*(true|false)',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (bangToggle != null) {
+      bangEqualsNot = bangToggle.group(1)!.toLowerCase() == 'true';
+    } else if (bangEqualsNot && _containsBang(text)) {
+      bangExclusions++;
+      excludedConfigVariants.add({
+        'file': match.statement.file,
+        'index': match.statement.index,
+        'class': match.statement.kind.label,
+        'statement': _preview(text),
+        'reason': 'bangEqualsNot=true',
       });
       perStatement.writeln(
         jsonEncode({
@@ -944,10 +1006,17 @@ Future<OracleReport?> _run() async {
       }
     }
   }
-  if (excludedConfigVariants.length != 2) {
+  if (pipeExclusions != 2) {
     stderr.writeln(
       'expected exactly 2 single-character-pipe config-region exclusions, '
-      'found ${excludedConfigVariants.length}',
+      'found $pipeExclusions',
+    );
+    return null;
+  }
+  if (bangExclusions != 5) {
+    stderr.writeln(
+      'expected exactly 5 bangEqualsNot config-region exclusions, '
+      'found $bangExclusions',
     );
     return null;
   }

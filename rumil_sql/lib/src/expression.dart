@@ -147,6 +147,12 @@ final class SqlExpressions {
             (pair) =>
                 GreenTree<SqlTok, SqlSyn>(SqlSyn.unaryExpr, [pair.$1, pair.$2]),
           ) |
+      symbolToken('!')
+          .zip(defer<ParseError, SqlGreen>(() => _not))
+          .map<SqlGreen>(
+            (pair) =>
+                GreenTree<SqlTok, SqlSyn>(SqlSyn.unaryExpr, [pair.$1, pair.$2]),
+          ) |
       _exists |
       _predicate;
 
@@ -167,7 +173,11 @@ final class SqlExpressions {
   );
 
   late final Parser<ParseError, SqlPredicateBuilder> _predicateTail =
-      _isNullTail | _negatedTail | _plainTail;
+      _isNullTail |
+      _isBooleanTail |
+      _isDistinctTail |
+      _negatedTail |
+      _plainTail;
 
   late final Parser<ParseError, SqlPredicateBuilder> _isNullTail = _keyword(
     'is',
@@ -182,6 +192,48 @@ final class SqlExpressions {
           nullToken,
         ]);
   });
+
+  /// `IS [NOT] TRUE|FALSE|UNKNOWN`.
+  late final Parser<ParseError, SqlPredicateBuilder> _isBooleanTail = _keyword(
+    'is',
+  ).flatMap(
+    (isToken) => _keyword('not').optional.flatMap(
+      (notToken) => _booleanValueKeyword.map(
+        (valueToken) =>
+            (SqlGreen operand, SqlGreen? ignored) => GreenTree<SqlTok, SqlSyn>(
+              SqlSyn.isBooleanExpr,
+              [operand, isToken, if (notToken != null) notToken, valueToken],
+            ),
+      ),
+    ),
+  );
+
+  late final SqlGreenParser _booleanValueKeyword =
+      _keyword('true') | _keyword('false') | _keyword('unknown');
+
+  /// `IS [NOT] DISTINCT FROM right`.
+  late final Parser<ParseError, SqlPredicateBuilder> _isDistinctTail = _keyword(
+    'is',
+  ).flatMap(
+    (isToken) => _keyword('not').optional.flatMap(
+      (notToken) => _keyword('distinct').flatMap(
+        (distinctToken) => _keyword('from').flatMap(
+          (fromToken) => defer<ParseError, SqlGreen>(() => _comparison).map(
+            (right) =>
+                (SqlGreen operand, SqlGreen? ignored) =>
+                    GreenTree<SqlTok, SqlSyn>(SqlSyn.isDistinctExpr, [
+                      operand,
+                      isToken,
+                      if (notToken != null) notToken,
+                      distinctToken,
+                      fromToken,
+                      right,
+                    ]),
+          ),
+        ),
+      ),
+    ),
+  );
 
   late final Parser<ParseError, SqlPredicateBuilder> _negatedTail = _keyword(
     'not',
@@ -198,7 +250,7 @@ final class SqlExpressions {
       );
 
   late final Parser<ParseError, SqlPredicateBuilder> _plainBody =
-      _betweenBody | _inBody | _likeBody;
+      _betweenBody | _inBody | _rlikeBody | _likeBody;
 
   late final Parser<ParseError, SqlPredicateBuilder> _betweenBody = _keyword(
     'between',
@@ -225,7 +277,19 @@ final class SqlExpressions {
     'in',
   ).flatMap(
     (inToken) => symbolToken('(').flatMap(
-      (open) => _inSubqueryBody(inToken, open) | _inListBody(inToken, open),
+      (open) =>
+          _inSubqueryBody(inToken, open) |
+          _predicateValueList.map(
+            (parts) =>
+                (SqlGreen operand, SqlGreen? notKeyword) =>
+                    GreenTree<SqlTok, SqlSyn>(SqlSyn.inExpr, [
+                      operand,
+                      if (notKeyword != null) notKeyword,
+                      inToken,
+                      open,
+                      ...parts,
+                    ]),
+          ),
     ),
   );
 
@@ -252,35 +316,102 @@ final class SqlExpressions {
             ),
   );
 
-  Parser<ParseError, SqlPredicateBuilder> _inListBody(
-    SqlGreen inToken,
-    SqlGreen open,
-  ) => greenSeq([
-    singlePart(defer(() => expression)),
-    manyParts(pairParts(symbolToken(','), defer(() => expression))),
-  ]).flatMap(
-    (items) => expectToken(SqlTok.rparen, symbolToken(')')).map(
-      (close) =>
-          (SqlGreen operand, SqlGreen? notKeyword) =>
-              GreenTree<SqlTok, SqlSyn>(SqlSyn.inExpr, [
-                operand,
-                if (notKeyword != null) notKeyword,
-                inToken,
-                open,
-                ...items,
-                close,
-              ]),
+  /// `[NOT] LIKE|ILIKE pattern [ESCAPE string]`, or a quantified list.
+  late final Parser<ParseError, SqlPredicateBuilder> _likeBody =
+      (_keyword('like') | _keyword('ilike')).flatMap(
+        (keywordToken) => _likeQuantifierAhead.flatMap(
+          (quantified) =>
+              quantified
+                  ? _quantifiedLikeBody(keywordToken)
+                  : _plainLikeBody(keywordToken),
+        ),
+      );
+
+  /// Whether `(ANY|SOME|ALL) (` follows. A column named `all` without a
+  /// following `(` stays the plain pattern.
+  late final Parser<ParseError, bool> _likeQuantifierAhead =
+      (triviaRun
+          .thenSkip(_keyword('any') | _keyword('some') | _keyword('all'))
+          .thenSkip(symbolToken('('))
+          .lookAhead
+          .map((_) => true)) |
+      succeed<ParseError, bool>(false);
+
+  late final SqlGreenParser _likeQuantifier =
+      _keyword('any') | _keyword('some') | _keyword('all');
+
+  /// `(ANY|SOME|ALL) (expr, ...)`.
+  Parser<ParseError, SqlPredicateBuilder> _quantifiedLikeBody(
+    SqlGreen keywordToken,
+  ) => _likeQuantifier.flatMap(
+    (quantifierToken) => symbolToken('(').flatMap(
+      (open) => _predicateValueList.map(
+        (parts) =>
+            (SqlGreen operand, SqlGreen? notKeyword) =>
+                GreenTree<SqlTok, SqlSyn>(SqlSyn.quantifiedLikeExpr, [
+                  operand,
+                  if (notKeyword != null) notKeyword,
+                  keywordToken,
+                  quantifierToken,
+                  open,
+                  ...parts,
+                ]),
+      ),
     ),
   );
 
-  late final Parser<ParseError, SqlPredicateBuilder> _likeBody = _keyword(
-    'like',
+  /// `expr (',' expr)* )`. The close token is the last element.
+  ///
+  /// Spark admits an empty list in the grammar but rejects it at parse time
+  /// (`INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE` for `IN ()` and
+  /// `_LEGACY_ERROR_TEMP_0064` for the empty quantified list), and the pinned
+  /// corpus labels the forms as parser rejections. The parser rejects them too.
+  late final Parser<ParseError, List<SqlGreen>> _predicateValueList = greenSeq([
+    singlePart(defer(() => expression)),
+    manyParts(pairParts(symbolToken(','), defer(() => expression))),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// `pattern [ESCAPE string]`.
+  ///
+  /// The escape literal must decode to exactly one character. The pinned
+  /// parser suite rejects `''`, `'##'`, and `'"/'`, so the parser does too.
+  Parser<ParseError, SqlPredicateBuilder> _plainLikeBody(
+    SqlGreen keywordToken,
+  ) => defer<ParseError, SqlGreen>(() => _comparison).flatMap(
+    (pattern) =>
+        _keyword('escape').zip(stringToken()).optional.flatMap((escape) {
+          if (escape != null) {
+            final raw = significantText(escape.$2) ?? '';
+            if (sqlStringValue(raw).runes.length != 1) {
+              return failure<ParseError, SqlPredicateBuilder>(
+                CustomError('escape must be one character', Location.zero),
+              ).expect('one-character escape');
+            }
+          }
+          return succeed<ParseError, SqlPredicateBuilder>(
+            (SqlGreen operand, SqlGreen? notKeyword) =>
+                GreenTree<SqlTok, SqlSyn>(SqlSyn.likeExpr, [
+                  operand,
+                  if (notKeyword != null) notKeyword,
+                  keywordToken,
+                  pattern,
+                  if (escape != null) escape.$1,
+                  if (escape != null) escape.$2,
+                ]),
+          );
+        }),
+  );
+
+  /// `[NOT] RLIKE pattern`.
+  late final Parser<ParseError, SqlPredicateBuilder> _rlikeBody = _keyword(
+    'rlike',
   ).flatMap(
-    (likeToken) => stringToken().map(
+    (rlikeToken) => defer<ParseError, SqlGreen>(() => _comparison).map(
       (pattern) =>
           (SqlGreen operand, SqlGreen? notKeyword) => GreenTree<SqlTok, SqlSyn>(
-            SqlSyn.likeExpr,
-            [operand, if (notKeyword != null) notKeyword, likeToken, pattern],
+            SqlSyn.rlikeExpr,
+            [operand, if (notKeyword != null) notKeyword, rlikeToken, pattern],
           ),
     ),
   );

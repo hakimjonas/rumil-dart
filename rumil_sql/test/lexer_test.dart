@@ -344,6 +344,24 @@ void main() {
       expect(tokenizeSql('a # b'), isA<Failure<ParseError, List<SqlToken>>>());
     });
 
+    test('a bare bang is one token and != stays one token', () {
+      expect(kindsOf('!a'), [SqlTok.bang, SqlTok.identifier]);
+      expect(kindsOf('a != b'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.neq,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+      expect(kindsOf('a ! b'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.bang,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+    });
+
     test('brackets are single-character tokens', () {
       expect(kindsOf('a[0]'), [
         SqlTok.identifier,

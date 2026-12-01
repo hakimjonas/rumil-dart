@@ -105,7 +105,7 @@ void main() {
 
   test('ILIKE is named as a cause', () {
     expect(
-      causeFor("select company from t where company ILIKE ALL ('%x%')"),
+      causeFor("select company from t where company ILIKE ALL ('%x%',)"),
       'ILIKE',
     );
   });
