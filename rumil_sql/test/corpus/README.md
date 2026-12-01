@@ -36,6 +36,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/group-by-ordinal.sql` | `group-by-negative.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-cube.sql`, `group-by-ordinal-order.sql`, `group-by-ordinal.sql` |
 | `core/src/test/resources/sql-tests/inputs/grouping_set.sql` | `grouping-set-empty.sql` |
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
+| `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql` |
 | `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `window-identifier-def.sql`, `window-identifier-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/inline-table.sql` | `inline-table-no-alias.sql`, `inline-table-rows.sql`, `inline-table.sql` |
 | `core/src/test/resources/sql-tests/inputs/inner-join.sql` | `join-inner.sql` |
@@ -49,6 +50,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/literals.sql` | `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
 | `core/src/test/resources/sql-tests/inputs/misc-functions.sql` | `binary-literal-typeof.sql` |
 | `core/src/test/resources/sql-tests/inputs/mode.sql` | `mode-named-window.sql`, `mode-within.sql` |
+| `core/src/test/resources/sql-tests/inputs/named-function-arguments.sql` | `named-arguments-mask.sql` |
 | `core/src/test/resources/sql-tests/inputs/natural-join.sql` | `join-natural.sql` |
 | `core/src/test/resources/sql-tests/inputs/null-handling.sql` | `aggregates-multi.sql`, `case-mixed.sql`, `case-not-and.sql`, `distinct-select.sql`, `where-or.sql` |
 | `core/src/test/resources/sql-tests/inputs/operators.sql` | `division-by-null.sql`, `division.sql`, `unary-and-precedence.sql`, `unary-nested-minus.sql` |
@@ -77,13 +79,16 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/timestamp-ltz.sql` | `typed-timestamp-ltz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp-ntz.sql` | `typed-timestamp-ntz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp.sql` | `typed-timestamp.sql` |
+| `core/src/test/resources/sql-tests/inputs/typeCoercion/native/mapZipWith.sql` | `map-zip-with-three-params.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/windowFrameCoercion.sql` | `window-type-coercion.sql` |
+| `core/src/test/resources/sql-tests/inputs/udtf/udtf.sql` | `named-arguments-udtf-duplicate.sql` |
 | `core/src/test/resources/sql-tests/inputs/union.sql` | `setop-organization.sql`, `setop-parentheses.sql`, `setop-union.sql` |
 | `core/src/test/resources/sql-tests/inputs/using-join.sql` | `join-using.sql` |
+| `core/src/test/resources/sql-tests/inputs/variant/named-function-arguments.sql` | `named-arguments-variant.sql` |
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-154 files, 64 upstream sources.
+163 files, 69 upstream sources.
 
 ## Exclusions
 

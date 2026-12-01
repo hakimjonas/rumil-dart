@@ -38,3 +38,20 @@ extension QueryTestView on SqlQuery {
 
 /// The body of a parsed query as a SELECT.
 SqlSelect selectOf(SqlParsed parsed) => parsed.ast!.select;
+
+/// Parse [source] and assert a rejection with at least one located error.
+void expectRejected(String source) {
+  final result = parseSql(source);
+  expect(result, isNot(isA<Success<ParseError, SqlParsed>>()), reason: source);
+  final errors = switch (result) {
+    Failure(:final errorThunk) => errorThunk(),
+    Partial(:final errorThunk) => errorThunk(),
+    _ => const <ParseError>[],
+  };
+  expect(errors, isNotEmpty, reason: source);
+  expect(
+    errors.any((error) => error.location.offset > 0),
+    isTrue,
+    reason: 'the rejection must be located: $source',
+  );
+}

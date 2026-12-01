@@ -539,16 +539,34 @@ final class SqlGrammar {
 
   /// A table-valued function call with an optional alias.
   late final SqlGreenParser _tableFunction = sqlNode(SqlSyn.tableFunction, [
-    singlePart(expressions.qualifiedNameParser),
+    singlePart(_tableFunctionName),
     singlePart(symbolToken('(')),
     optionalPart(
       sqlNode(SqlSyn.functionArgs, [
-        optionalListPart(expressions.expressionListParser),
+        optionalListPart(expressions.functionArgumentListParser),
       ]),
     ),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
     optionalPart(tableAliasParser),
   ]);
+
+  /// A table-function name.
+  ///
+  /// `VALUES` is not a table-function name. When it is followed by `(`, it is
+  /// an inline table; a failed inline-table validation must fail the relation
+  /// rather than fall through to a table function named `VALUES`.
+  late final SqlGreenParser _tableFunctionName = expressions.qualifiedNameParser
+      .flatMap((name) {
+        final parts = _greenChildren(name);
+        if (parts.isNotEmpty &&
+            _identifierCount(name) == 1 &&
+            significantText(parts.first)?.toLowerCase() == 'values') {
+          return failure<ParseError, SqlGreen>(
+            CustomError('table function name', Location.zero),
+          );
+        }
+        return succeed<ParseError, SqlGreen>(name);
+      });
 
   /// `LK? JOIN LATERAL? relationPrimary [joinCriteria]`
   late final SqlGreenParser joinRelation = sqlNode(SqlSyn.join, [

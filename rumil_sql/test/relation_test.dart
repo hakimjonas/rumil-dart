@@ -182,6 +182,29 @@ void main() {
       expect(inline.rows[0], hasLength(1));
       expect(inline.alias, isNull);
     });
+
+    test('a valid string-to-integer cast parses', () {
+      final inline =
+          onlyRelation("SELECT * FROM VALUES(3, (cast('3' as int)))")
+              as SqlInlineTable;
+      expect(inline.rows.single, hasLength(2));
+      expect(inline.rows.single.last, isA<SqlCast>());
+    });
+
+    test(
+      'an eager invalid cast rejects instead of becoming a table function',
+      () {
+        expectRejected("SELECT * FROM VALUES(3, (cast('nan' as int)))");
+        expectRejected(
+          "SELECT * FROM (VALUES(3, (cast('nan' as int)))) t(a, b)",
+        );
+        expectRejected(
+          'SELECT a, b, SUM(b) OVER(ORDER BY A ROWS BETWEEN 1 PRECEDING '
+          'AND CURRENT ROW) FROM (VALUES(1,1),(2,2),(3,(cast(\'nan\' as int))),'
+          '(4,3),(5,4)) t(a,b)',
+        );
+      },
+    );
   });
 
   group('table functions', () {
@@ -199,6 +222,43 @@ void main() {
       expect(function.arguments, hasLength(2));
       expect(function.alias!.name, 't');
       expect(function.alias!.columns, ['i']);
+    });
+
+    test('named, positional, and lambda arguments mix', () {
+      final function =
+          onlyRelation('SELECT * FROM range(1, n => 2, x -> x + 1)')
+              as SqlTableFunction;
+      expect(function.arguments, hasLength(3));
+      expect(function.arguments[0], isA<SqlNumber>());
+      expect(function.arguments[1], isA<SqlNamedArgument>());
+      expect(function.arguments[2], isA<SqlLambda>());
+    });
+
+    test('a named table-function argument', () {
+      final function =
+          onlyRelation(
+                "SELECT * FROM variant_explode(input => parse_json('[]'))",
+              )
+              as SqlTableFunction;
+      final named = function.arguments.single as SqlNamedArgument;
+      expect(named.name, 'input');
+      expect(named.value, isA<SqlFunctionCall>());
+    });
+
+    test('duplicate named-argument keys parse', () {
+      final function =
+          onlyRelation(
+                'SELECT * FROM UDTFForwardStateFromAnalyzeWithKwargs('
+                'argument => 1, argument => 2)',
+              )
+              as SqlTableFunction;
+      expect(
+        [
+          for (final argument in function.arguments)
+            (argument as SqlNamedArgument).name,
+        ],
+        ['argument', 'argument'],
+      );
     });
   });
 

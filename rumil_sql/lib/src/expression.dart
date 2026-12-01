@@ -477,6 +477,7 @@ final class SqlExpressions {
       _intervalLiteral |
       _caseExpression |
       _castExpression |
+      _lambda |
       _parenExpression |
       _nameOrCall;
 
@@ -627,6 +628,92 @@ final class SqlExpressions {
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
+  /// `x -> body`.
+  late final SqlGreenParser _singleParameterLambda = identifierNameParser
+      .flatMap(
+        (parameter) => symbolToken('->').flatMap(
+          (arrow) => defer<ParseError, SqlGreen>(() => expression).map(
+            (body) => GreenTree<SqlTok, SqlSyn>(SqlSyn.lambda, [
+              parameter,
+              arrow,
+              body,
+            ]),
+          ),
+        ),
+      );
+
+  /// `(x, y, ...) -> body`, with at least two parameters.
+  ///
+  /// The lookahead requires the closing `)` and `->`, so the form cannot
+  /// consume a parenthesised expression. The one-parameter `(x) -> body`
+  /// spelling is not in the grammar and rejects.
+  late final Parser<ParseError, List<SqlGreen>> _multiParameterLambdaAhead =
+      greenSeq([
+        singlePart(symbolToken('(')),
+        singlePart(identifierNameParser),
+        singlePart(symbolToken(',')),
+        singlePart(identifierNameParser),
+        manyParts(pairParts(symbolToken(','), identifierNameParser)),
+        singlePart(symbolToken(')')),
+        singlePart(symbolToken('->')),
+      ]).lookAhead;
+
+  late final SqlGreenParser _multiParameterLambda = _multiParameterLambdaAhead
+      .flatMap(
+        (_) => sqlNode(SqlSyn.lambda, [
+          singlePart(symbolToken('(')),
+          singlePart(identifierNameParser),
+          manyParts(pairParts(symbolToken(','), identifierNameParser)),
+          singlePart(symbolToken(')')),
+          singlePart(symbolToken('->')),
+          singlePart(defer<ParseError, SqlGreen>(() => expression)),
+        ]),
+      );
+
+  late final SqlGreenParser _lambda =
+      _multiParameterLambda | _singleParameterLambda;
+
+  /// An identifier in an identifier-lite position: a lambda parameter or a
+  /// named-argument key. The `IDENTIFIER('...')` form must resolve to one
+  /// part.
+  late final SqlGreenParser identifierNameParser =
+      _identifierLiteralName |
+      sqlNode(SqlSyn.identifierName, [singlePart(identifierToken())]);
+
+  late final SqlGreenParser _identifierLiteralName =
+      sqlNode(SqlSyn.identifierName, [
+        singlePart(_keyword('identifier')),
+        singlePart(symbolToken('(')),
+        singlePart(stringToken()),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]).flatMap((green) {
+        final raw = _firstTokenText(green, SqlTok.string);
+        return _validated(
+          green,
+          raw == null
+              ? 'identifier name requires a literal'
+              : validateSingleIdentifierLiteral(sqlStringValue(raw)),
+        );
+      });
+
+  /// `name => value`.
+  late final SqlGreenParser _namedArgument = sqlNode(SqlSyn.namedArgument, [
+    singlePart(identifierNameParser),
+    singlePart(symbolToken('=>')),
+    singlePart(defer<ParseError, SqlGreen>(() => expression)),
+  ]);
+
+  /// One function or table-function argument: a named argument or an
+  /// expression.
+  late final SqlGreenParser functionArgumentParser =
+      _namedArgument | defer<ParseError, SqlGreen>(() => expression);
+
+  /// `argument, argument, ...`
+  late final SqlGreenListParser functionArgumentListParser = greenSeq([
+    singlePart(functionArgumentParser),
+    manyParts(pairParts(symbolToken(','), functionArgumentParser)),
+  ]);
+
   late final SqlGreenParser _parenExpression =
       sqlNode(SqlSyn.scalarSubquery, [
         singlePart(symbolToken('(')),
@@ -698,8 +785,8 @@ final class SqlExpressions {
       );
 
   late final SqlGreenListParser _argumentList = greenSeq([
-    singlePart(defer(() => expression)),
-    manyParts(pairParts(symbolToken(','), recovering(defer(() => expression)))),
+    singlePart(functionArgumentParser),
+    manyParts(pairParts(symbolToken(','), recovering(functionArgumentParser))),
   ]);
 
   /// `*` or `qualifier.*`, with an optional `EXCEPT (...)` clause.

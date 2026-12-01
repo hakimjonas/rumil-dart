@@ -40,6 +40,7 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.caseExpr,
   SqlSyn.castExpr,
   SqlSyn.collateExpr,
+  SqlSyn.lambda,
   SqlSyn.functionCall,
 };
 
@@ -550,7 +551,7 @@ SqlTableFunction? _lowerTableFunction(SqlGreen node, SqlDialect dialect) {
   final args = firstOfKind(children, SqlSyn.functionArgs);
   return SqlTableFunction(
     name,
-    args == null ? const [] : _lowerExpressions(childrenOf(args), dialect),
+    args == null ? const [] : _lowerArguments(childrenOf(args), dialect),
     _lowerTableAlias(children),
   );
 }
@@ -737,6 +738,47 @@ List<SqlExpression> _lowerExpressions(
   return result;
 }
 
+/// Lower a function-call or table-function argument list, keeping named
+/// arguments in source order.
+List<SqlExpression> _lowerArguments(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final result = <SqlExpression>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) == SqlSyn.namedArgument) {
+      final argument = _lowerNamedArgument(child, dialect);
+      if (argument != null) result.add(argument);
+    } else {
+      final expression = lowerExpression(child, dialect);
+      if (expression != null) result.add(expression);
+    }
+  }
+  return result;
+}
+
+SqlNamedArgument? _lowerNamedArgument(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.identifierName);
+  final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  final value = _lowerFirstExpression(children, dialect);
+  return name == null || value == null ? null : SqlNamedArgument(name, value);
+}
+
+SqlLambda? _lowerLambda(List<SqlGreen> children, SqlDialect dialect) {
+  final parameters = <String>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+    final parameter = _lowerIdentifierName(child);
+    if (parameter == null) return null;
+    parameters.add(parameter);
+  }
+  final body = _lowerFirstExpression(children, dialect);
+  return parameters.isEmpty || body == null
+      ? null
+      : SqlLambda(parameters, body);
+}
+
 SqlExpression? _lowerFirstExpression(
   List<SqlGreen> children,
   SqlDialect dialect,
@@ -850,6 +892,8 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
           : SqlCollate(operand, collation);
     case SqlSyn.functionCall:
       return _lowerFunctionCall(children, dialect);
+    case SqlSyn.lambda:
+      return _lowerLambda(children, dialect);
     default:
       return null;
   }
@@ -1027,7 +1071,7 @@ SqlExpression? _lowerFunctionCall(List<SqlGreen> children, SqlDialect dialect) {
   if (args != null) {
     final argChildren = childrenOf(args);
     star = firstOfKind(argChildren, SqlSyn.starExpr) != null;
-    if (!star) arguments = _lowerExpressions(argChildren, dialect);
+    if (!star) arguments = _lowerArguments(argChildren, dialect);
   }
   final withinGroup = firstOfKind(children, SqlSyn.withinGroupClause);
   final filterClause = firstOfKind(children, SqlSyn.filterClause);
@@ -1059,7 +1103,7 @@ SqlWindowSpec? _lowerWindowSpecNode(SqlGreen node, SqlDialect dialect) {
   switch (syntaxKindOf(node)) {
     case SqlSyn.windowReference:
       final nameNode = firstOfKind(childrenOf(node), SqlSyn.windowName);
-      final name = nameNode == null ? null : _lowerWindowName(nameNode);
+      final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
       return name == null ? null : SqlWindowReference(name);
     case SqlSyn.windowDefinition:
       return _lowerWindowDefinition(node, dialect);
@@ -1112,7 +1156,7 @@ SqlFrameBound? _lowerFrameBound(SqlGreen node, SqlDialect dialect) {
       : SqlPreceding(value);
 }
 
-String? _lowerWindowName(SqlGreen node) {
+String? _lowerIdentifierName(SqlGreen node) {
   final identifier = firstTextOfKind(childrenOf(node), SqlTok.identifier);
   if (identifier != null) return decodeIdentifier(identifier);
   final string = firstTextOfKind(childrenOf(node), SqlTok.string);
@@ -1132,7 +1176,7 @@ List<SqlNamedWindow> _lowerNamedWindows(
     final specNode =
         firstOfKind(childrenOf(child), SqlSyn.windowReference) ??
         firstOfKind(childrenOf(child), SqlSyn.windowDefinition);
-    final name = nameNode == null ? null : _lowerWindowName(nameNode);
+    final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
     final spec =
         specNode == null ? null : _lowerWindowSpecNode(specNode, dialect);
     if (name == null || spec == null) return const [];

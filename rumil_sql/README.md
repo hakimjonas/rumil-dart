@@ -52,8 +52,8 @@ One statement per input, optional trailing `;`.
 | Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY item, ...] [HAVING expr] [WINDOW name AS spec, ...]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| ORDER BY \| LIMIT ...` and the `\|` spelling |
 | Group by | `expr [[AS] alias]` (alias only in a pipe `AGGREGATE`); `ROLLUP(...)`, `CUBE(...)`, `GROUPING SETS (...)` with expressions, tuples, and `()`; `a, b WITH ROLLUP`, `a, b WITH CUBE`, and `a, b GROUPING SETS (...)`; nesting inside `GROUPING SETS`; `GROUPING`, `GROUPING_ID`, and `grouping__id` stay ordinary expressions |
 | Select item | `*`, `qualifiedName.*`, either with `EXCEPT (name, ...)`, and `expr [[AS] alias]` |
-| Relation | table, `(query)`, `(relation)`, `VALUES` inline table, or table function; `[NATURAL] [INNER \| CROSS \| LEFT \| RIGHT \| FULL \| SEMI \| ANTI] JOIN` with `ON` or `USING`; aliases with optional column lists; comma-separated relation lists; `LATERAL` |
-| Expression | literals, column references, function calls with `[WITHIN GROUP (ORDER BY ...)] [FILTER (WHERE ...)] [OVER windowSpec]`, parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `expr COLLATE name` |
+| Relation | table, `(query)`, `(relation)`, `VALUES` inline table, or table function with positional or `name => value` arguments; `[NATURAL] [INNER \| CROSS \| LEFT \| RIGHT \| FULL \| SEMI \| ANTI] JOIN` with `ON` or `USING`; aliases with optional column lists; comma-separated relation lists; `LATERAL` |
+| Expression | literals, column references, function calls with positional or `name => value` arguments and `[WITHIN GROUP (ORDER BY ...)] [FILTER (WHERE ...)] [OVER windowSpec]`, lambdas (`x -> expr`, `(x, y, ...) -> expr`), parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `expr COLLATE name` |
 | Window | `OVER name`, `OVER (name)`, `OVER IDENTIFIER('name')`, or `OVER ([PARTITION \| DISTRIBUTE] BY expr, ... [ORDER \| SORT] BY sortItem, ... [ROWS \| RANGE bound [BETWEEN bound AND bound]])`; `CLUSTER BY` fills the partition list; `WINDOW name AS windowSpec, ...` in SELECT and pipe SELECT |
 | Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), binary `X'...'`/`x'...'` literals decoded with Spark's odd-length rule, `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, and `INTERVAL` values with units or a `TO` range |
 | Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, and other identifiers with optional numeric parameters |
@@ -63,7 +63,8 @@ Out of scope in this increment: CTEs, pipe right sides that need
 `PIVOT`/`UNPIVOT`, `TABLESAMPLE`, `WINDOW`, `CLUSTER`/`DISTRIBUTE`/`SORT BY`,
 `OFFSET`, or `fromStatement`; DDL collation; the legacy
 set-operation precedence; `LATERAL VIEW`, `TABLESAMPLE`, `QUALIFY`,
-`NEAREST BY`; higher-order functions and lambdas; `ARRAY`/`MAP`/`STRUCT`
+`NEAREST BY`; `TRANSFORM ... USING`, DDL lambdas, and a `TABLE(...)`-valued
+named table-function argument; `ARRAY`/`MAP`/`STRUCT` constructors and row
 constructors; `LIKE`/`ILIKE` `ANY`/`SOME`/`ALL`; interval
 arithmetic semantics; timezone conversion; DDL, DML statements; and Databricks
 commands. `GROUP BY ALL` is Databricks-only and is not in Spark 4.2.1; it is
@@ -109,7 +110,7 @@ dart test
 results, and parser suites. `tool/l0.dart`, `tool/oracle.dart`, and
 `tool/grammar_matrix.dart` reproduce the L0 table, the Spark-oracle parity
 tables, and the grammar matrix in `CONFORMANCE.md`; `tool/differential.py`
-reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 154
+reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 163
 queries copied from Apache Spark's SQL test inputs; see
 `test/corpus/README.md` for the file mapping.
 

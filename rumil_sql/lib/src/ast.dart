@@ -590,6 +590,43 @@ final class SqlCast extends SqlExpression {
   String toString() => 'SqlCast($operand AS $type)';
 }
 
+/// A lambda expression: `x -> body` or `(x, y, ...) -> body`.
+///
+/// The parameters are not bound at parse time. References in [body] stay
+/// [SqlColumn] nodes, as Spark's builder leaves them before analysis.
+final class SqlLambda extends SqlExpression {
+  /// The parameter names, in source order.
+  final List<String> parameters;
+
+  /// The body, parsed at the full expression level so the arrow binds it.
+  final SqlExpression body;
+
+  /// Creates a lambda.
+  const SqlLambda(this.parameters, this.body);
+
+  @override
+  String toString() => 'SqlLambda(${parameters.join(', ')} -> $body)';
+}
+
+/// A named function argument: `name => value`.
+///
+/// Appears only in a function-call or table-function argument list, so
+/// [SqlFunctionCall.arguments] and [SqlTableFunction.arguments] can hold it.
+/// The value is a full expression; a lambda value is a [SqlLambda].
+final class SqlNamedArgument extends SqlExpression {
+  /// The argument name.
+  final String name;
+
+  /// The argument value.
+  final SqlExpression value;
+
+  /// Creates a named argument.
+  const SqlNamedArgument(this.name, this.value);
+
+  @override
+  String toString() => 'SqlNamedArgument($name => $value)';
+}
+
 /// A function call, with an optional window specification.
 final class SqlFunctionCall extends SqlExpression {
   /// The function name.
@@ -1369,7 +1406,9 @@ final class SqlPipeSelect extends SqlPipeOperator {
   });
 
   @override
-  String toString() => 'SqlPipeSelect($quantifier, $items, groupBy: $groupBy)';
+  String toString() =>
+      'SqlPipeSelect($quantifier, $items, groupBy: $groupBy, '
+      'windows: $windows)';
 }
 
 /// `|> WHERE condition`.

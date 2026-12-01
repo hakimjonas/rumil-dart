@@ -1,4 +1,3 @@
-import 'package:rumil/rumil.dart';
 import 'package:rumil_sql/rumil_sql.dart';
 import 'package:test/test.dart';
 
@@ -6,22 +5,6 @@ import 'helpers.dart';
 
 SqlFunctionCall callOf(String source) =>
     onlyExpression(source) as SqlFunctionCall;
-
-void expectRejected(String source) {
-  final result = parseSql(source);
-  expect(result, isNot(isA<Success<ParseError, SqlParsed>>()), reason: source);
-  final errors = switch (result) {
-    Failure(:final errorThunk) => errorThunk(),
-    Partial(:final errorThunk) => errorThunk(),
-    _ => const <ParseError>[],
-  };
-  expect(errors, isNotEmpty, reason: source);
-  expect(
-    errors.any((error) => error.location.offset > 0),
-    isTrue,
-    reason: 'the rejection must be located: $source',
-  );
-}
 
 void main() {
   group('FILTER', () {
@@ -187,6 +170,69 @@ void main() {
         'SELECT f(x) WITHIN GROUP (ORDER BY y) '
         'WITHIN GROUP (ORDER BY z)',
       );
+    });
+  });
+
+  group('named arguments', () {
+    test('a named argument is a distinct node in the call arguments', () {
+      final call = callOf("SELECT mask('AbCD', lowerChar => 'q')");
+      expect(call.arguments, hasLength(2));
+      expect(call.arguments[0], isA<SqlString>());
+      final named = call.arguments[1] as SqlNamedArgument;
+      expect(named.name, 'lowerChar');
+      expect(named.value, isA<SqlString>());
+    });
+
+    test('positional, named, and lambda arguments mix', () {
+      final call = callOf('SELECT f(1, x => y, z -> z + 1)');
+      expect(call.arguments, hasLength(3));
+      expect(call.arguments[0], isA<SqlNumber>());
+      expect(call.arguments[1], isA<SqlNamedArgument>());
+      expect(call.arguments[2], isA<SqlLambda>());
+    });
+
+    test('duplicate keys parse', () {
+      final call = callOf('SELECT f(x => 1, x => 2)');
+      expect(call.arguments, hasLength(2));
+      expect(
+        [
+          for (final argument in call.arguments)
+            (argument as SqlNamedArgument).name,
+        ],
+        ['x', 'x'],
+      );
+    });
+
+    test('a lambda may be a named-argument value', () {
+      final call = callOf('SELECT f(x => y -> y + 1)');
+      final named = call.arguments.single as SqlNamedArgument;
+      expect(named.name, 'x');
+      expect(named.value, isA<SqlLambda>());
+    });
+
+    test('identifier-lite keys', () {
+      final call = callOf('SELECT f(`a.b` => 1, x => 2)');
+      expect(
+        [
+          for (final argument in call.arguments)
+            (argument as SqlNamedArgument).name,
+        ],
+        ['a.b', 'x'],
+      );
+      expect(
+        (callOf("SELECT f(IDENTIFIER('k') => 1)").arguments.single
+                as SqlNamedArgument)
+            .name,
+        'k',
+      );
+    });
+
+    test('a qualified key rejects', () {
+      expectRejected('SELECT f(a.b => 1)');
+    });
+
+    test('a named argument outside an argument list rejects', () {
+      expectRejected("SELECT IDENTIFIER('x') => 1");
     });
   });
 

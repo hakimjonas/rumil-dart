@@ -74,6 +74,12 @@ enum SqlTok {
   /// `=`
   eq,
 
+  /// `->`, the lambda arrow.
+  arrow,
+
+  /// `=>`, the named-argument arrow.
+  fatArrow,
+
   /// `!=` or `<>`
   neq,
 
@@ -318,6 +324,13 @@ enum SqlSyn {
   /// `expr COLLATE name`
   collateExpr,
 
+  /// `x -> body` or `(x, y, ...) -> body`.
+  lambda,
+
+  /// One lambda parameter or named-argument key: an identifier or
+  /// `IDENTIFIER('...')`.
+  identifierName,
+
   /// A type name with optional numeric parameters.
   typeName,
 
@@ -326,6 +339,9 @@ enum SqlSyn {
 
   /// The parenthesized argument list of a function call.
   functionArgs,
+
+  /// `name => value` in a function-call or table-function argument list.
+  namedArgument,
 
   /// `WITHIN GROUP (ORDER BY sortItem, ...)`.
   withinGroupClause,

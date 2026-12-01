@@ -195,6 +195,10 @@ int astNodes(Object? value, [Set<Object>? seen]) {
         astNodes(value.filter) +
         astNodes(value.window);
   }
+  if (value is SqlLambda) {
+    return 1 + astNodes(value.parameters) + astNodes(value.body);
+  }
+  if (value is SqlNamedArgument) return 1 + astNodes(value.value);
   if (value is SqlBinaryLiteral) return 1 + value.bytes.length;
   return 1;
 }

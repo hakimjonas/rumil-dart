@@ -269,6 +269,65 @@ void main() {
       ]);
     });
 
+    test('arrows are two-character tokens', () {
+      expect(kindsOf('-> =>'), [SqlTok.arrow, SqlTok.ws, SqlTok.fatArrow]);
+      expect(kindsOf('a->b'), [
+        SqlTok.identifier,
+        SqlTok.arrow,
+        SqlTok.identifier,
+      ]);
+      expect(kindsOf('a=>b'), [
+        SqlTok.identifier,
+        SqlTok.fatArrow,
+        SqlTok.identifier,
+      ]);
+    });
+
+    test('a spaced minus and greater-than stay separate tokens', () {
+      expect(kindsOf('a - > b'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.minus,
+        SqlTok.ws,
+        SqlTok.gt,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+      expect(kindsOf('a - - b'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.minus,
+        SqlTok.ws,
+        SqlTok.minus,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+    });
+
+    test('the comparison operators are unchanged', () {
+      expect(kindsOf('a >= b'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.gteq,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+      expect(kindsOf('a == b'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.eq,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+      expect(kindsOf('a = b'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.eq,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+    });
+
     test('a minus that opens a comment is not a minus token', () {
       expect(kindsOf('a--b'), [SqlTok.identifier, SqlTok.lineComment]);
     });
