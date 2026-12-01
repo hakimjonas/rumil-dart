@@ -518,6 +518,7 @@ final class SqlExpressions {
         value,
         withoutTimeZone: false,
       ),
+      'x' => validateBinaryLiteral(value),
       _ => 'invalid typed literal',
     };
     return _validated(green, reason);
@@ -528,7 +529,8 @@ final class SqlExpressions {
       _keyword('timestamp_ntz') |
       _keyword('timestamp') |
       _keyword('date') |
-      _keyword('time');
+      _keyword('time') |
+      _keyword('x');
 
   late final SqlGreenParser _intervalLiteral = sqlNode(SqlSyn.intervalLiteral, [
     singlePart(_keyword('interval')),

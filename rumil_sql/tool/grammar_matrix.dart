@@ -53,11 +53,15 @@ final class ParserRule {
   /// Whether the rule is only partly implemented.
   bool partial = false;
 
+  /// Whether the rule belongs to an out-of-scope configuration.
+  bool outOfScope = false;
+
   /// Statement classes reachable from this rule.
   final Set<String> classes = {};
 
   /// Rule status.
   String get status {
+    if (outOfScope) return 'out-of-scope';
     if (implemented == 0 && !partial) return 'missing';
     if (partial) return 'partial';
     return tested ? 'tested' : 'implemented';
@@ -180,7 +184,6 @@ const Set<String> _partialRules = {
   'queryTerm',
   'queryPrimary',
   'operatorPipeRightSide',
-  'aggregationClause',
   'queryOrganization',
   'querySpecification',
   'selectClause',
@@ -190,9 +193,7 @@ const Set<String> _partialRules = {
   'relation',
   'relationPrimary',
   'fromClause',
-  'groupByClause',
   'sortItem',
-  'nonReserved',
 };
 
 /// Test keywords per parser rule. A rule is `tested` when any keyword appears
@@ -252,6 +253,9 @@ const Map<String, List<String>> _testKeywords = {
   'whereClause': ['WHERE'],
   'havingClause': ['HAVING'],
   'groupByClause': ['GROUP BY'],
+  'groupingAnalytics': ['ROLLUP', 'CUBE', 'GROUPING SETS'],
+  'groupingElement': ['GROUPING SETS'],
+  'groupingSet': ['GROUPING SETS'],
   'sortItem': ['ORDER BY', 'DESC'],
   'errorCapturingIdentifier': ['identifier'],
   'errorCapturingIdentifierExtra': ['identifier'],
@@ -348,8 +352,14 @@ Future<void> main(List<String> args) async {
   final parserNames = {for (final rule in parserRules) rule.name};
   _attributeClasses(parserRules, parserNames);
   for (final rule in parserRules) {
+    rule.outOfScope = rule.name == 'ansiNonReserved';
     rule.implemented = _implementedAlternatives[rule.name] ?? 0;
-    rule.partial = _partialRules.contains(rule.name);
+    // The default non-reserved list is handled keyword by keyword: every
+    // alternative is accepted as an identifier.
+    if (rule.name == 'nonReserved') {
+      rule.implemented = rule.alternatives.length;
+    }
+    rule.partial = !rule.outOfScope && _partialRules.contains(rule.name);
     final keywords = _testKeywords[rule.name];
     rule.tested = keywords != null && keywords.any(testSource.contains);
   }
@@ -409,6 +419,7 @@ Future<void> main(List<String> args) async {
       },
   };
   for (final rule in parserRules) {
+    if (rule.outOfScope) continue;
     for (final label in rule.classes) {
       final row = byClass[label];
       if (row == null) continue;
@@ -771,6 +782,7 @@ Map<String, int> _statusCounts(Iterable<String> statuses) {
     'implemented': 0,
     'partial': 0,
     'missing': 0,
+    'out-of-scope': 0,
   };
   for (final status in statuses) {
     counts[status] = (counts[status] ?? 0) + 1;

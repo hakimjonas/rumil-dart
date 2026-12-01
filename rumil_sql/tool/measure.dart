@@ -176,6 +176,7 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlFunctionCall) {
     return 1 + astNodes(value.arguments) + astNodes(value.window);
   }
+  if (value is SqlBinaryLiteral) return 1 + value.bytes.length;
   return 1;
 }
 

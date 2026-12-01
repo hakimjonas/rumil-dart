@@ -733,12 +733,10 @@ final class SqlGrammar {
       singlePart(_keyword('grouping')),
       singlePart(_keyword('sets')),
       singlePart(symbolToken('(')),
-      optionalListPart(
-        greenSeq([
-          singlePart(_groupingElement),
-          manyParts(pairParts(symbolToken(','), _groupingElement)),
-        ]),
-      ),
+      greenSeq([
+        singlePart(_groupingElement),
+        manyParts(pairParts(symbolToken(','), _groupingElement)),
+      ]),
       singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
     ],
   );

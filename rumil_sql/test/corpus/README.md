@@ -33,7 +33,12 @@ recursively.
 | `window-with-aggregates.sql` | `window-ratio.sql` |
 | `cast.sql` | `cast-string-int.sql`, `cast-interval.sql`, `cast-timestamp.sql`, `cast-date.sql` |
 | `predicate-functions.sql` | `cast-colon-on-null.sql` |
-| `literals.sql` | `boolean-literals-case.sql`, `null-literals-case.sql`, `big-integers.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
+| `literals.sql` | `boolean-literals-case.sql`, `null-literals-case.sql`, `big-integers.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql` |
+| `binary.sql` | `binary-literal-empty.sql`, `binary-literal-long.sql` |
+| `comparator.sql` | `binary-literal-compare.sql` |
+| `string-functions.sql` | `binary-literal-nested.sql` |
+| `kllquantiles.sql` | `binary-literal-function.sql` |
+| `misc-functions.sql` | `binary-literal-typeof.sql` |
 | `operators.sql` | `unary-and-precedence.sql`, `unary-nested-minus.sql`, `division.sql`, `division-by-null.sql` |
 | `comments.sql` | `comments-bracketed.sql` |
 | `interval.sql` | `interval-multi.sql`, `interval-multi-years.sql`, `interval-range.sql`, `interval-negative.sql`, `interval-day-to-second.sql`, `interval-day.sql` |
@@ -60,9 +65,12 @@ recursively.
 | `subquery/scalar-subquery/scalar-subquery-count-bug.sql` | `subquery-scalar-select.sql` |
 | `subquery/resolution-edge-cases.sql` | `subquery-resolution.sql` |
 
-100 files, 42 upstream sources.
+108 files, 48 upstream sources.
 
 ## Exclusions
+
+`hll.sql` has binary literals only inside `INSERT` statements, which are DML and
+outside the subset, so it contributes no corpus file.
 
 `limit.sql`'s `SELECT * FROM (SELECT * FROM range(10) LIMIT 5) WHERE id > 3;`
 was dropped: `range(10)` is a table-valued function, and the subset's

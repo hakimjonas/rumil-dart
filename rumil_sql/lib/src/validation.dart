@@ -296,6 +296,48 @@ Reason validateTypeName(String source) {
   }
 }
 
+/// Validates the content of an `X'...'` binary literal.
+///
+/// The content is checked after string-escape decoding. Empty content is
+/// valid and decodes to zero bytes. Every other character must be a hex
+/// digit; whitespace is not allowed. Odd length is valid.
+Reason validateBinaryLiteral(String value) {
+  for (var i = 0; i < value.length; i++) {
+    if (_hexDigit(value.codeUnitAt(i)) == null) {
+      return 'invalid binary literal "$value"';
+    }
+  }
+  return null;
+}
+
+/// Decodes validated `X'...'` content with Spark's `Hex.unhex` rule.
+///
+/// For an odd length the first character is the low nibble of the first
+/// byte, then the remainder is read in pairs.
+List<int> binaryLiteralBytes(String value) {
+  final bytes = <int>[];
+  var i = 0;
+  if (value.length.isOdd) {
+    bytes.add(_hexDigit(value.codeUnitAt(0))!);
+    i = 1;
+  }
+  while (i + 1 < value.length) {
+    bytes.add(
+      _hexDigit(value.codeUnitAt(i))! * 16 +
+          _hexDigit(value.codeUnitAt(i + 1))!,
+    );
+    i += 2;
+  }
+  return bytes;
+}
+
+int? _hexDigit(int code) {
+  if (code >= 0x30 && code <= 0x39) return code - 0x30;
+  if (code >= 0x41 && code <= 0x46) return code - 0x41 + 10;
+  if (code >= 0x61 && code <= 0x66) return code - 0x61 + 10;
+  return null;
+}
+
 /// Validates an interval literal from its source text.
 Reason validateIntervalLiteral(String source) {
   final match = RegExp(

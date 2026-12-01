@@ -247,6 +247,18 @@ void main() {
       expectRejected('SELECT a FROM t GROUP BY WITH CUBE');
     });
 
+    test('GROUPING SETS needs at least one element', () {
+      expectRejected('SELECT a FROM t GROUP BY GROUPING SETS ()');
+      expectRejected('SELECT a FROM t GROUP BY a GROUPING SETS ()');
+      expectRejected('SELECT a FROM t GROUP BY a, GROUPING SETS ()');
+      expectRejected('TABLE t |> SELECT a GROUP BY GROUPING SETS ()');
+      expectRejected('TABLE t |> AGGREGATE sum(a) GROUP BY GROUPING SETS ()');
+      expect(
+        groupByOf('SELECT a FROM t GROUP BY GROUPING SETS (())').single,
+        isA<SqlGroupingSets>(),
+      );
+    });
+
     test('the 11 Spark-repeat grouping rejections stay rejected', () {
       for (final source in [
         'SELECT course, year, SUM(earnings) FROM courseSales '

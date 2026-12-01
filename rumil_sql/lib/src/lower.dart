@@ -15,6 +15,7 @@ import 'package:rumil/rumil.dart';
 import 'ast.dart';
 import 'lexer.dart';
 import 'tokens.dart';
+import 'validation.dart';
 
 /// The syntax kinds that lower to a [SqlExpression].
 const Set<SqlSyn> expressionKinds = {
@@ -882,6 +883,13 @@ SqlExpression? _lowerTypedLiteral(SqlGreen node) {
   final keyword = firstTextOfKind(children, SqlTok.keyword);
   final string = firstTextOfKind(children, SqlTok.string);
   if (keyword == null || string == null) return null;
+  final value = decodeStringLiteral(string);
+  if (keyword.toLowerCase() == 'x') {
+    return SqlBinaryLiteral(
+      binaryLiteralBytes(value),
+      GreenNodeOps.toSource(node).trimLeft(),
+    );
+  }
   final kind = switch (keyword.toLowerCase()) {
     'date' => SqlTypedLiteralKind.date,
     'time' => SqlTypedLiteralKind.time,
@@ -891,11 +899,7 @@ SqlExpression? _lowerTypedLiteral(SqlGreen node) {
     _ => null,
   };
   if (kind == null) return null;
-  return SqlTypedLiteral(
-    kind,
-    GreenNodeOps.toSource(node).trimLeft(),
-    decodeStringLiteral(string),
-  );
+  return SqlTypedLiteral(kind, GreenNodeOps.toSource(node).trimLeft(), value);
 }
 
 SqlExpression? _lowerInterval(SqlGreen node) {

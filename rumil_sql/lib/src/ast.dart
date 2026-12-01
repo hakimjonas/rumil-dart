@@ -227,6 +227,24 @@ final class SqlTypedLiteral extends SqlExpression {
   String toString() => 'SqlTypedLiteral(${kind.name}, $value)';
 }
 
+/// An `X'...'` binary literal.
+///
+/// The bytes are the result of Spark's `Hex.unhex`. An odd-length literal
+/// uses its first character as the low nibble of the first byte.
+final class SqlBinaryLiteral extends SqlExpression {
+  /// The decoded bytes.
+  final List<int> bytes;
+
+  /// The source text without leading trivia, including the quotes.
+  final String raw;
+
+  /// Creates a binary literal.
+  const SqlBinaryLiteral(this.bytes, this.raw);
+
+  @override
+  String toString() => 'SqlBinaryLiteral($raw, $bytes)';
+}
+
 /// One `value unit` pair in a multi-unit interval.
 final class SqlIntervalPart {
   /// The value as written, including any sign.

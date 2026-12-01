@@ -66,9 +66,9 @@ void main() {
     expect(causeFor('select a, b[0] from data'), 'subscript');
   });
 
-  test('a hex literal is named instead of the closer', () {
-    expect(causeFor("SELECT array(X'', X'4561', X'')"), 'hex/binary');
-    expect(causeFor("SELECT X''"), 'hex/binary');
+  test('an invalid hex literal is named as the cause', () {
+    expect(causeFor("SELECT X'XuZ'"), 'hex/binary');
+    expect(causeFor("SELECT X'0g'"), 'hex/binary');
   });
 
   test('an interval type is named from the backward window', () {
@@ -87,11 +87,11 @@ void main() {
     expect(causeFor('SELECT 20181117 >> 2'), 'shift');
   });
 
-  test('hex takes precedence over the enclosing function name', () {
+  test('invalid hex takes precedence over the enclosing function name', () {
     // Syntax markers run before function names, so this is hex, not
     // named_struct. The precedence is documented in CONFORMANCE.md.
     expect(
-      causeFor("SELECT to_csv(named_struct('n', 1, X'00'))"),
+      causeFor("SELECT to_csv(named_struct('n', 1, X'XX'))"),
       'hex/binary',
     );
   });
