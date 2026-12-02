@@ -69,8 +69,63 @@ enum SqlTimeZone {
   without,
 }
 
+/// One field of a `STRUCT` type.
+///
+/// The name is optional (a nameless field is written as just a type); the
+/// colon between the name and the type is optional in the grammar. `NOT NULL`
+/// and `COMMENT '...'` are kept when written.
+final class SqlStructField {
+  /// The field name, decoded, or null for a nameless field.
+  final String? name;
+
+  /// The field's type.
+  final SqlType type;
+
+  /// Whether `NOT NULL` was written.
+  final bool notNull;
+
+  /// The decoded `COMMENT` literal, or null.
+  final String? comment;
+
+  /// Creates a struct field.
+  const SqlStructField(
+    this.type, {
+    this.name,
+    this.notNull = false,
+    this.comment,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SqlStructField &&
+          other.name == name &&
+          other.type == type &&
+          other.notNull == notNull &&
+          other.comment == comment;
+
+  @override
+  int get hashCode => Object.hash(name, type, notNull, comment);
+
+  @override
+  String toString() {
+    final buffer = StringBuffer();
+    if (name != null) buffer.write('$name: ');
+    buffer.write(type);
+    if (notNull) buffer.write(' NOT NULL');
+    if (comment != null) buffer.write(" COMMENT '$comment'");
+    return buffer.toString();
+  }
+}
+
 /// A data type as written in a `CAST`: a name, optional numeric parameters,
-/// and the interval, time-precision, or time-zone modifiers.
+/// the interval, time-precision, or time-zone modifiers, or a structured
+/// complex type.
+///
+/// The complex forms are additive: [elementType] is set for `ARRAY`,
+/// [keyType] and [valueType] for `MAP`, [fields] for `STRUCT`, and
+/// [anySrid]/[srid] for `GEOGRAPHY`/`GEOMETRY`. The primitive fields keep
+/// their meaning for the non-complex forms.
 final class SqlType {
   /// The type name, decoded and case preserved.
   final String name;
@@ -93,16 +148,40 @@ final class SqlType {
   /// The collation name, or null.
   final SqlName? collation;
 
+  /// `ARRAY`'s element type, or null for a bare `ARRAY`.
+  final SqlType? elementType;
+
+  /// `MAP`'s key type, or null for a bare `MAP`.
+  final SqlType? keyType;
+
+  /// `MAP`'s value type, or null for a bare `MAP`.
+  final SqlType? valueType;
+
+  /// `STRUCT`'s fields, in source order. Empty for `STRUCT` and `STRUCT<>`.
+  final List<SqlStructField> fields;
+
+  /// Whether `GEOGRAPHY(ANY)` or `GEOMETRY(ANY)` was written.
+  final bool anySrid;
+
+  /// The geospatial SRID, when one was written.
+  final int? srid;
+
   /// Creates a type from a name and optional numeric parameters.
   const SqlType(this.name, [this.parameters = const []])
     : intervalFrom = null,
       intervalTo = null,
       timePrecision = null,
       timeZone = SqlTimeZone.none,
-      collation = null;
+      collation = null,
+      elementType = null,
+      keyType = null,
+      valueType = null,
+      fields = const [],
+      anySrid = false,
+      srid = null;
 
-  /// Creates a type with interval, precision, time-zone, or collation
-  /// modifiers.
+  /// Creates a type with interval, precision, time-zone, collation, or
+  /// structured modifiers.
   const SqlType.extended(
     this.name, {
     this.parameters = const [],
@@ -111,6 +190,12 @@ final class SqlType {
     this.timePrecision,
     this.timeZone = SqlTimeZone.none,
     this.collation,
+    this.elementType,
+    this.keyType,
+    this.valueType,
+    this.fields = const [],
+    this.anySrid = false,
+    this.srid,
   });
 
   @override
@@ -124,7 +209,13 @@ final class SqlType {
           other.intervalTo == intervalTo &&
           other.timePrecision == timePrecision &&
           other.timeZone == timeZone &&
-          other.collation == collation;
+          other.collation == collation &&
+          other.elementType == elementType &&
+          other.keyType == keyType &&
+          other.valueType == valueType &&
+          _sameFields(other.fields, fields) &&
+          other.anySrid == anySrid &&
+          other.srid == srid;
 
   @override
   int get hashCode => Object.hash(
@@ -135,10 +226,27 @@ final class SqlType {
     timePrecision,
     timeZone,
     collation,
+    elementType,
+    keyType,
+    valueType,
+    Object.hashAll(fields),
+    anySrid,
+    srid,
   );
 
   @override
   String toString() {
+    if (elementType != null) {
+      return 'SqlType($name<$elementType>)';
+    }
+    if (keyType != null || valueType != null) {
+      return 'SqlType($name<$keyType, $valueType>)';
+    }
+    if (fields.isNotEmpty) {
+      return 'SqlType($name<${fields.join(', ')}>)';
+    }
+    if (anySrid) return 'SqlType($name(ANY))';
+    if (srid != null) return 'SqlType($name($srid))';
     final buffer = StringBuffer('SqlType($name');
     if (parameters.isNotEmpty) {
       buffer.write('(${parameters.join(', ')})');
@@ -164,6 +272,14 @@ final class SqlType {
     buffer.write(')');
     return buffer.toString();
   }
+}
+
+bool _sameFields(List<SqlStructField> a, List<SqlStructField> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 bool _sameNumbers(List<int> a, List<int> b) {

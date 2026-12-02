@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 11725,
-        "partial": 646,
+        "success": 11778,
+        "partial": 593,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 11725,
-      "partial": 646,
+      "success": 11778,
+      "partial": 593,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,15 +82,15 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 646,
+      "total": 593,
       "top": [
         {
           "boundary": "end of input",
-          "count": 285
+          "count": 229
         },
         {
           "boundary": "skipped region",
-          "count": 146
+          "count": 149
         },
         {
           "boundary": ")",
@@ -128,27 +128,27 @@
       "other": 34
     },
     "partialReasons": {
-      "total": 646,
+      "total": 593,
       "top": [
         {
-          "label": "selectItem: )",
-          "count": 110
-        },
-        {
           "label": "selectItem: expression",
-          "count": 103
+          "count": 106
         },
         {
           "label": "selectItem: alias/end",
           "count": 97
         },
         {
+          "label": "selectItem: )",
+          "count": 78
+        },
+        {
           "label": "functionCall: )",
-          "count": 86
+          "count": 66
         },
         {
           "label": "relation: )",
-          "count": 68
+          "count": 64
         },
         {
           "label": "relation: relation",
@@ -192,19 +192,19 @@
         }
       ],
       "other": 13,
-      "endOfInputTotal": 285,
+      "endOfInputTotal": 229,
       "endOfInputByConstruct": [
         {
           "construct": "selectItem",
-          "count": 110
+          "count": 78
         },
         {
           "construct": "relation",
-          "count": 68
+          "count": 64
         },
         {
           "construct": "functionCall",
-          "count": 66
+          "count": 46
         },
         {
           "construct": "limitClause",
@@ -241,7 +241,7 @@
       ]
     },
     "partialCauses": {
-      "total": 646,
+      "total": 593,
       "top": [
         {
           "cause": "interval",
@@ -261,7 +261,7 @@
         },
         {
           "cause": "inline table",
-          "count": 38
+          "count": 36
         },
         {
           "cause": "join",
@@ -272,28 +272,16 @@
           "count": 27
         },
         {
-          "cause": "array",
-          "count": 25
-        },
-        {
           "cause": "transform",
           "count": 25
         },
         {
-          "cause": "identifier as",
-          "count": 24
-        },
-        {
-          "cause": "symbol :",
-          "count": 23
+          "cause": "array",
+          "count": 15
         },
         {
           "cause": "tablesample",
           "count": 15
-        },
-        {
-          "cause": "case",
-          "count": 14
         },
         {
           "cause": "fromClause",
@@ -302,12 +290,24 @@
         {
           "cause": "symbol |",
           "count": 13
+        },
+        {
+          "cause": "case",
+          "count": 12
+        },
+        {
+          "cause": "shift",
+          "count": 12
+        },
+        {
+          "cause": "identifier partition",
+          "count": 10
         }
       ],
-      "other": 174
+      "other": 160
     },
     "endOfInputByCause": {
-      "total": 285,
+      "total": 229,
       "byCause": [
         {
           "cause": "subquery",
@@ -323,23 +323,11 @@
         },
         {
           "cause": "inline table",
-          "count": 26
-        },
-        {
-          "cause": "identifier as",
-          "count": 18
-        },
-        {
-          "cause": "symbol :",
-          "count": 18
+          "count": 24
         },
         {
           "cause": "fromClause",
           "count": 12
-        },
-        {
-          "cause": "array",
-          "count": 10
         },
         {
           "cause": "identifier partition",
@@ -358,15 +346,7 @@
           "count": 6
         },
         {
-          "cause": "lambda",
-          "count": 6
-        },
-        {
           "cause": "CTE",
-          "count": 5
-        },
-        {
-          "cause": "case",
           "count": 5
         },
         {
@@ -386,15 +366,19 @@
           "count": 4
         },
         {
+          "cause": "case",
+          "count": 3
+        },
+        {
           "cause": "identifier format",
           "count": 3
         },
         {
-          "cause": "predicate",
+          "cause": "lambda",
           "count": 3
         },
         {
-          "cause": "shift",
+          "cause": "predicate",
           "count": 3
         },
         {
@@ -660,11 +644,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 11723,
+        "trueAccept": 11776,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 433,
-        "parity": 0.964990297542044
+        "falseReject": 380,
+        "parity": 0.9692755498059509
       },
       "with": {
         "total": 272,
@@ -731,11 +715,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 11723,
+      "trueAccept": 11776,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4549,
-      "parity": 0.7250362669245648
+      "falseReject": 4496,
+      "parity": 0.7282398452611218
     },
     "composition": {
       "accepted": {
@@ -801,14 +785,6 @@
       },
       {
         "file": "array.sql",
-        "index": 52,
-        "class": "select",
-        "statement": "\nselect array_insert(cast(NULL as ARRAY<INT>), 1, 1)",
-        "spark": "NULL",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
         "index": 58,
         "class": "set",
         "statement": "\n\nset spark.sql.legacy.negativeIndexInArrayInsert=true",
@@ -821,54 +797,6 @@
         "class": "set",
         "statement": "\nset spark.sql.legacy.negativeIndexInArrayInsert=false",
         "spark": "spark.sql.legacy.negativeIndexInArrayInsert\tfalse",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 72,
-        "class": "select",
-        "statement": "\nselect array_append(CAST(null AS ARRAY<String>), 'a')",
-        "spark": "NULL",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 73,
-        "class": "select",
-        "statement": "\nselect array_append(CAST(null AS ARRAY<String>), CAST(null as String))",
-        "spark": "NULL",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 75,
-        "class": "select",
-        "statement": "\nselect array_append(CAST(array() AS ARRAY<String>), CAST(NULL AS String))",
-        "spark": "[null]",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 81,
-        "class": "select",
-        "statement": "\nselect array_prepend(CAST(null AS ARRAY<String>), 'a')",
-        "spark": "NULL",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 82,
-        "class": "select",
-        "statement": "\nselect array_prepend(CAST(null AS ARRAY<String>), CAST(null as String))",
-        "spark": "NULL",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 84,
-        "class": "select",
-        "statement": "\nselect array_prepend(CAST(array() AS ARRAY<String>), CAST(NULL AS String))",
-        "spark": "[null]",
         "ours": "reject"
       },
       {
@@ -885,6 +813,62 @@
         "class": "select",
         "statement": "\n\nSELECT 20181117 >> 2",
         "spark": "5045279",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 33,
+        "class": "select",
+        "statement": "\nSELECT 20181117 << 2",
+        "spark": "80724468",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 34,
+        "class": "select",
+        "statement": "\nSELECT 20181117 >>> 2",
+        "spark": "5045279",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 40,
+        "class": "select",
+        "statement": "\nselect cast(null as array<array<int>>), 20181117 >> 2",
+        "spark": "NULL\t5045279",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 41,
+        "class": "select",
+        "statement": "\nselect cast(null as array<array<int>>), 20181117 >>> 2",
+        "spark": "NULL\t5045279",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 42,
+        "class": "select",
+        "statement": "\nselect cast(null as map<int, array<int>>), 20181117 >> 2",
+        "spark": "NULL\t5045279",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 43,
+        "class": "select",
+        "statement": "\n\nselect 1 << 1 + 2 as plus_over_shift",
+        "spark": "8",
+        "ours": "reject"
+      },
+      {
+        "file": "bitwise.sql",
+        "index": 44,
+        "class": "select",
+        "statement": " -- if correct, the result is 8. otherwise, 4\nselect 2 >> 1 << 1 as left_to_right",
+        "spark": "2",
         "ours": "reject"
       },
       {
@@ -1174,19 +1158,19 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 79,
+        "tested": 84,
         "implemented": 3,
-        "partial": 20,
-        "missing": 182,
+        "partial": 19,
+        "missing": 178,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 69,
+          "tested": 74,
           "implemented": 2,
-          "partial": 19,
-          "missing": 56
+          "partial": 18,
+          "missing": 52
         },
         "with": {
           "rules": 20,
@@ -1197,38 +1181,38 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 70,
+          "tested": 75,
           "implemented": 2,
-          "partial": 19,
-          "missing": 109
+          "partial": 18,
+          "missing": 105
         },
         "dml": {
           "rules": 164,
-          "tested": 69,
+          "tested": 74,
           "implemented": 2,
-          "partial": 19,
-          "missing": 74
+          "partial": 18,
+          "missing": 70
         },
         "set": {
           "rules": 146,
-          "tested": 69,
+          "tested": 74,
           "implemented": 2,
-          "partial": 19,
-          "missing": 56
+          "partial": 18,
+          "missing": 52
         },
         "describe": {
           "rules": 150,
-          "tested": 69,
+          "tested": 74,
           "implemented": 2,
-          "partial": 19,
-          "missing": 60
+          "partial": 18,
+          "missing": 56
         },
         "other": {
           "rules": 250,
-          "tested": 71,
+          "tested": 76,
           "implemented": 3,
-          "partial": 20,
-          "missing": 156
+          "partial": 19,
+          "missing": 152
         }
       }
     },
@@ -1237,8 +1221,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 274,
-        "implemented": 202,
+        "tested": 277,
+        "implemented": 199,
         "partial": 2,
         "missing": 4,
         "out-of-scope": 0

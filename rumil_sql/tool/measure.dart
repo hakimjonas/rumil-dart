@@ -61,7 +61,21 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   }
   if (value is SqlName) return value.parts.length;
   if (value is SqlType) {
-    return 1 + value.parameters.length + astNodes(value.collation);
+    return 1 +
+        value.parameters.length +
+        astNodes(value.collation) +
+        astNodes(value.elementType) +
+        astNodes(value.keyType) +
+        astNodes(value.valueType) +
+        astNodes(value.fields) +
+        (value.anySrid || value.srid != null ? 1 : 0);
+  }
+  if (value is SqlStructField) {
+    return 1 +
+        astNodes(value.type) +
+        (value.name == null ? 0 : 1) +
+        (value.notNull ? 1 : 0) +
+        (value.comment == null ? 0 : 1);
   }
   if (value is SqlQuery) {
     return 1 +

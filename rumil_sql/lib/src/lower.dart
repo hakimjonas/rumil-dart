@@ -1348,6 +1348,17 @@ SqlType? _lowerType(SqlGreen node) {
   if (tokens.isEmpty) return null;
   final name = tokens.first.text;
   final upper = name.toUpperCase();
+  if (upper == 'ARRAY' || upper == 'MAP' || upper == 'STRUCT') {
+    return _lowerComplexType(name, upper, children);
+  }
+  if (upper == 'GEOGRAPHY' || upper == 'GEOMETRY') {
+    final number = firstTextOfKind(children, SqlTok.number);
+    return SqlType.extended(
+      name,
+      anySrid: hasKeyword(children, 'any'),
+      srid: number == null ? null : int.tryParse(number),
+    );
+  }
   final numbers = <int>[];
   final keywords = <String>[];
   for (final token in tokens.skip(1)) {
@@ -1390,6 +1401,58 @@ SqlType? _lowerType(SqlGreen node) {
     decodeIdentifier(name),
     parameters: numbers,
     collation: collation,
+  );
+}
+
+SqlType? _lowerComplexType(String name, String upper, List<SqlGreen> children) {
+  switch (upper) {
+    case 'ARRAY':
+      final elementNode = firstOfKind(children, SqlSyn.typeName);
+      return SqlType.extended(
+        name,
+        elementType: elementNode == null ? null : _lowerType(elementNode),
+      );
+    case 'MAP':
+      final typeNodes = [
+        for (final child in children)
+          if (syntaxKindOf(child) == SqlSyn.typeName) child,
+      ];
+      if (typeNodes.isEmpty) return SqlType.extended(name);
+      if (typeNodes.length < 2) return null;
+      final key = _lowerType(typeNodes[0]);
+      final value = _lowerType(typeNodes[1]);
+      if (key == null || value == null) return null;
+      return SqlType.extended(name, keyType: key, valueType: value);
+    case 'STRUCT':
+      final fields = <SqlStructField>[];
+      for (final child in children) {
+        if (syntaxKindOf(child) != SqlSyn.complexColType) continue;
+        final field = _lowerStructField(child);
+        if (field == null) return null;
+        fields.add(field);
+      }
+      return SqlType.extended(name, fields: fields);
+    default:
+      return null;
+  }
+}
+
+SqlStructField? _lowerStructField(SqlGreen node) {
+  final children = childrenOf(node);
+  final typeNode = firstOfKind(children, SqlSyn.typeName);
+  final type = typeNode == null ? null : _lowerType(typeNode);
+  if (type == null) return null;
+  final nameText = firstTextOfKind(children, SqlTok.identifier);
+  final commentNode = firstOfKind(children, SqlSyn.commentSpec);
+  final commentText =
+      commentNode == null
+          ? null
+          : firstTextOfKind(childrenOf(commentNode), SqlTok.string);
+  return SqlStructField(
+    type,
+    name: nameText == null ? null : decodeIdentifier(nameText),
+    notNull: hasKeyword(children, 'not'),
+    comment: commentText == null ? null : decodeStringLiteral(commentText),
   );
 }
 

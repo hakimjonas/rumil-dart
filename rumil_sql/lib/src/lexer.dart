@@ -254,52 +254,6 @@ const Set<String> strictNonReservedWords = {
   'using',
 };
 
-/// Words that start or continue a query clause and cannot be a simple
-/// identifier in this grammar.
-///
-/// Spark's default keyword mode admits almost every keyword as a bare
-/// identifier, but the character-level PEG has no parse-token prediction: a
-/// clause word read as a name silently moves the clause boundary. The
-/// EXTRACT field and the semi-structured path name positions therefore reject
-/// these words, while a backticked or bracketed-string name still accepts them.
-/// The 16 [strictNonReservedWords] are not listed: the grammar admits them as
-/// identifiers, and this set only covers the clause starters of the subset.
-const Set<String> reservedClauseWords = {
-  'select',
-  'from',
-  'where',
-  'group',
-  'having',
-  'order',
-  'limit',
-  'offset',
-  'window',
-  'qualify',
-  'cluster',
-  'distribute',
-  'sort',
-  'minus',
-};
-
-final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _simpleBareIdentifier =
-    _bareIdentifier.flatMap((token) {
-      final lower = token.text.toLowerCase();
-      return reservedClauseWords.contains(lower)
-          ? failure<ParseError, GreenToken<SqlTok, SqlSyn>>(
-            CustomError('simple identifier', Location.zero),
-          )
-          : succeed<ParseError, GreenToken<SqlTok, SqlSyn>>(token);
-    });
-
-/// A simple identifier: a backticked name or a bare word that is not a
-/// reserved clause word.
-///
-/// Unlike [identifierToken], this rejects the words the query grammar uses to
-/// start or continue a clause, and it does not accept the
-/// `IDENTIFIER('...')` form. The 16 strict non-reserved words are accepted.
-Parser<ParseError, SqlGreen> simpleIdentifierToken() =>
-    lexeme(_simpleBareIdentifier | _quotedIdentifier);
-
 /// A strict identifier: an unquoted name that is not in
 /// [strictNonReservedWords], or any backtick-quoted name.
 Parser<ParseError, SqlGreen> strictIdentifierToken() =>

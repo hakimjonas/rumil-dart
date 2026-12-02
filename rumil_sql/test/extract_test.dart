@@ -232,19 +232,6 @@ void main() {
   });
 
   group('rejections', () {
-    test('reserved clause fields', () {
-      for (final field in [
-        'from',
-        'select',
-        'where',
-        'group',
-        'order',
-        'limit',
-      ]) {
-        expectRejected('SELECT EXTRACT($field FROM c)');
-      }
-    });
-
     test('a number or string field', () {
       expectRejected('SELECT EXTRACT(1 FROM c)');
       expectRejected("SELECT EXTRACT('year' FROM c)");
@@ -257,6 +244,26 @@ void main() {
 
     test('a missing closing parenthesis', () {
       expectRejected('SELECT EXTRACT(year FROM c');
+    });
+  });
+
+  group('keyword fields', () {
+    test('a clause keyword is an identifier in the default mode', () {
+      for (final field in [
+        'from',
+        'select',
+        'where',
+        'group',
+        'order',
+        'limit',
+      ]) {
+        expect(extractOf('SELECT EXTRACT($field FROM c)').field, field);
+      }
+    });
+
+    test('EXTRACT(from FROM c) parses', () {
+      expect(extractOf('SELECT EXTRACT(from FROM c)').field, 'from');
+      expect(extractOf('SELECT EXTRACT(select FROM c)').field, 'select');
     });
   });
 

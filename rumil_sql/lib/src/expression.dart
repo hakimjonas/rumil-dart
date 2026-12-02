@@ -579,8 +579,7 @@ final class SqlExpressions {
   ///
   /// The path is greedy and commits: a following `.` or `[` that is not a
   /// legal path part fails the extraction instead of becoming a dereference or
-  /// subscript on the path result. That is what rejects `v:a.from` and
-  /// `v:a[from]`; the name positions use the simple-identifier check.
+  /// subscript on the path result.
   late final SqlGreenParser _semiStructuredPath = sqlNode(
     SqlSyn.semiStructuredPath,
     [_jsonPathFirstPart, manyParts(_jsonPathPart)],
@@ -607,16 +606,13 @@ final class SqlExpressions {
   ///
   /// A bracketed unquoted name is not a legal first part.
   late final Parser<ParseError, List<SqlGreen>> _jsonPathFirstPart =
-      simpleIdentifierToken().map<List<SqlGreen>>((green) => [green]) |
+      identifierToken().map<List<SqlGreen>>((green) => [green]) |
       _bracketedString |
       _bracketedInteger;
 
   /// One later part: `. name`, `['string']`, `[integer]`, or `[name]`.
   late final Parser<ParseError, List<SqlGreen>> _jsonPathPart =
-      greenSeq([
-        singlePart(symbolToken('.')),
-        singlePart(simpleIdentifierToken()),
-      ]) |
+      greenSeq([singlePart(symbolToken('.')), singlePart(identifierToken())]) |
       _bracketedString |
       _bracketedInteger |
       _bracketedIdentifier;
@@ -636,7 +632,7 @@ final class SqlExpressions {
   late final Parser<ParseError, List<SqlGreen>> _bracketedIdentifier =
       greenSeq([
         singlePart(symbolToken('[')),
-        singlePart(simpleIdentifierToken()),
+        singlePart(identifierToken()),
         singlePart(expectToken(SqlTok.rbracket, symbolToken(']'))),
       ]);
 
@@ -652,13 +648,131 @@ final class SqlExpressions {
 
   /// A type name.
   ///
-  /// The interval, timestamp, and time branches come before the generic
-  /// identifier branch so their units and modifiers are consumed as part of
-  /// the type. A column named `date` or `interval` in a non-type position is
-  /// still parsed by `_nameOrCall`; these parsers are only reached after
-  /// `AS` or `::`.
+  /// The complex branches come first: `ARRAY`, `MAP`, and `STRUCT` with their
+  /// optional angle-bracket bodies, then the geospatial types with their
+  /// required parameter. The interval, timestamp, and time branches come before
+  /// the generic identifier branch so their units and modifiers are consumed
+  /// as part of the type. A column named `date` or `interval` in a non-type
+  /// position is still parsed by `_nameOrCall`; these parsers are only reached
+  /// after `AS` or `::`.
   late final SqlGreenParser typeNameParser =
-      _intervalTypeName | _timestampTypeName | _timeTypeName | _genericTypeName;
+      _complexTypeName |
+      _geospatialTypeName |
+      _intervalTypeName |
+      _timestampTypeName |
+      _timeTypeName |
+      _genericTypeName;
+
+  /// `ARRAY`, `MAP`, or `STRUCT`, each with an optional body.
+  late final SqlGreenParser _complexTypeName =
+      _arrayTypeName | _mapTypeName | _structTypeName;
+
+  /// `ARRAY` or `ARRAY<dataType>`.
+  late final SqlGreenParser _arrayTypeName = sqlNode(SqlSyn.typeName, [
+    singlePart(_keyword('array')),
+    optionalListPart(
+      greenSeq([
+        singlePart(symbolToken('<')),
+        singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
+        singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
+      ]),
+    ),
+  ]);
+
+  /// `MAP` or `MAP<dataType, dataType>`.
+  late final SqlGreenParser _mapTypeName = sqlNode(SqlSyn.typeName, [
+    singlePart(_keyword('map')),
+    optionalListPart(
+      greenSeq([
+        singlePart(symbolToken('<')),
+        singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
+        singlePart(symbolToken(',')),
+        singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
+        singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
+      ]),
+    ),
+  ]);
+
+  /// `STRUCT`, `STRUCT<>`, or `STRUCT<field, ...>`.
+  late final SqlGreenParser _structTypeName = sqlNode(SqlSyn.typeName, [
+    singlePart(_keyword('struct')),
+    optionalListPart(
+      greenSeq([
+        singlePart(symbolToken('<')),
+        optionalListPart(_structFieldList),
+        singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
+      ]),
+    ),
+  ]);
+
+  late final SqlGreenListParser _structFieldList = greenSeq([
+    singlePart(_structField),
+    manyParts(pairParts(symbolToken(','), _structField)),
+  ]);
+
+  /// `name? ':'? dataType ('NOT NULL')? (COMMENT '...')?`
+  ///
+  /// The named branch is tried first; a nameless field is a bare data type,
+  /// which is why the named branch needs a type after the name.
+  late final SqlGreenParser _structField =
+      _namedStructField | _namelessStructField;
+
+  late final SqlGreenParser _namedStructField = sqlNode(SqlSyn.complexColType, [
+    singlePart(identifierToken()),
+    optionalPart(symbolToken(':')),
+    singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
+    optionalListPart(_notNullClause),
+    optionalPart(_fieldComment),
+  ]);
+
+  late final SqlGreenParser _namelessStructField =
+      sqlNode(SqlSyn.complexColType, [
+        singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
+        optionalListPart(_notNullClause),
+        optionalPart(_fieldComment),
+      ]);
+
+  late final Parser<ParseError, List<SqlGreen>> _notNullClause = greenSeq([
+    singlePart(_keyword('not')),
+    singlePart(_keyword('null')),
+  ]);
+
+  late final SqlGreenParser _fieldComment = sqlNode(SqlSyn.commentSpec, [
+    singlePart(_keyword('comment')),
+    singlePart(stringToken()),
+  ]);
+
+  /// `GEOGRAPHY(ANY|srid)` or `GEOMETRY(ANY|srid)`.
+  late final SqlGreenParser _geospatialTypeName =
+      (_keyword('geography') | _keyword('geometry')).flatMap(
+        (nameToken) => symbolToken('(').flatMap(
+          (open) => _geospatialParameter.flatMap(
+            (parameter) => expectToken(SqlTok.rparen, symbolToken(')')).map(
+              (close) => GreenTree<SqlTok, SqlSyn>(SqlSyn.typeName, [
+                nameToken,
+                open,
+                parameter,
+                close,
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  late final SqlGreenParser _geospatialParameter =
+      _keyword('any') | _integerTypeParameter;
+
+  /// An unsigned integer type parameter.
+  late final SqlGreenParser _integerTypeParameter = numberToken().flatMap((
+    green,
+  ) {
+    final text = significantText(green) ?? '';
+    return RegExp(r'^[0-9]+$').hasMatch(text)
+        ? succeed<ParseError, SqlGreen>(green)
+        : failure<ParseError, SqlGreen>(
+          CustomError('integer type parameter', Location.zero),
+        ).expect('integer type parameter');
+  });
 
   late final SqlGreenParser _intervalTypeName = sqlNode(SqlSyn.typeName, [
     singlePart(_keyword('interval')),
@@ -1016,14 +1130,14 @@ final class SqlExpressions {
 
   /// `EXTRACT ( field FROM source )`.
   ///
-  /// The field is the grammar's simple identifier: a name, a backticked name,
-  /// or one of the 16 strict non-reserved words. The source is a value
-  /// expression. The form is tried before the function call, so
+  /// The field is an identifier: a bare word (every word keyword is an
+  /// identifier in the default keyword mode) or a backticked name. The source
+  /// is a value expression. The form is tried before the function call, so
   /// `extract(a, b)` and `extract('year', c)` stay calls.
   late final SqlGreenParser _extract = sqlNode(SqlSyn.extractExpr, [
     singlePart(_keyword('extract')),
     singlePart(symbolToken('(')),
-    singlePart(simpleIdentifierToken()),
+    singlePart(identifierToken()),
     singlePart(_keyword('from')),
     singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),

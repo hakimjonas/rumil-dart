@@ -415,6 +415,13 @@ enum SqlSyn {
   /// A type name with optional numeric parameters.
   typeName,
 
+  /// One `STRUCT` field: an optional name, a type, and optional `NOT NULL`
+  /// and `COMMENT`.
+  complexColType,
+
+  /// `COMMENT '...'` on a struct field.
+  commentSpec,
+
   /// A function call with optional `DISTINCT`, arguments, and window.
   functionCall,
 

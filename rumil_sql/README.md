@@ -58,7 +58,7 @@ One statement per input, optional trailing `;`.
 | Expression | literals, column references, function calls with positional or `name => value` arguments and `[WITHIN GROUP (ORDER BY ...)] [FILTER (WHERE ...)] [OVER windowSpec]`, lambdas (`x -> expr`, `(x, y, ...) -> expr`), row constructors (`(a, b, ...)`), subscripts (`base[index]`), field dereference (`base.field`, merged into the column name for a name base), semi-structured extraction (`base:path` with a JSON-like path), parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `IS [NOT] TRUE \| FALSE \| UNKNOWN`, `IS [NOT] DISTINCT FROM expr`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE \| ILIKE` with an optional `ESCAPE` or `ANY \| SOME \| ALL (...)` quantifier, `[NOT] RLIKE`, the prefix `!`, `EXTRACT(field FROM source)`, searched `CASE`, `CAST(expr AS type)`, `expr::type`, `expr COLLATE name` |
 | Window | `OVER name`, `OVER (name)`, `OVER IDENTIFIER('name')`, or `OVER ([PARTITION \| DISTRIBUTE] BY expr, ... [ORDER \| SORT] BY sortItem, ... [ROWS \| RANGE bound [BETWEEN bound AND bound]])`; `CLUSTER BY` fills the partition list; `WINDOW name AS windowSpec, ...` in SELECT and pipe SELECT |
 | Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), binary `X'...'`/`x'...'` literals decoded with Spark's odd-length rule, `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, and `INTERVAL` values with units or a `TO` range |
-| Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, and other identifiers with optional numeric parameters |
+| Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, `ARRAY`/`ARRAY<t>`, `MAP`/`MAP<k, v>`, `STRUCT`/`STRUCT<>`/`STRUCT<name?: t [NOT NULL] [COMMENT '...'], ...>`, `GEOGRAPHY(ANY \| srid)`, `GEOMETRY(ANY \| srid)`, `VARIANT`, and other identifiers with optional numeric parameters |
 | Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
 Out of scope in this increment: CTEs, pipe right sides that need
@@ -67,8 +67,7 @@ Out of scope in this increment: CTEs, pipe right sides that need
 set-operation precedence; `LATERAL VIEW`, `TABLESAMPLE`, `QUALIFY`,
 `NEAREST BY`; `TRANSFORM ... USING`, DDL lambdas, and a `TABLE(...)`-valued
 named table-function argument; `ARRAY`/`MAP`/`STRUCT` constructors and
-complex type names such as `ARRAY<INT>` and `VARIANT` type syntax;
-geospatial type syntax such as `::GEOGRAPHY(ANY)` and `::GEOMETRY(<srid>)`;
+`VARIANT` value semantics;
 quantified comparison operators (`= ANY (...)`, `> ALL (...)`, which Spark
 4.2.1 does not have); infix `!` under
 `spark.sql.legacy.bangEqualsNot=true` (five corpus statements excluded from
@@ -117,7 +116,7 @@ dart test
 results, and parser suites. `tool/l0.dart`, `tool/oracle.dart`, and
 `tool/grammar_matrix.dart` reproduce the L0 table, the Spark-oracle parity
 tables, and the grammar matrix in `CONFORMANCE.md`; `tool/differential.py`
-reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 223
+reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 235
 queries copied from Apache Spark's SQL test inputs; see
 `test/corpus/README.md` for the file mapping.
 

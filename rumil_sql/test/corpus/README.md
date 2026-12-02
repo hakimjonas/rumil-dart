@@ -18,7 +18,7 @@ recursively.
 
 | Upstream file | Corpus files |
 |---|---|
-| `core/src/test/resources/sql-tests/inputs/array.sql` | `subscript-array.sql`, `subscript-array-literal.sql`, `subscript-array-negative.sql`, `subscript-array-nested.sql` |
+| `core/src/test/resources/sql-tests/inputs/array.sql` | `complex-array-cast.sql`, `complex-array-string.sql`, `subscript-array.sql`, `subscript-array-literal.sql`, `subscript-array-negative.sql`, `subscript-array-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/binary.sql` | `binary-literal-empty.sql`, `binary-literal-long.sql` |
 | `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql` |
 | `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql`, `subscript-cast.sql` |
@@ -34,6 +34,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
 | `core/src/test/resources/sql-tests/inputs/extract.sql` | `extract-abbreviation.sql`, `extract-arithmetic.sql`, `extract-function-source.sql`, `extract-function.sql`, `extract-interval-negative.sql`, `extract-interval.sql`, `extract-not-supported.sql`, `extract-units.sql` |
 | `core/src/test/resources/sql-tests/inputs/extract-value-resolution-edge-cases.sql` | `subscript-function.sql`, `subscript-null-column.sql`, `subscript-null-key.sql` |
+| `core/src/test/resources/sql-tests/inputs/generators.sql` | `complex-array-lowercase.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-analytics.sql` | `group-analytics-cube-function.sql`, `group-analytics-cube-suffix.sql`, `group-analytics-grouping-sets-nested.sql`, `group-analytics-grouping-sets-suffix.sql`, `group-analytics-rollup-function.sql`, `group-analytics-rollup-suffix.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-filter.sql` | `filter-count.sql`, `filter-distinct.sql`, `filter-multiple.sql`, `filter-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-ordinal.sql` | `group-by-negative.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-cube.sql`, `group-by-ordinal-order.sql`, `group-by-ordinal.sql` |
@@ -76,6 +77,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part4.sql` | `window-unbounded.sql` |
 | `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql`, `predicate-bang.sql` |
 | `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `star-except-qualified.sql`, `star-except.sql` |
+| `core/src/test/resources/sql-tests/inputs/st-functions.sql` | `complex-geography-any.sql`, `complex-geography-srid.sql`, `complex-geometry-any.sql`, `complex-geometry-srid.sql` |
 | `core/src/test/resources/sql-tests/inputs/string-functions.sql` | `binary-literal-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-count-bug.sql` | `subquery-exists-select.sql`, `subquery-exists.sql`, `subquery-not-exists.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-in-join-condition.sql` | `subquery-exists-join.sql` |
@@ -93,18 +95,19 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/timestamp-ntz.sql` | `typed-timestamp-ntz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp.sql` | `typed-timestamp.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/mapZipWith.sql` | `map-zip-with-three-params.sql` |
+| `core/src/test/resources/sql-tests/inputs/typeCoercion/native/stringCastAndExpressions.sql` | `complex-cast-array.sql`, `complex-cast-map.sql`, `complex-cast-struct.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/windowFrameCoercion.sql` | `window-type-coercion.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/udf-pivot.sql` | `pivot-udf.sql` |
 | `core/src/test/resources/sql-tests/inputs/udtf/udtf.sql` | `named-arguments-udtf-duplicate.sql` |
 | `core/src/test/resources/sql-tests/inputs/union.sql` | `setop-organization.sql`, `setop-parentheses.sql`, `setop-union.sql` |
 | `core/src/test/resources/sql-tests/inputs/unpivot.sql` | `unpivot-column-aliases.sql`, `unpivot-include-nulls.sql`, `unpivot-multi-aliases.sql`, `unpivot-multi.sql`, `unpivot-single.sql` |
 | `core/src/test/resources/sql-tests/inputs/using-join.sql` | `join-using.sql` |
-| `core/src/test/resources/sql-tests/inputs/variant-field-extractions.sql` | `semi-structured-backtick.sql`, `semi-structured-bare.sql`, `semi-structured-bracket-index.sql`, `semi-structured-bracket-string.sql`, `semi-structured-cast.sql`, `semi-structured-coalesce.sql`, `semi-structured-dot.sql`, `semi-structured-dotted-field.sql`, `semi-structured-index-field.sql`, `semi-structured-special-key.sql`, `semi-structured-tags.sql`, `semi-structured-typeof.sql` |
+| `core/src/test/resources/sql-tests/inputs/variant-field-extractions.sql` | `semi-structured-backtick.sql`, `semi-structured-bare.sql`, `semi-structured-bracket-index.sql`, `semi-structured-bracket-string.sql`, `semi-structured-cast.sql`, `semi-structured-coalesce.sql`, `semi-structured-dot.sql`, `semi-structured-dotted-field.sql`, `semi-structured-index-field.sql`, `semi-structured-special-key.sql`, `semi-structured-tags.sql`, `semi-structured-typeof.sql`, `complex-variant-array.sql` |
 | `core/src/test/resources/sql-tests/inputs/variant/named-function-arguments.sql` | `named-arguments-variant.sql` |
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-223 files, 85 upstream sources.
+235 files, 88 upstream sources.
 
 ## Exclusions
 

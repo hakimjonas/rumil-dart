@@ -160,15 +160,16 @@ void main() {
       expectRejected('SELECT a:[0');
     });
 
-    test('a clause keyword as a path name', () {
-      expectRejected('SELECT v: FROM t');
-      expectRejected('SELECT v: WHERE x');
-      expectRejected('SELECT v: SELECT');
-      expectRejected('SELECT v:group');
-      expectRejected('SELECT v:a.from');
-      expectRejected('SELECT v:a.where');
-      expectRejected('SELECT v:a[from]');
-      expectRejected('SELECT v:a[select]');
+    test('a clause keyword is a path name in the default mode', () {
+      expect(extractOf('SELECT v: FROM t').path, r'$.FROM');
+      expect(extractOf('SELECT v: WHERE x').path, r'$.WHERE');
+      expect(extractOf('SELECT v: SELECT').path, r'$.SELECT');
+      expect(extractOf('SELECT v:group').path, r'$.group');
+      expect(extractOf('SELECT v:minus').path, r'$.minus');
+      expect(extractOf('SELECT v:a.from').path, r'$.a.from');
+      expect(extractOf('SELECT v:a.where').path, r'$.a.where');
+      expect(extractOf('SELECT v:a[from]').path, r'$.a[from]');
+      expect(extractOf('SELECT v:a[select]').path, r'$.a[select]');
     });
 
     test('a quoted clause keyword is a name', () {
