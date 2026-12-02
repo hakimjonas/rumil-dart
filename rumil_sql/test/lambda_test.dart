@@ -23,7 +23,7 @@ void main() {
     test('three parameters', () {
       final lambda = lambdaOf('SELECT (k, v1, v2) -> struct(k, v1, v2)');
       expect(lambda.parameters, ['k', 'v1', 'v2']);
-      expect(lambda.body, isA<SqlFunctionCall>());
+      expect(lambda.body, isA<SqlStruct>());
     });
 
     test('a nested lambda is the body of the outer one', () {

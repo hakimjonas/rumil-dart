@@ -1026,6 +1026,57 @@ final class SqlPosition extends SqlExpression {
   String toString() => 'SqlPosition($substr, $str)';
 }
 
+/// One argument of a `STRUCT(...)` constructor.
+sealed class SqlStructArgument {
+  /// Allows subclass construction.
+  const SqlStructArgument();
+}
+
+/// An expression argument, optionally named by `AS name`.
+final class SqlStructFieldArgument extends SqlStructArgument {
+  /// The argument expression.
+  final SqlExpression expression;
+
+  /// The decoded alias, or null.
+  final String? name;
+
+  /// Creates an expression argument.
+  const SqlStructFieldArgument(this.expression, [this.name]);
+
+  @override
+  String toString() =>
+      name == null
+          ? 'SqlStructFieldArgument($expression)'
+          : 'SqlStructFieldArgument($expression AS $name)';
+}
+
+/// A star argument: `*` or `qualifier.*`.
+final class SqlStructStarArgument extends SqlStructArgument {
+  /// The qualifier, or null for a bare `*`.
+  final SqlName? qualifier;
+
+  /// Creates a star argument.
+  const SqlStructStarArgument([this.qualifier]);
+
+  @override
+  String toString() =>
+      qualifier == null
+          ? 'SqlStructStarArgument'
+          : 'SqlStructStarArgument(${qualifier!.joined})';
+}
+
+/// `STRUCT([argument, ...])`.
+final class SqlStruct extends SqlExpression {
+  /// The arguments, in source order.
+  final List<SqlStructArgument> arguments;
+
+  /// Creates a struct constructor.
+  const SqlStruct(this.arguments);
+
+  @override
+  String toString() => 'SqlStruct($arguments)';
+}
+
 /// `EXTRACT(field FROM source)`.
 ///
 /// [field] is the name as written, decoded (backticks removed) and with its

@@ -300,6 +300,12 @@ enum SqlSyn {
   /// `POSITION(... IN ...)`.
   positionExpr,
 
+  /// `STRUCT(...)`.
+  structExpr,
+
+  /// One `STRUCT(...)` argument.
+  structArgument,
+
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 

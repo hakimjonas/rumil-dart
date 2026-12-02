@@ -290,6 +290,11 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlPosition) {
     return 1 + astNodes(value.substr) + astNodes(value.str);
   }
+  if (value is SqlStruct) return 1 + astNodes(value.arguments);
+  if (value is SqlStructFieldArgument) {
+    return 1 + astNodes(value.expression);
+  }
+  if (value is SqlStructStarArgument) return 1 + astNodes(value.qualifier);
   if (value is SqlFunctionCall) {
     return 1 +
         astNodes(value.arguments) +

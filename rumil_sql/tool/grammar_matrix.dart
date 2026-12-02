@@ -257,6 +257,7 @@ const Map<String, List<String>> _testKeywords = {
     'TRIM',
     'SUBSTRING',
     'OVERLAY',
+    'STRUCT',
   ],
   'simpleIdentifier': ['EXTRACT('],
   'simpleStrictIdentifier': ['EXTRACT('],

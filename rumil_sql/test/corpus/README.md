@@ -38,6 +38,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/generators.sql` | `complex-array-lowercase.sql`, `multi-alias-elem.sql`, `multi-alias-null-column.sql`, `multi-alias-null.sql`, `multi-alias-outer-elem.sql`, `multi-alias-outer-null-column.sql`, `multi-alias-outer-null.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-analytics.sql` | `group-analytics-cube-function.sql`, `group-analytics-cube-suffix.sql`, `group-analytics-grouping-sets-nested.sql`, `group-analytics-grouping-sets-suffix.sql`, `group-analytics-rollup-function.sql`, `group-analytics-rollup-suffix.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-filter.sql` | `filter-count.sql`, `filter-distinct.sql`, `filter-multiple.sql`, `filter-subquery.sql` |
+| `core/src/test/resources/sql-tests/inputs/group-by.sql` | `struct-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-ordinal.sql` | `group-by-negative.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-cube.sql`, `group-by-ordinal-order.sql`, `group-by-ordinal.sql` |
 | `core/src/test/resources/sql-tests/inputs/grouping_set.sql` | `grouping-set-empty.sql` |
 | `core/src/test/resources/sql-tests/inputs/having-and-order-by-recursive-type-name-resolution.sql` | `dereference-subscript.sql`, `subscript-group-by.sql` |
@@ -81,6 +82,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql`, `predicate-bang.sql` |
 | `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `star-except-qualified.sql`, `star-except.sql` |
 | `core/src/test/resources/sql-tests/inputs/st-functions.sql` | `complex-geography-any.sql`, `complex-geography-srid.sql`, `complex-geometry-any.sql`, `complex-geometry-srid.sql` |
+| `core/src/test/resources/sql-tests/inputs/struct.sql` | `struct-aliases.sql`, `struct-append-column.sql`, `struct-dereference-alias.sql`, `struct-lca-from-group-by.sql`, `struct-lca-from.sql`, `struct-lca-group-by.sql`, `struct-lca.sql`, `struct-max-group-by.sql`, `struct-prepend-column.sql` |
 | `core/src/test/resources/sql-tests/inputs/string-functions.sql` | `binary-literal-nested.sql`, `position-function.sql`, `substr-from-5.sql`, `substr-from-for.sql`, `substr-from-negative.sql`, `substring-from-5.sql`, `substring-from-for-1.sql`, `substring-from-negative.sql`, `trim-both-x-short.sql`, `trim-both-xyz.sql`, `trim-leading-xy.sql`, `trim-leading-xyz-both.sql`, `trim-leading-xyz.sql`, `trim-trailing-xy.sql`, `trim-trailing-xyz-both.sql`, `trim-trailing-xyz.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-count-bug.sql` | `subquery-exists-select.sql`, `subquery-exists.sql`, `subquery-not-exists.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-in-join-condition.sql` | `subquery-exists-join.sql` |
@@ -111,7 +113,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-341 files, 92 upstream sources.
+351 files, 94 upstream sources.
 
 ## Exclusions
 

@@ -49,6 +49,7 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.substringExpr,
   SqlSyn.overlayExpr,
   SqlSyn.positionExpr,
+  SqlSyn.structExpr,
   SqlSyn.collateExpr,
   SqlSyn.subscript,
   SqlSyn.dereference,
@@ -1174,6 +1175,8 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       return _lowerOverlay(children, dialect);
     case SqlSyn.positionExpr:
       return _lowerPosition(children, dialect);
+    case SqlSyn.structExpr:
+      return _lowerStruct(children, dialect);
     case SqlSyn.collateExpr:
       final operand = _lowerFirstExpression(children, dialect);
       final name = children.isEmpty ? null : children.last;
@@ -1287,6 +1290,27 @@ SqlExpression? _lowerPosition(List<SqlGreen> children, SqlDialect dialect) {
   final parts = _lowerExpressions(children, dialect);
   if (parts.length < 2) return null;
   return SqlPosition(parts[0], parts[1]);
+}
+
+SqlExpression? _lowerStruct(List<SqlGreen> children, SqlDialect dialect) {
+  final arguments = <SqlStructArgument>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.structArgument) continue;
+    final argumentChildren = childrenOf(child);
+    final star = firstOfKind(argumentChildren, SqlSyn.starExpr);
+    if (star != null) {
+      arguments.add(SqlStructStarArgument(_lowerStarQualifier(star)));
+      continue;
+    }
+    final named = firstOfKind(argumentChildren, SqlSyn.namedExpression);
+    final namedChildren = named == null ? argumentChildren : childrenOf(named);
+    final expression = _lowerFirstExpression(namedChildren, dialect);
+    if (expression == null) return null;
+    arguments.add(
+      SqlStructFieldArgument(expression, _lowerAlias(namedChildren)),
+    );
+  }
+  return SqlStruct(arguments);
 }
 
 /// `base.field`.

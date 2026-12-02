@@ -299,11 +299,20 @@ void main() {
       expect((withLength.len as SqlNumber).raw, '0');
     });
 
+    test('comma substrings lower to SqlSubstring', () {
+      final two = expression('SUBSTRING(s, 3)') as SqlSubstring;
+      expect((two.str as SqlColumn).name.joined, 's');
+      expect((two.pos as SqlNumber).raw, '3');
+      expect(two.len, isNull);
+      final three = expression('SUBSTR(s, 5, 2)') as SqlSubstring;
+      expect((three.pos as SqlNumber).raw, '5');
+      expect((three.len as SqlNumber).raw, '2');
+    });
+
     test('ordinary comma calls stay function calls', () {
       expect(expression('TRIM(s)'), isA<SqlFunctionCall>());
-      expect(expression('SUBSTRING(s, 3)'), isA<SqlFunctionCall>());
-      expect(expression('SUBSTR(s, 5)'), isA<SqlFunctionCall>());
       expect(expression('POSITION(a, b)'), isA<SqlFunctionCall>());
+      expect(expression('OVERLAY(a, b, c)'), isA<SqlFunctionCall>());
     });
 
     test('the special forms round-trip', () {
@@ -312,6 +321,67 @@ void main() {
         "SELECT TRIM(BOTH 'x' FROM 'xxxxxsome Xsxxxxx')",
         "SELECT SUBSTRING('1234567890' FROM 4 FOR 3)",
         "SELECT OVERLAY('yabadoo' PLACING 'daba' FROM 5 FOR 0)",
+      ]) {
+        expect(GreenNodeOps.toSource(parseOk(source).green), source);
+      }
+    });
+  });
+
+  group('struct constructor', () {
+    test('named arguments keep their decoded names', () {
+      final node = expression("STRUCT('alpha' AS A, 'beta' AS B)") as SqlStruct;
+      expect(node.arguments, hasLength(2));
+      final first = node.arguments[0] as SqlStructFieldArgument;
+      expect((first.expression as SqlString).value, 'alpha');
+      expect(first.name, 'A');
+      expect((node.arguments[1] as SqlStructFieldArgument).name, 'B');
+    });
+
+    test('a star argument is explicit', () {
+      final node = expression('STRUCT(ST.*, 1 AS E)') as SqlStruct;
+      final star = node.arguments.first as SqlStructStarArgument;
+      expect(star.qualifier!.joined, 'ST');
+      expect(node.arguments.last, isA<SqlStructFieldArgument>());
+    });
+
+    test('the empty constructor', () {
+      final node = expression('STRUCT()') as SqlStruct;
+      expect(node.arguments, isEmpty);
+    });
+
+    test('a struct argument and an outer alias', () {
+      final item =
+          parseOk('SELECT STRUCT(1 AS a) AS b').ast!.select.items.single
+              as SqlExpressionItem;
+      expect(item.alias, 'b');
+      final node = item.expression as SqlStruct;
+      expect((node.arguments.single as SqlStructFieldArgument).name, 'a');
+    });
+
+    test('a dereference after the constructor', () {
+      final node =
+          expression('STRUCT(ST.C AS STC, ST.D AS STD).STD') as SqlDereference;
+      expect(node.base, isA<SqlStruct>());
+      expect(node.field, 'STD');
+    });
+
+    test('the group-by form uses the same node', () {
+      final select =
+          parseOk(
+            'SELECT count(1) FROM testData '
+            'GROUP BY struct(a + 0.1 AS aa)',
+          ).ast!.select;
+      final grouping = select.groupBy.single as SqlGroupingExpression;
+      final node = grouping.expression as SqlStruct;
+      expect((node.arguments.single as SqlStructFieldArgument).name, 'aa');
+    });
+
+    test('the constructor forms round-trip', () {
+      for (final source in [
+        "SELECT STRUCT('alpha' AS A, 'beta' AS B) ST",
+        'SELECT STRUCT(ST.*, CAST(ID AS STRING) AS E) NST FROM tbl_x',
+        'SELECT STRUCT(ST.C AS STC, ST.D AS STD).STD FROM tbl_x',
+        'SELECT STRUCT()',
       ]) {
         expect(GreenNodeOps.toSource(parseOk(source).green), source);
       }

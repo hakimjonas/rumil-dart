@@ -844,6 +844,7 @@ final class SqlExpressions {
       _lambda |
       _parenExpression |
       _specialFunction |
+      _structExpr |
       _extract |
       _nameOrCall;
 
@@ -1125,9 +1126,9 @@ final class SqlExpressions {
 
   /// The grammar's string-function special forms.
   ///
-  /// These are tried before the ordinary function call. The comma forms
-  /// (`TRIM(s)`, `SUBSTRING(s, 3)`, `POSITION(a, b)`) fail here and stay
-  /// function calls.
+  /// These are tried before the ordinary function call. `TRIM(s)`,
+  /// `POSITION(a, b)`, and `OVERLAY(a, b, c)` fail here and stay function
+  /// calls; `SUBSTRING`/`SUBSTR` accept both `FROM` and comma separators.
   late final SqlGreenParser _specialFunction =
       _positionExpr | _substringExpr | _trimExpr | _overlayExpr;
 
@@ -1144,11 +1145,11 @@ final class SqlExpressions {
     singlePart(_keyword('substring') | _keyword('substr')),
     singlePart(symbolToken('(')),
     singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
-    singlePart(_keyword('from')),
+    singlePart(_keyword('from') | symbolToken(',')),
     singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
     optionalListPart(
       greenSeq([
-        singlePart(_keyword('for')),
+        singlePart(_keyword('for') | symbolToken(',')),
         singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
       ]),
     ),
@@ -1181,6 +1182,24 @@ final class SqlExpressions {
   late final Parser<ParseError, bool> _fromAhead =
       (triviaRun.thenSkip(_keyword('from')).lookAhead.map((_) => true)) |
       succeed<ParseError, bool>(false);
+
+  /// `STRUCT([argument, ...])`.
+  late final SqlGreenParser _structExpr = sqlNode(SqlSyn.structExpr, [
+    singlePart(_keyword('struct')),
+    singlePart(symbolToken('(')),
+    optionalListPart(_structArgumentList),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenListParser _structArgumentList = greenSeq([
+    singlePart(_structArgument),
+    manyParts(pairParts(symbolToken(','), _structArgument)),
+  ]);
+
+  /// One `STRUCT` argument: `*`/`qualifier.*` or a named expression.
+  late final SqlGreenParser _structArgument =
+      sqlNode(SqlSyn.structArgument, [singlePart(starExpressionParser)]) |
+      sqlNode(SqlSyn.structArgument, [singlePart(namedExpressionParser)]);
 
   late final SqlGreenParser _overlayExpr = sqlNode(SqlSyn.overlayExpr, [
     singlePart(_keyword('overlay')),
@@ -1652,6 +1671,7 @@ const Set<SqlSyn> _expressionSyntaxKinds = {
   SqlSyn.substringExpr,
   SqlSyn.overlayExpr,
   SqlSyn.positionExpr,
+  SqlSyn.structExpr,
   SqlSyn.collateExpr,
   SqlSyn.functionCall,
 };

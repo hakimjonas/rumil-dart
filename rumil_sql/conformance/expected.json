@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 11954,
-        "partial": 417,
+        "success": 11964,
+        "partial": 407,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 11954,
-      "partial": 417,
+      "success": 11964,
+      "partial": 407,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,7 +82,7 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 417,
+      "total": 407,
       "top": [
         {
           "boundary": "skipped region",
@@ -90,7 +90,7 @@
         },
         {
           "boundary": "end of input",
-          "count": 115
+          "count": 106
         },
         {
           "boundary": ")",
@@ -109,16 +109,16 @@
           "count": 11
         },
         {
-          "boundary": "group",
-          "count": 7
-        },
-        {
           "boundary": "join",
           "count": 7
         },
         {
           "boundary": "qualify",
           "count": 7
+        },
+        {
+          "boundary": "group",
+          "count": 6
         },
         {
           "boundary": "when",
@@ -128,7 +128,7 @@
       "other": 29
     },
     "partialReasons": {
-      "total": 417,
+      "total": 407,
       "top": [
         {
           "label": "selectItem: expression",
@@ -139,12 +139,12 @@
           "count": 80
         },
         {
-          "label": "selectItem: )",
-          "count": 45
-        },
-        {
           "label": "relation: )",
           "count": 44
+        },
+        {
+          "label": "selectItem: )",
+          "count": 36
         },
         {
           "label": "statement: expression",
@@ -164,7 +164,7 @@
         },
         {
           "label": "groupByClause: expression",
-          "count": 10
+          "count": 9
         },
         {
           "label": "whereClause: expression",
@@ -192,15 +192,15 @@
         }
       ],
       "other": 3,
-      "endOfInputTotal": 115,
+      "endOfInputTotal": 106,
       "endOfInputByConstruct": [
-        {
-          "construct": "selectItem",
-          "count": 45
-        },
         {
           "construct": "relation",
           "count": 44
+        },
+        {
+          "construct": "selectItem",
+          "count": 36
         },
         {
           "construct": "functionCall",
@@ -225,7 +225,7 @@
       ]
     },
     "partialCauses": {
-      "total": 417,
+      "total": 407,
       "top": [
         {
           "cause": "interval",
@@ -272,10 +272,6 @@
           "count": 10
         },
         {
-          "cause": "struct",
-          "count": 10
-        },
-        {
           "cause": "nulls ordering",
           "count": 9
         },
@@ -286,12 +282,16 @@
         {
           "cause": "lateral view",
           "count": 7
+        },
+        {
+          "cause": "predicate",
+          "count": 7
         }
       ],
-      "other": 110
+      "other": 103
     },
     "endOfInputByCause": {
-      "total": 115,
+      "total": 106,
       "byCause": [
         {
           "cause": "subquery",
@@ -300,10 +300,6 @@
         {
           "cause": "identifier partition",
           "count": 10
-        },
-        {
-          "cause": "struct",
-          "count": 9
         },
         {
           "cause": "inline table",
@@ -604,11 +600,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 11952,
+        "trueAccept": 11962,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 204,
-        "parity": 0.9835058214747736
+        "falseReject": 194,
+        "parity": 0.9843143596377749
       },
       "with": {
         "total": 272,
@@ -675,11 +671,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 11952,
+      "trueAccept": 11962,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4320,
-      "parity": 0.7388781431334622
+      "falseReject": 4310,
+      "parity": 0.7394825918762089
     },
     "composition": {
       "accepted": {

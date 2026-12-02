@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 11952 | 212 | 0 | 204 | 98.35% |
+| select | 12368 | 12156 | 212 | 11962 | 212 | 0 | 194 | 98.43% |
 | with | 272 | 268 | 4 | 0 | 4 | 0 | 268 | 1.47% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 11952 | 272 | 0 | 4320 | 73.89% |
+| total | 16544 | 16272 | 272 | 11962 | 272 | 0 | 4310 | 73.95% |
 
-SELECT acceptance is 11,952 of 12,368 (96.6%) and parity is 98.35%. The query
-class (SELECT and WITH) is 11,952 true accepts and 216 true rejects of 12,640,
-a parity of 96.27%; WITH contributes 4 true rejects and 268 false rejects. The
-overall parity is 73.89% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 11,962 of 12,368 (96.7%) and parity is 98.43%. The query
+class (SELECT and WITH) is 11,962 true accepts and 216 true rejects of 12,640,
+a parity of 96.35%; WITH contributes 4 true rejects and 268 false rejects. The
+overall parity is 73.95% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1070,7 +1070,7 @@ parser status does not move.
 
 ## False rejects
 
-The parser rejects 4,320 statements that Spark's parser accepts: 204 SELECT,
+The parser rejects 4,310 statements that Spark's parser accepts: 194 SELECT,
 268 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1079,7 +1079,6 @@ false reject. The SELECT causes are the distance to the query-class gate:
 |---|---:|---|
 | `subquery` | 52 | `collations-aliases.sql:23` |
 | `transform` | 20 | `transform.sql:3` |
-| `struct` | 10 | `group-by.sql:14` |
 | `inline table` | 10 | `identifier-clause.sql:23` |
 | `join` | 10 | `transform.sql:4` |
 | `identifier partition` | 10 | `udtf/udtf.sql:14` |
@@ -1087,20 +1086,19 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | `case` | 9 | `null-handling.sql:14` |
 | `nulls ordering` | 9 | `window.sql:49` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| other | 65 | |
-| total | 204 | |
+| other | 63 | |
+| total | 194 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. Subqueries are the largest single cause (52), followed by transform
 (20). The 10 `join` statements are `TRANSFORM ... USING` forms, not nearest
-joins. The `fromClause`, `literal`, `identifier placing`, `interval`, `array`,
-`identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
-the special string forms, single-string intervals, generator multi-alias,
-query-level and pipe `OFFSET`, `TRY_CAST`, and `NEAREST BY` statements in the
-corpus parse. The 2 `predicate` statements are the `IN (*)` forms. The 10
-`struct` statements are the `STRUCT(...)` constructor; none is a complex-type
-declaration. `symbol :`, `EXTRACT`, `typed literal`, `subscript`, and the
+joins. The `fromClause`, `literal`, `identifier placing`, `struct`, `interval`,
+`array`, `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes
+are 0: the special string forms, `STRUCT(...)` constructor, single-string
+intervals, generator multi-alias, query-level and pipe `OFFSET`, `TRY_CAST`,
+and `NEAREST BY` statements in the corpus parse. The 2 `predicate` statements
+are the `IN (*)` forms. `symbol :`, `EXTRACT`, `typed literal`, `subscript`, and the
 semi-structured path are 0 as first causes. Window frames, windows, `FILTER`,
 `WITHIN GROUP`, hex/binary literals, grouping sets, `COLLATE`, star `EXCEPT`,
 pipe operators, named arguments, subscripts, `PIVOT`, `UNPIVOT`, the row
@@ -1196,7 +1194,7 @@ tested after adding select-item alias lists, and increment 23 moved
 `nearestByClause` from missing to tested after adding the nearest join. The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
-and `strictIdentifier` is 4 of 5. `primaryExpression` is 22 of 30,
+and `strictIdentifier` is 4 of 5. `primaryExpression` is 23 of 30,
 `functionArgument` is 2 of 2, `namedArgumentExpression` is 1 of 1,
 `functionTableArgument` is 1 of 2, and `tableFunctionCall` is 1 of 1 but
 partial because the `TABLE ...` argument form is missing. The new rules in
@@ -1395,7 +1393,7 @@ instead of tested.
 | `valueExpression` | 9 | 9 | tested | ddl, describe, dml, other, select, set |
 | `shiftOperator` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
 | `datetimeUnit` | 11 | 11 | tested | ddl, describe, dml, other, select, set |
-| `primaryExpression` | 30 | 22 | partial | ddl, describe, dml, other, select, set |
+| `primaryExpression` | 30 | 23 | partial | ddl, describe, dml, other, select, set |
 | `semiStructuredExtractionPath` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `jsonPathIdentifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `jsonPathBracketedIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
@@ -1624,7 +1622,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 98.35%, 0 false accepts, 204 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 98.43%, 0 false accepts, 194 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 1.47%, 0 false accepts, 268 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -1713,7 +1711,7 @@ Not implemented:
 - `LATERAL VIEW`, `TABLESAMPLE`, and `QUALIFY`.
 - `fromStatement`, query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`.
 - Stream/changelog/temporal/sample/watermark/options clauses.
-- Adjacent string literals, the `ARRAY`/`MAP`/`STRUCT` constructors, and
+- Adjacent string literals, the `ARRAY`/`MAP` constructors, and
   `(IGNORE | RESPECT) NULLS`. The complex *types* (`ARRAY<...>`, `MAP<...>`,
   `STRUCT<...>`, `VARIANT`) are in scope.
 - `select v:*`; the colon path itself is in scope.
@@ -2061,6 +2059,19 @@ corpus to 341 files and 92 upstream sources. `primaryExpression` is 22 of 30;
 the parser status is 88 tested, 3 implemented, 16 partial, 177 missing, and 1
 out-of-scope rule. The lexer moved to 289 tested and 187 implemented. The
 statement SHA-256 did not change. False accepts remain 0.
+
+Increment 25 added the `STRUCT(...)` constructor as `SqlStruct`, with expression
+arguments, decoded `AS` names, explicit star arguments, and the empty form.
+`SUBSTRING`/`SUBSTR` comma forms now lower to `SqlSubstring`; `TRIM(s)`,
+`POSITION(a, b)`, and `OVERLAY(a, b, c)` remain function calls. The 10 struct
+statements parse, so the `struct` first cause fell from 10 to 0. SELECT true
+accepts moved from 11,952 to 11,962 and SELECT false rejects from 204 to 194.
+SELECT parity is 98.43%, query parity 96.35%, and overall parity 73.95%. The 10
+new corpus files bring the corpus to 351 files and 94 upstream sources.
+`primaryExpression` is 23 of 30; the parser status stays 88 tested, 3
+implemented, 16 partial, 177 missing, and 1 out-of-scope rule. The lexer is
+unchanged at 289 tested and 187 implemented. The statement SHA-256 did not
+change. False accepts remain 0.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,
