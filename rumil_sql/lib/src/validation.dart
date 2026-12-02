@@ -378,6 +378,20 @@ Reason validateIntervalLiteral(String source) {
   return _validateIntervalMulti(parts);
 }
 
+/// Validates the string of the typed-literal form `INTERVAL '...'`.
+///
+/// Spark's builder trims the string, strips one optional leading `interval`
+/// word, and parses the rest with `IntervalUtils.stringToInterval`. The
+/// existing unquoted body validator covers the unit, sign, range, and
+/// mixed-unit rules.
+Reason validateStringIntervalLiteral(String value) {
+  var body = value.trim();
+  final leading = RegExp(r'^interval\b', caseSensitive: false).firstMatch(body);
+  if (leading != null) body = body.substring(leading.end).trimLeft();
+  if (body.isEmpty) return 'invalid interval ""';
+  return validateIntervalLiteral('interval $body');
+}
+
 final class _IntervalPart {
   const _IntervalPart({
     required this.sign,

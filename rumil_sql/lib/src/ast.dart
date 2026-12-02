@@ -324,6 +324,9 @@ enum SqlTypedLiteralKind {
 
   /// `TIMESTAMP_NTZ '...'`.
   timestampNtz,
+
+  /// `INTERVAL '...'`.
+  interval,
 }
 
 /// A typed date/time literal such as `DATE '2020-01-01'`.

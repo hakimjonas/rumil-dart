@@ -57,7 +57,7 @@ One statement per input, optional trailing `;`.
 | Relation | table, `(query)`, `(relation)`, `VALUES` inline table, or table function with positional or `name => value` arguments; `[NATURAL] [INNER \| CROSS \| LEFT \| RIGHT \| FULL \| SEMI \| ANTI] JOIN` with `ON` or `USING`; `PIVOT (...)` and `UNPIVOT [INCLUDE \| EXCLUDE NULLS] (...)` relation extensions; aliases with optional column lists; comma-separated relation lists; `LATERAL` |
 | Expression | literals, column references, function calls with positional or `name => value` arguments and `[WITHIN GROUP (ORDER BY ...)] [FILTER (WHERE ...)] [OVER windowSpec]`, lambdas (`x -> expr`, `(x, y, ...) -> expr`), row constructors (`(a, b, ...)`), subscripts (`base[index]`), field dereference (`base.field`, merged into the column name for a name base), semi-structured extraction (`base:path` with a JSON-like path), parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `IS [NOT] TRUE \| FALSE \| UNKNOWN`, `IS [NOT] DISTINCT FROM expr`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)`, `[NOT] LIKE \| ILIKE` with an optional `ESCAPE` or `ANY \| SOME \| ALL (...)` quantifier, `[NOT] RLIKE`, the prefix `!`, `EXTRACT(field FROM source)`, searched `CASE`, `CAST(expr AS type)`, `TRY_CAST(expr AS type)`, `expr::type`, `expr COLLATE name` |
 | Window | `OVER name`, `OVER (name)`, `OVER IDENTIFIER('name')`, or `OVER ([PARTITION \| DISTRIBUTE] BY expr, ... [ORDER \| SORT] BY sortItem, ... [ROWS \| RANGE bound [BETWEEN bound AND bound]])`; `CLUSTER BY` fills the partition list; `WINDOW name AS windowSpec, ...` in SELECT and pipe SELECT |
-| Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), binary `X'...'`/`x'...'` literals decoded with Spark's odd-length rule, `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, and `INTERVAL` values with units or a `TO` range |
+| Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), binary `X'...'`/`x'...'` literals decoded with Spark's odd-length rule, `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, `INTERVAL` values with units or a `TO` range, and the single-string form `INTERVAL '...'` |
 | Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, `ARRAY<t>`, `MAP<k, v>`, `STRUCT<>`/`STRUCT<name: t [NOT NULL \| ! NULL] [COMMENT '...'], ...>`, `GEOGRAPHY(ANY \| srid)`, `GEOMETRY(ANY \| srid)`, `VARIANT`, and other identifiers with optional numeric parameters. Bare `ARRAY`/`MAP`/`STRUCT` and nameless struct fields reject |
 | Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
@@ -71,8 +71,8 @@ named table-function argument; `ARRAY`/`MAP`/`STRUCT` constructors and
 quantified comparison operators (`= ANY (...)`, `> ALL (...)`, which Spark
 4.2.1 does not have); infix `!` under
 `spark.sql.legacy.bangEqualsNot=true` (five corpus statements excluded from
-the labelled denominator); interval arithmetic semantics; the single-string
-interval form `INTERVAL '1 day'`; timezone conversion; DDL, DML statements;
+the labelled denominator); interval arithmetic semantics; timezone
+conversion; DDL, DML statements;
 and Databricks commands. `GROUP BY ALL` is Databricks-only and is not in
 Spark 4.2.1; it is not implemented.
 

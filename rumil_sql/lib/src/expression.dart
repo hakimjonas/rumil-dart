@@ -837,8 +837,8 @@ final class SqlExpressions {
       _stringLiteral |
       _nullLiteral |
       _booleanLiteral |
-      _typedLiteral |
       _intervalLiteral |
+      _typedLiteral |
       _caseExpression |
       _castExpression |
       _lambda |
@@ -884,6 +884,7 @@ final class SqlExpressions {
         value,
         withoutTimeZone: false,
       ),
+      'interval' => validateStringIntervalLiteral(value),
       'x' => validateBinaryLiteral(value),
       _ => 'invalid typed literal',
     };
@@ -894,6 +895,7 @@ final class SqlExpressions {
       _keyword('timestamp_ltz') |
       _keyword('timestamp_ntz') |
       _keyword('timestamp') |
+      _keyword('interval') |
       _keyword('date') |
       _keyword('time') |
       _keyword('x');

@@ -89,6 +89,75 @@ void main() {
       expect(node.parts.single.value, "'1'");
       expect(node.parts.single.unit, 'DAY');
     });
+
+    test('a single string is a typed interval literal', () {
+      for (final source in [
+        "INTERVAL '2 seconds'",
+        "INTERVAL '1 day'",
+        "INTERVAL '-1 year 1 month'",
+        "INTERVAL '-1 day 1 hour -1 minute 1 second'",
+        "INTERVAL 'interval 3 year 1 month'",
+        "INTERVAL '3 year 1 month'",
+        "INTERVAL 'interval 2 weeks 2 days 1 hour 3 minutes 2 seconds "
+            "100 millisecond 200 microseconds'",
+        "INTERVAL '2 weeks 2 days 1 hour 3 minutes 2 seconds "
+            "100 millisecond 200 microseconds'",
+        "INTERVAL '23 days'",
+      ]) {
+        final node = expression(source) as SqlTypedLiteral;
+        expect(node.kind, SqlTypedLiteralKind.interval, reason: source);
+        expect(node.raw, source);
+      }
+    });
+
+    test('a string unit form stays the unquoted interval', () {
+      final node = expression("INTERVAL '2' YEAR") as SqlIntervalMulti;
+      expect(node.parts.single.value, "'2'");
+      expect(node.parts.single.unit, 'YEAR');
+    });
+
+    test('signed single-string intervals', () {
+      final plus = expression("+INTERVAL '1 day'") as SqlUnary;
+      expect(plus.operator, '+');
+      expect(plus.operand, isA<SqlTypedLiteral>());
+      final minus = expression("-INTERVAL '-1 year 1 month'") as SqlUnary;
+      expect(minus.operator, '-');
+      expect(
+        (minus.operand as SqlTypedLiteral).kind,
+        SqlTypedLiteralKind.interval,
+      );
+    });
+
+    test('a single-string interval inside typeof', () {
+      final call = expression("typeof(interval '23 days')") as SqlFunctionCall;
+      expect(call.arguments.single, isA<SqlTypedLiteral>());
+    });
+
+    test('invalid and mixed single strings reject', () {
+      expectRejected("SELECT INTERVAL 'abc'");
+      expectRejected("SELECT INTERVAL '3 month 1 hour'");
+      expectRejected("SELECT INTERVAL ''");
+    });
+
+    test('the whitespace forms accept', () {
+      for (final source in [
+        "INTERVAL '\\t interval 1 day'",
+        "INTERVAL 'interval \\t 1\\tday'",
+        "INTERVAL 'interval\\t1\\tday'",
+      ]) {
+        expect(expression(source), isA<SqlTypedLiteral>(), reason: source);
+      }
+    });
+
+    test('the single-string forms round-trip', () {
+      for (final source in [
+        "SELECT INTERVAL '2 seconds'",
+        "SELECT -INTERVAL '-1 year 1 month'",
+        "SELECT typeof(interval '23 days')",
+      ]) {
+        expect(GreenNodeOps.toSource(parseOk(source).green), source);
+      }
+    });
   });
 
   group('type forms', () {

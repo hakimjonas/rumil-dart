@@ -1294,6 +1294,7 @@ SqlExpression? _lowerTypedLiteral(SqlGreen node) {
     'timestamp' => SqlTypedLiteralKind.timestamp,
     'timestamp_ltz' => SqlTypedLiteralKind.timestampLtz,
     'timestamp_ntz' => SqlTypedLiteralKind.timestampNtz,
+    'interval' => SqlTypedLiteralKind.interval,
     _ => null,
   };
   if (kind == null) return null;

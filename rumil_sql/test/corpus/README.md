@@ -49,7 +49,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/inline-table.sql` | `inline-table-no-alias.sql`, `inline-table-rows.sql`, `inline-table.sql` |
 | `core/src/test/resources/sql-tests/inputs/inner-join.sql` | `join-inner.sql` |
 | `core/src/test/resources/sql-tests/inputs/intersect-all.sql` | `setop-intersect.sql` |
-| `core/src/test/resources/sql-tests/inputs/interval.sql` | `interval-day-to-second.sql`, `interval-day.sql`, `interval-multi-years.sql`, `interval-multi.sql`, `interval-negative.sql`, `interval-range.sql` |
+| `core/src/test/resources/sql-tests/inputs/interval.sql` | `interval-day-to-second.sql`, `interval-day.sql`, `interval-multi-years.sql`, `interval-multi.sql`, `interval-negative-day-time.sql`, `interval-negative-year-month.sql`, `interval-null-multiply-seconds.sql`, `interval-negative.sql`, `interval-positive-day-time.sql`, `interval-positive-year-month.sql`, `interval-range.sql`, `interval-seconds-divide-null.sql`, `interval-seconds-divide-zero.sql`, `interval-seconds-multiply-null.sql`, `interval-string-multi.sql`, `interval-string-typed-multi.sql`, `interval-string-typed-year-month.sql`, `interval-string-year-month.sql`, `interval-whitespace-inner.sql`, `interval-whitespace-leading.sql`, `interval-whitespace-tabs.sql` |
 | `core/src/test/resources/sql-tests/inputs/join-empty-relation.sql` | `join-anti.sql`, `join-full-outer.sql`, `join-left-outer.sql`, `join-right-outer.sql`, `join-semi.sql` |
 | `core/src/test/resources/sql-tests/inputs/join-lateral.sql` | `join-lateral.sql` |
 | `core/src/test/resources/sql-tests/inputs/kllquantiles.sql` | `binary-literal-function.sql` |
@@ -57,8 +57,8 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/like-any.sql` | `like-any.sql` |
 | `core/src/test/resources/sql-tests/inputs/limit.sql` | `limit-cast.sql`, `limit-expression.sql`, `limit-negative.sql`, `limit-star.sql` |
 | `core/src/test/resources/sql-tests/inputs/listagg.sql` | `listagg-basic.sql`, `listagg-desc.sql`, `listagg-distinct.sql`, `listagg-nulls-first.sql`, `listagg-over.sql` |
-| `core/src/test/resources/sql-tests/inputs/literals.sql` | `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
-| `core/src/test/resources/sql-tests/inputs/misc-functions.sql` | `binary-literal-typeof.sql` |
+| `core/src/test/resources/sql-tests/inputs/literals.sql` | `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `interval-positive-day.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
+| `core/src/test/resources/sql-tests/inputs/misc-functions.sql` | `binary-literal-typeof.sql`, `interval-typeof.sql` |
 | `core/src/test/resources/sql-tests/inputs/mode.sql` | `mode-named-window.sql`, `mode-within.sql` |
 | `core/src/test/resources/sql-tests/inputs/named-function-arguments.sql` | `named-arguments-mask.sql` |
 | `core/src/test/resources/sql-tests/inputs/natural-join.sql` | `join-natural.sql` |
@@ -108,7 +108,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-264 files, 89 upstream sources.
+281 files, 89 upstream sources.
 
 ## Exclusions
 
