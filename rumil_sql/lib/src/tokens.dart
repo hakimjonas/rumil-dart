@@ -387,6 +387,9 @@ enum SqlSyn {
   /// `CAST ( expr AS type )` or `expr :: type`
   castExpr,
 
+  /// `EXTRACT ( field FROM source )`
+  extractExpr,
+
   /// `expr COLLATE name`
   collateExpr,
 

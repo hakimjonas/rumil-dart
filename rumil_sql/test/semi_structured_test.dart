@@ -159,6 +159,27 @@ void main() {
     test('a missing closing bracket', () {
       expectRejected('SELECT a:[0');
     });
+
+    test('a clause keyword as a path name', () {
+      expectRejected('SELECT v: FROM t');
+      expectRejected('SELECT v: WHERE x');
+      expectRejected('SELECT v: SELECT');
+      expectRejected('SELECT v:group');
+      expectRejected('SELECT v:a.from');
+      expectRejected('SELECT v:a.where');
+      expectRejected('SELECT v:a[from]');
+      expectRejected('SELECT v:a[select]');
+    });
+
+    test('a quoted clause keyword is a name', () {
+      expect(extractOf('SELECT v:`from`').path, r'$.`from`');
+      expect(extractOf("SELECT v:['from']").path, r"$['from']");
+    });
+
+    test('a strict non-reserved word is a name', () {
+      expect(extractOf('SELECT v:join').path, r'$.join');
+      expect(extractOf('SELECT v:a.join').path, r'$.a.join');
+    });
   });
 
   group('lexer', () {

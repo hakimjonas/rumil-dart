@@ -244,6 +244,7 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlCast) {
     return 1 + astNodes(value.operand) + astNodes(value.type);
   }
+  if (value is SqlExtract) return 1 + astNodes(value.source);
   if (value is SqlFunctionCall) {
     return 1 +
         astNodes(value.arguments) +

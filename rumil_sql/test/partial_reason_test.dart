@@ -111,7 +111,7 @@ void main() {
   });
 
   test('EXTRACT is named as a cause', () {
-    expect(causeFor('select extract(year from c) from t'), 'EXTRACT');
+    expect(causeFor('select extract(year from c, 1) from t'), 'EXTRACT');
   });
 
   test('a WITH failure is labelled CTE', () {

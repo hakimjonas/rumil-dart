@@ -576,22 +576,47 @@ final class SqlExpressions {
       );
 
   /// `jsonPathFirstPart (jsonPathParts)*`.
+  ///
+  /// The path is greedy and commits: a following `.` or `[` that is not a
+  /// legal path part fails the extraction instead of becoming a dereference or
+  /// subscript on the path result. That is what rejects `v:a.from` and
+  /// `v:a[from]`; the name positions use the simple-identifier check.
   late final SqlGreenParser _semiStructuredPath = sqlNode(
     SqlSyn.semiStructuredPath,
     [_jsonPathFirstPart, manyParts(_jsonPathPart)],
+  ).flatMap(
+    (path) => _pathTokenAhead.flatMap(
+      (invalid) =>
+          invalid
+              ? failure<ParseError, SqlGreen>(
+                CustomError('semi-structured path', Location.zero),
+              ).expect('semi-structured path')
+              : succeed<ParseError, SqlGreen>(path),
+    ),
   );
+
+  /// Whether an unconsumed `.` or `[` follows the path.
+  late final Parser<ParseError, bool> _pathTokenAhead =
+      (triviaRun
+          .thenSkip(symbolToken('.') | symbolToken('['))
+          .lookAhead
+          .map((_) => true)) |
+      succeed<ParseError, bool>(false);
 
   /// The first path part: a name, `['string']`, or `[integer]`.
   ///
   /// A bracketed unquoted name is not a legal first part.
   late final Parser<ParseError, List<SqlGreen>> _jsonPathFirstPart =
-      identifierToken().map<List<SqlGreen>>((green) => [green]) |
+      simpleIdentifierToken().map<List<SqlGreen>>((green) => [green]) |
       _bracketedString |
       _bracketedInteger;
 
   /// One later part: `. name`, `['string']`, `[integer]`, or `[name]`.
   late final Parser<ParseError, List<SqlGreen>> _jsonPathPart =
-      greenSeq([singlePart(symbolToken('.')), singlePart(identifierToken())]) |
+      greenSeq([
+        singlePart(symbolToken('.')),
+        singlePart(simpleIdentifierToken()),
+      ]) |
       _bracketedString |
       _bracketedInteger |
       _bracketedIdentifier;
@@ -611,7 +636,7 @@ final class SqlExpressions {
   late final Parser<ParseError, List<SqlGreen>> _bracketedIdentifier =
       greenSeq([
         singlePart(symbolToken('[')),
-        singlePart(identifierToken()),
+        singlePart(simpleIdentifierToken()),
         singlePart(expectToken(SqlTok.rbracket, symbolToken(']'))),
       ]);
 
@@ -717,6 +742,7 @@ final class SqlExpressions {
       _castExpression |
       _lambda |
       _parenExpression |
+      _extract |
       _nameOrCall;
 
   late final SqlGreenParser _numberLiteral = sqlNode(SqlSyn.numberLiteral, [
@@ -985,6 +1011,21 @@ final class SqlExpressions {
     singlePart(namedExpressionParser),
     pairParts(symbolToken(','), namedExpressionParser),
     manyParts(pairParts(symbolToken(','), namedExpressionParser)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// `EXTRACT ( field FROM source )`.
+  ///
+  /// The field is the grammar's simple identifier: a name, a backticked name,
+  /// or one of the 16 strict non-reserved words. The source is a value
+  /// expression. The form is tried before the function call, so
+  /// `extract(a, b)` and `extract('year', c)` stay calls.
+  late final SqlGreenParser _extract = sqlNode(SqlSyn.extractExpr, [
+    singlePart(_keyword('extract')),
+    singlePart(symbolToken('(')),
+    singlePart(simpleIdentifierToken()),
+    singlePart(_keyword('from')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 

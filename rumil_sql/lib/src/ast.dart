@@ -793,6 +793,25 @@ final class SqlCast extends SqlExpression {
   String toString() => 'SqlCast($operand AS $type)';
 }
 
+/// `EXTRACT(field FROM source)`.
+///
+/// [field] is the name as written, decoded (backticks removed) and with its
+/// case preserved; the analyzer normalizes the unit. It is a name literal,
+/// not an expression, so this is not a [SqlFunctionCall].
+final class SqlExtract extends SqlExpression {
+  /// The field name.
+  final String field;
+
+  /// The source expression.
+  final SqlExpression source;
+
+  /// Creates an EXTRACT expression.
+  const SqlExtract(this.field, this.source);
+
+  @override
+  String toString() => 'SqlExtract(EXTRACT($field FROM $source))';
+}
+
 /// A lambda expression: `x -> body` or `(x, y, ...) -> body`.
 ///
 /// The parameters are not bound at parse time. References in [body] stay

@@ -32,6 +32,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
 | `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
 | `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
+| `core/src/test/resources/sql-tests/inputs/extract.sql` | `extract-abbreviation.sql`, `extract-arithmetic.sql`, `extract-function-source.sql`, `extract-function.sql`, `extract-interval-negative.sql`, `extract-interval.sql`, `extract-not-supported.sql`, `extract-units.sql` |
 | `core/src/test/resources/sql-tests/inputs/extract-value-resolution-edge-cases.sql` | `subscript-function.sql`, `subscript-null-column.sql`, `subscript-null-key.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-analytics.sql` | `group-analytics-cube-function.sql`, `group-analytics-cube-suffix.sql`, `group-analytics-grouping-sets-nested.sql`, `group-analytics-grouping-sets-suffix.sql`, `group-analytics-rollup-function.sql`, `group-analytics-rollup-suffix.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-filter.sql` | `filter-count.sql`, `filter-distinct.sql`, `filter-multiple.sql`, `filter-subquery.sql` |
@@ -103,7 +104,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-215 files, 84 upstream sources.
+223 files, 85 upstream sources.
 
 ## Exclusions
 

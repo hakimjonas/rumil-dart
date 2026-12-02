@@ -44,6 +44,7 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.scalarSubquery,
   SqlSyn.caseExpr,
   SqlSyn.castExpr,
+  SqlSyn.extractExpr,
   SqlSyn.collateExpr,
   SqlSyn.subscript,
   SqlSyn.dereference,
@@ -1109,6 +1110,11 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       return _lowerCase(children, dialect);
     case SqlSyn.castExpr:
       return _lowerCast(children, dialect);
+    case SqlSyn.extractExpr:
+      final field = firstTextOfKind(children, SqlTok.identifier);
+      final source = _lowerFirstExpression(children, dialect);
+      if (field == null || source == null) return null;
+      return SqlExtract(decodeIdentifier(field), source);
     case SqlSyn.collateExpr:
       final operand = _lowerFirstExpression(children, dialect);
       final name = children.isEmpty ? null : children.last;
