@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 11926,
-        "partial": 445,
+        "success": 11954,
+        "partial": 417,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 11926,
-      "partial": 445,
+      "success": 11954,
+      "partial": 417,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,15 +82,15 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 445,
+      "total": 417,
       "top": [
-        {
-          "boundary": "end of input",
-          "count": 143
-        },
         {
           "boundary": "skipped region",
           "count": 133
+        },
+        {
+          "boundary": "end of input",
+          "count": 115
         },
         {
           "boundary": ")",
@@ -128,7 +128,7 @@
       "other": 29
     },
     "partialReasons": {
-      "total": 445,
+      "total": 417,
       "top": [
         {
           "label": "selectItem: expression",
@@ -139,12 +139,8 @@
           "count": 80
         },
         {
-          "label": "functionCall: )",
-          "count": 49
-        },
-        {
           "label": "selectItem: )",
-          "count": 49
+          "count": 45
         },
         {
           "label": "relation: )",
@@ -163,16 +159,16 @@
           "count": 28
         },
         {
+          "label": "functionCall: )",
+          "count": 26
+        },
+        {
           "label": "groupByClause: expression",
           "count": 10
         },
         {
           "label": "whereClause: expression",
           "count": 6
-        },
-        {
-          "label": "fromClause: )",
-          "count": 2
         },
         {
           "label": "fromClause: relation",
@@ -189,17 +185,17 @@
         {
           "label": "windowSpec: )",
           "count": 2
+        },
+        {
+          "label": "caseExpr: )",
+          "count": 1
         }
       ],
       "other": 3,
-      "endOfInputTotal": 143,
+      "endOfInputTotal": 115,
       "endOfInputByConstruct": [
         {
           "construct": "selectItem",
-          "count": 49
-        },
-        {
-          "construct": "functionCall",
           "count": 45
         },
         {
@@ -207,8 +203,8 @@
           "count": 44
         },
         {
-          "construct": "fromClause",
-          "count": 2
+          "construct": "functionCall",
+          "count": 22
         },
         {
           "construct": "caseExpr",
@@ -219,13 +215,17 @@
           "count": 1
         },
         {
+          "construct": "fromClause",
+          "count": 1
+        },
+        {
           "construct": "windowSpec",
           "count": 1
         }
       ]
     },
     "partialCauses": {
-      "total": 445,
+      "total": 417,
       "top": [
         {
           "cause": "interval",
@@ -256,10 +256,6 @@
           "count": 15
         },
         {
-          "cause": "fromClause",
-          "count": 13
-        },
-        {
           "cause": "shift",
           "count": 12
         },
@@ -276,38 +272,34 @@
           "count": 10
         },
         {
-          "cause": "literal",
-          "count": 10
-        },
-        {
-          "cause": "predicate",
-          "count": 10
-        },
-        {
           "cause": "struct",
           "count": 10
+        },
+        {
+          "cause": "nulls ordering",
+          "count": 9
+        },
+        {
+          "cause": "distribute/sort/cluster by",
+          "count": 7
+        },
+        {
+          "cause": "lateral view",
+          "count": 7
         }
       ],
-      "other": 128
+      "other": 110
     },
     "endOfInputByCause": {
-      "total": 143,
+      "total": 115,
       "byCause": [
         {
           "cause": "subquery",
           "count": 50
         },
         {
-          "cause": "fromClause",
-          "count": 12
-        },
-        {
           "cause": "identifier partition",
           "count": 10
-        },
-        {
-          "cause": "literal",
-          "count": 9
         },
         {
           "cause": "struct",
@@ -326,10 +318,6 @@
           "count": 5
         },
         {
-          "cause": "identifier placing",
-          "count": 4
-        },
-        {
           "cause": "transform",
           "count": 4
         },
@@ -343,10 +331,6 @@
         },
         {
           "cause": "lambda",
-          "count": 3
-        },
-        {
-          "cause": "predicate",
           "count": 3
         },
         {
@@ -620,11 +604,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 11924,
+        "trueAccept": 11952,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 232,
-        "parity": 0.98124191461837
+        "falseReject": 204,
+        "parity": 0.9835058214747736
       },
       "with": {
         "total": 272,
@@ -691,11 +675,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 11924,
+      "trueAccept": 11952,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4348,
-      "parity": 0.7371856866537717
+      "falseReject": 4320,
+      "parity": 0.7388781431334622
     },
     "composition": {
       "accepted": {
@@ -1197,8 +1181,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 285,
-        "implemented": 191,
+        "tested": 289,
+        "implemented": 187,
         "partial": 2,
         "missing": 4,
         "out-of-scope": 0

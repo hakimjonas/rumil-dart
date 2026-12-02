@@ -669,7 +669,6 @@ final class SqlGrammar {
           count == null
               ? 'invalid NEAREST BY count'
               : _validateNearestJoin(
-                natural: natural,
                 lateral: lateral,
                 typeChildren: typeChildren,
                 k: count,
@@ -774,12 +773,27 @@ final class SqlGrammar {
                     : succeed<ParseError, SqlGreen>(green),
           );
         }
+        if (!text.startsWith('`') && (text == 'approx' || text == 'exact')) {
+          return _nearestAhead.flatMap(
+            (isClause) =>
+                isClause
+                    ? failure<ParseError, SqlGreen>(
+                      CustomError('table alias', Location.zero),
+                    )
+                    : succeed<ParseError, SqlGreen>(green),
+          );
+        }
         return succeed<ParseError, SqlGreen>(green);
       });
 
   /// Whether the next significant token is `(`.
   late final Parser<ParseError, bool> _parenAhead =
       (symbolToken('(').lookAhead.map((_) => true)) |
+      succeed<ParseError, bool>(false);
+
+  /// Whether `NEAREST` follows, so `APPROX`/`EXACT` starts a nearest clause.
+  late final Parser<ParseError, bool> _nearestAhead =
+      (triviaRun.thenSkip(_keyword('nearest')).lookAhead.map((_) => true)) |
       succeed<ParseError, bool>(false);
 
   /// Whether the next tokens start an unpivot body: `(`, `INCLUDE`, or
@@ -1364,13 +1378,11 @@ bool _containsKeyword(SqlGreen green, String word) {
 
 /// The builder's parse-time checks for `NEAREST BY`.
 String? _validateNearestJoin({
-  required bool natural,
   required bool lateral,
   required List<SqlGreen> typeChildren,
   required int k,
 }) {
   if (lateral) return 'NEAREST BY does not support LATERAL';
-  if (natural) return 'NEAREST BY does not support NATURAL';
   bool has(String word) => typeChildren.any((child) => isKeyword(child, word));
   if (has('cross') ||
       has('right') ||

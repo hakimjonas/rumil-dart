@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 11924 | 212 | 0 | 232 | 98.12% |
+| select | 12368 | 12156 | 212 | 11952 | 212 | 0 | 204 | 98.35% |
 | with | 272 | 268 | 4 | 0 | 4 | 0 | 268 | 1.47% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 11924 | 272 | 0 | 4348 | 73.72% |
+| total | 16544 | 16272 | 272 | 11952 | 272 | 0 | 4320 | 73.89% |
 
-SELECT acceptance is 11,924 of 12,368 (96.4%) and parity is 98.12%. The query
-class (SELECT and WITH) is 11,924 true accepts and 216 true rejects of 12,640,
-a parity of 96.04%; WITH contributes 4 true rejects and 268 false rejects. The
-overall parity is 73.72% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 11,952 of 12,368 (96.6%) and parity is 98.35%. The query
+class (SELECT and WITH) is 11,952 true accepts and 216 true rejects of 12,640,
+a parity of 96.27%; WITH contributes 4 true rejects and 268 false rejects. The
+overall parity is 73.89% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1070,7 +1070,7 @@ parser status does not move.
 
 ## False rejects
 
-The parser rejects 4,348 statements that Spark's parser accepts: 232 SELECT,
+The parser rejects 4,320 statements that Spark's parser accepts: 204 SELECT,
 268 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1079,27 +1079,28 @@ false reject. The SELECT causes are the distance to the query-class gate:
 |---|---:|---|
 | `subquery` | 52 | `collations-aliases.sql:23` |
 | `transform` | 20 | `transform.sql:3` |
-| `fromClause` | 12 | `postgreSQL/strings.sql:8` |
 | `struct` | 10 | `group-by.sql:14` |
 | `inline table` | 10 | `identifier-clause.sql:23` |
 | `join` | 10 | `transform.sql:4` |
 | `identifier partition` | 10 | `udtf/udtf.sql:14` |
 | `shift` | 9 | `bitwise.sql:32` |
 | `case` | 9 | `null-handling.sql:14` |
-| `literal` | 9 | `postgreSQL/strings.sql:11` |
 | `nulls ordering` | 9 | `window.sql:49` |
-| other | 72 | |
-| total | 232 | |
+| `predicate` | 2 | `selectExcept.sql:35` |
+| other | 65 | |
+| total | 204 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. Subqueries are the largest single cause (52), followed by transform
 (20). The 10 `join` statements are `TRANSFORM ... USING` forms, not nearest
-joins. The `interval`, `array`, `identifier as`, `identifier offset`,
-`try_cast`, and `nearest` causes are 0: the single-string interval, generator
-multi-alias, query-level and pipe `OFFSET`, `TRY_CAST`, and `NEAREST BY`
-statements in the corpus parse. The 10 `struct` statements are the
-`STRUCT(...)` constructor; none is a complex-type declaration. `symbol :`, `EXTRACT`, `typed literal`, `subscript`, and the
+joins. The `fromClause`, `literal`, `identifier placing`, `interval`, `array`,
+`identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
+the special string forms, single-string intervals, generator multi-alias,
+query-level and pipe `OFFSET`, `TRY_CAST`, and `NEAREST BY` statements in the
+corpus parse. The 2 `predicate` statements are the `IN (*)` forms. The 10
+`struct` statements are the `STRUCT(...)` constructor; none is a complex-type
+declaration. `symbol :`, `EXTRACT`, `typed literal`, `subscript`, and the
 semi-structured path are 0 as first causes. Window frames, windows, `FILTER`,
 `WITHIN GROUP`, hex/binary literals, grouping sets, `COLLATE`, star `EXCEPT`,
 pipe operators, named arguments, subscripts, `PIVOT`, `UNPIVOT`, the row
@@ -1195,7 +1196,7 @@ tested after adding select-item alias lists, and increment 23 moved
 `nearestByClause` from missing to tested after adding the nearest join. The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
-and `strictIdentifier` is 4 of 5. `primaryExpression` is 18 of 30,
+and `strictIdentifier` is 4 of 5. `primaryExpression` is 22 of 30,
 `functionArgument` is 2 of 2, `namedArgumentExpression` is 1 of 1,
 `functionTableArgument` is 1 of 2, and `tableFunctionCall` is 1 of 1 but
 partial because the `TABLE ...` argument form is missing. The new rules in
@@ -1394,7 +1395,7 @@ instead of tested.
 | `valueExpression` | 9 | 9 | tested | ddl, describe, dml, other, select, set |
 | `shiftOperator` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
 | `datetimeUnit` | 11 | 11 | tested | ddl, describe, dml, other, select, set |
-| `primaryExpression` | 30 | 18 | partial | ddl, describe, dml, other, select, set |
+| `primaryExpression` | 30 | 22 | partial | ddl, describe, dml, other, select, set |
 | `semiStructuredExtractionPath` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `jsonPathIdentifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `jsonPathBracketedIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
@@ -1503,8 +1504,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 279 |
-| Implemented, untested | 197 |
+| Tested | 289 |
+| Implemented, untested | 187 |
 | Partial | 2 |
 | Missing | 4 |
 
@@ -1522,10 +1523,12 @@ increment 15. In increment 16, `COLON` and `VERSION` moved, and increment 17 mov
 increment 18, `GEOGRAPHY` and `GEOMETRY` move to tested from the type tests and
 `EXTENDED` moves because the word appears in the test source. `QUALIFY` moved
 with the extended EXTRACT word test, increment 20 moved `TRY_CAST` from the
-cast tests, and increment 23 moved `APPROX`, `DETERMINISTIC`, `DISTANCE`,
-`NEAREST`, `SIMILARITY`, and `USER` from the nearest-by corpus and tests.
+cast tests, increment 23 moved `APPROX`, `DETERMINISTIC`, `DISTANCE`,
+`NEAREST`, `SIMILARITY`, and `USER` from the nearest-by corpus and tests, and
+increment 24 moved `OPTION`, `OPTIONS`, `OVERLAY`, and `PLACING` from the
+special-function corpus.
 
-**tested** (285)
+**tested** (289)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -1546,7 +1549,8 @@ LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND,
 MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, NAME, NATURAL, NEAREST,
 NEQ,
 NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN,
-OPERATOR_PIPE, OR, ORDER, OUT, OUTER, OVER, PARTITION, PATH, PERCENT, PERCENTLIT, PIPE,
+OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, PARTITION, PATH,
+PERCENT, PERCENTLIT, PIPE, PLACING,
 PIVOT, PLUS, POSITION, PRECEDING, QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER, RECURSIVE,
 REFERENCES, REPEAT, REPLACE, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
 ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SET, SETMINUS, SETS,
@@ -1559,7 +1563,7 @@ VARIANT, VERSION, VIEW, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WI
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (191)
+**implemented** (187)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -1577,8 +1581,8 @@ FLOAT_LITERAL, FLOW, FOREIGN, FORMAT, FORMATTED, FOUND, GENERATED, GLOBAL, GRANT
 HANDLER, HENT_END, HENT_START, IDENTIFIED, IDENTITY, IGNORE, IMMEDIATE, INCLUSIVE,
 INPATH, INPUTFORMAT, INTEGER_VALUE, INVOKER, ITERATE, LANGUAGE, LAZY, LINES, LOAD,
 LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, MSCK,
-NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NORELY, OPTION, OPTIONS,
-OUTPUTFORMAT, OVERLAPS, OVERLAY, OVERWRITE, PARTITIONED, PARTITIONS, PLACING, PRIMARY,
+NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NORELY,
+OUTPUTFORMAT, OVERLAPS, OVERWRITE, PARTITIONED, PARTITIONS, PRIMARY,
 PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, READS, REAL,
 RECORDREADER, RECORDWRITER, RECURSION, REDUCE, REFRESH, RELY, RENAME, REPAIR,
 REPEATABLE, RESET, RESPECT, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
@@ -1620,7 +1624,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 98.12%, 0 false accepts, 232 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 98.35%, 0 false accepts, 204 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 1.47%, 0 false accepts, 268 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -2042,6 +2046,21 @@ new corpus files bring the corpus to 313 files and 91 upstream sources.
 3 implemented, 16 partial, 177 missing, and 1 out-of-scope rule. The lexer
 moved to 285 tested and 191 implemented. The statement SHA-256 did not change.
 False accepts remain 0.
+
+Increment 24 added the string-function special forms `TRIM`, `SUBSTRING`/
+`SUBSTR`, `OVERLAY`, and `POSITION` as `SqlTrim`, `SqlSubstring`,
+`SqlOverlay`, and `SqlPosition`. The comma calls keep their old function-call
+shape. The 28 corpus statements parse, so `fromClause` fell from 12 to 0,
+`literal` from 9 to 0, `identifier placing` from 4 to 0, and `predicate` from 5
+to 2 (the two `IN (*)` forms). The same increment accepts `NATURAL JOIN ...
+NEAREST` and a nearest join without an explicit alias, while a plain alias
+named `APPROX` or `EXACT` still parses. SELECT true accepts moved from 11,924 to
+11,952 and SELECT false rejects from 232 to 204. SELECT parity is 98.35%, query
+parity 96.27%, and overall parity 73.89%. The 28 new corpus files bring the
+corpus to 341 files and 92 upstream sources. `primaryExpression` is 22 of 30;
+the parser status is 88 tested, 3 implemented, 16 partial, 177 missing, and 1
+out-of-scope rule. The lexer moved to 289 tested and 187 implemented. The
+statement SHA-256 did not change. False accepts remain 0.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

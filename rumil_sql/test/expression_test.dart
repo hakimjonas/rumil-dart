@@ -245,6 +245,79 @@ void main() {
     });
   });
 
+  group('string function special forms', () {
+    test('POSITION', () {
+      final node = expression("POSITION('5' IN '1234567890')") as SqlPosition;
+      expect((node.substr as SqlString).raw, "'5'");
+      expect((node.str as SqlString).value, '1234567890');
+    });
+
+    test('TRIM options and trim strings', () {
+      final both =
+          expression("TRIM(BOTH 'x' FROM 'xxxxxsome Xsxxxxx')") as SqlTrim;
+      expect(both.option, SqlTrimOption.both);
+      expect((both.trimString as SqlString).value, 'x');
+      expect((both.operand as SqlString).value, 'xxxxxsome Xsxxxxx');
+
+      final leading =
+          expression("TRIM(LEADING FROM '  bunch o blanks  ')") as SqlTrim;
+      expect(leading.option, SqlTrimOption.leading);
+      expect(leading.trimString, isNull);
+
+      final trailing =
+          expression("TRIM(TRAILING 'xyz' FROM 'testxxzx')") as SqlTrim;
+      expect(trailing.option, SqlTrimOption.trailing);
+      expect((trailing.trimString as SqlString).value, 'xyz');
+    });
+
+    test('TRIM with a binary call as the trim string', () {
+      final node =
+          expression("trim(binary('\\000') from binary('\\000Tom\\000'))")
+              as SqlTrim;
+      expect(node.trimString, isA<SqlFunctionCall>());
+      expect(node.operand, isA<SqlFunctionCall>());
+    });
+
+    test('SUBSTRING and SUBSTR', () {
+      final substring =
+          expression("SUBSTRING('1234567890' FROM 4 FOR 3)") as SqlSubstring;
+      expect((substring.str as SqlString).value, '1234567890');
+      expect((substring.pos as SqlNumber).raw, '4');
+      expect((substring.len as SqlNumber).raw, '3');
+      final substr = expression("substr('Spark SQL' from 5)") as SqlSubstring;
+      expect(substr.len, isNull);
+    });
+
+    test('OVERLAY with and without a length', () {
+      final plain =
+          expression("OVERLAY('abcdef' PLACING '45' FROM 4)") as SqlOverlay;
+      expect((plain.replace as SqlString).value, '45');
+      expect(plain.len, isNull);
+      final withLength =
+          expression("OVERLAY('yabadoo' PLACING 'daba' FROM 5 FOR 0)")
+              as SqlOverlay;
+      expect((withLength.len as SqlNumber).raw, '0');
+    });
+
+    test('ordinary comma calls stay function calls', () {
+      expect(expression('TRIM(s)'), isA<SqlFunctionCall>());
+      expect(expression('SUBSTRING(s, 3)'), isA<SqlFunctionCall>());
+      expect(expression('SUBSTR(s, 5)'), isA<SqlFunctionCall>());
+      expect(expression('POSITION(a, b)'), isA<SqlFunctionCall>());
+    });
+
+    test('the special forms round-trip', () {
+      for (final source in [
+        "SELECT POSITION('5' IN '1234567890')",
+        "SELECT TRIM(BOTH 'x' FROM 'xxxxxsome Xsxxxxx')",
+        "SELECT SUBSTRING('1234567890' FROM 4 FOR 3)",
+        "SELECT OVERLAY('yabadoo' PLACING 'daba' FROM 5 FOR 0)",
+      ]) {
+        expect(GreenNodeOps.toSource(parseOk(source).green), source);
+      }
+    });
+  });
+
   group('calls and windows', () {
     test('function call with distinct and two arguments', () {
       final node = expression('count(DISTINCT a, b)') as SqlFunctionCall;

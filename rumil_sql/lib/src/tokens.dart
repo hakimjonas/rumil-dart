@@ -288,6 +288,18 @@ enum SqlSyn {
   /// `APPROX|EXACT NEAREST [k] BY DISTANCE|SIMILARITY expression`.
   nearestByClause,
 
+  /// `TRIM(... FROM ...)`.
+  trimExpr,
+
+  /// `SUBSTRING|SUBSTR(... FROM ... [FOR ...])`.
+  substringExpr,
+
+  /// `OVERLAY(... PLACING ... FROM ... [FOR ...])`.
+  overlayExpr,
+
+  /// `POSITION(... IN ...)`.
+  positionExpr,
+
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 

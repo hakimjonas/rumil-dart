@@ -274,6 +274,22 @@ int astNodes(Object? value, [Set<Object>? seen]) {
     return 1 + astNodes(value.operand) + astNodes(value.type);
   }
   if (value is SqlExtract) return 1 + astNodes(value.source);
+  if (value is SqlTrim) {
+    return 1 + astNodes(value.operand) + astNodes(value.trimString);
+  }
+  if (value is SqlSubstring) {
+    return 1 + astNodes(value.str) + astNodes(value.pos) + astNodes(value.len);
+  }
+  if (value is SqlOverlay) {
+    return 1 +
+        astNodes(value.input) +
+        astNodes(value.replace) +
+        astNodes(value.pos) +
+        astNodes(value.len);
+  }
+  if (value is SqlPosition) {
+    return 1 + astNodes(value.substr) + astNodes(value.str);
+  }
   if (value is SqlFunctionCall) {
     return 1 +
         astNodes(value.arguments) +

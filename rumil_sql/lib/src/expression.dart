@@ -843,6 +843,7 @@ final class SqlExpressions {
       _castExpression |
       _lambda |
       _parenExpression |
+      _specialFunction |
       _extract |
       _nameOrCall;
 
@@ -1119,6 +1120,82 @@ final class SqlExpressions {
     singlePart(namedExpressionParser),
     pairParts(symbolToken(','), namedExpressionParser),
     manyParts(pairParts(symbolToken(','), namedExpressionParser)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// The grammar's string-function special forms.
+  ///
+  /// These are tried before the ordinary function call. The comma forms
+  /// (`TRIM(s)`, `SUBSTRING(s, 3)`, `POSITION(a, b)`) fail here and stay
+  /// function calls.
+  late final SqlGreenParser _specialFunction =
+      _positionExpr | _substringExpr | _trimExpr | _overlayExpr;
+
+  late final SqlGreenParser _positionExpr = sqlNode(SqlSyn.positionExpr, [
+    singlePart(_keyword('position')),
+    singlePart(symbolToken('(')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+    singlePart(_keyword('in')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenParser _substringExpr = sqlNode(SqlSyn.substringExpr, [
+    singlePart(_keyword('substring') | _keyword('substr')),
+    singlePart(symbolToken('(')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+    singlePart(_keyword('from')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('for')),
+        singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+      ]),
+    ),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenParser _trimExpr = sqlNode(SqlSyn.trimExpr, [
+    singlePart(_keyword('trim')),
+    singlePart(symbolToken('(')),
+    optionalPart(_trimOption),
+    optionalPart(_trimString),
+    singlePart(_keyword('from')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenParser _trimOption =
+      _keyword('both') | _keyword('leading') | _keyword('trailing');
+
+  /// `trimStr` only when `FROM` does not follow.
+  late final SqlGreenParser _trimString = _fromAhead.flatMap(
+    (isFrom) =>
+        isFrom
+            ? failure<ParseError, SqlGreen>(
+              CustomError('trim string', Location.zero),
+            )
+            : defer<ParseError, SqlGreen>(() => _comparison),
+  );
+
+  late final Parser<ParseError, bool> _fromAhead =
+      (triviaRun.thenSkip(_keyword('from')).lookAhead.map((_) => true)) |
+      succeed<ParseError, bool>(false);
+
+  late final SqlGreenParser _overlayExpr = sqlNode(SqlSyn.overlayExpr, [
+    singlePart(_keyword('overlay')),
+    singlePart(symbolToken('(')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+    singlePart(_keyword('placing')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+    singlePart(_keyword('from')),
+    singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('for')),
+        singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
+      ]),
+    ),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
@@ -1571,6 +1648,10 @@ const Set<SqlSyn> _expressionSyntaxKinds = {
   SqlSyn.scalarSubquery,
   SqlSyn.caseExpr,
   SqlSyn.castExpr,
+  SqlSyn.trimExpr,
+  SqlSyn.substringExpr,
+  SqlSyn.overlayExpr,
+  SqlSyn.positionExpr,
   SqlSyn.collateExpr,
   SqlSyn.functionCall,
 };

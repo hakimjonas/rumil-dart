@@ -75,12 +75,13 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/boolean.sql` | `predicate-is-not-false.sql`, `predicate-is-true.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql`, `predicate-having-distinct.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/select_distinct.sql` | `predicate-is-distinct.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/strings.sql` | `overlay-basic.sql`, `overlay-for-four.sql`, `overlay-for-zero.sql`, `overlay-yabadoo.sql`, `position-4.sql`, `position-5.sql`, `substring-from-for.sql`, `substring-from.sql`, `trim-binary.sql`, `trim-both-x.sql`, `trim-both.sql`, `trim-leading.sql`, `trim-trailing.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part1.sql` | `window-named-definition.sql`, `window-over-name.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part4.sql` | `window-unbounded.sql` |
 | `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql`, `predicate-bang.sql` |
 | `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `star-except-qualified.sql`, `star-except.sql` |
 | `core/src/test/resources/sql-tests/inputs/st-functions.sql` | `complex-geography-any.sql`, `complex-geography-srid.sql`, `complex-geometry-any.sql`, `complex-geometry-srid.sql` |
-| `core/src/test/resources/sql-tests/inputs/string-functions.sql` | `binary-literal-nested.sql` |
+| `core/src/test/resources/sql-tests/inputs/string-functions.sql` | `binary-literal-nested.sql`, `position-function.sql`, `substr-from-5.sql`, `substr-from-for.sql`, `substr-from-negative.sql`, `substring-from-5.sql`, `substring-from-for-1.sql`, `substring-from-negative.sql`, `trim-both-x-short.sql`, `trim-both-xyz.sql`, `trim-leading-xy.sql`, `trim-leading-xyz-both.sql`, `trim-leading-xyz.sql`, `trim-trailing-xy.sql`, `trim-trailing-xyz-both.sql`, `trim-trailing-xyz.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-count-bug.sql` | `subquery-exists-select.sql`, `subquery-exists.sql`, `subquery-not-exists.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-in-join-condition.sql` | `subquery-exists-join.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-count-bug.sql` | `subquery-in-expression.sql` |
@@ -110,7 +111,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-313 files, 91 upstream sources.
+341 files, 92 upstream sources.
 
 ## Exclusions
 

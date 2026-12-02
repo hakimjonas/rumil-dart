@@ -45,6 +45,10 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.caseExpr,
   SqlSyn.castExpr,
   SqlSyn.extractExpr,
+  SqlSyn.trimExpr,
+  SqlSyn.substringExpr,
+  SqlSyn.overlayExpr,
+  SqlSyn.positionExpr,
   SqlSyn.collateExpr,
   SqlSyn.subscript,
   SqlSyn.dereference,
@@ -1162,6 +1166,14 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       final source = _lowerFirstExpression(children, dialect);
       if (field == null || source == null) return null;
       return SqlExtract(decodeIdentifier(field), source);
+    case SqlSyn.trimExpr:
+      return _lowerTrim(children, dialect);
+    case SqlSyn.substringExpr:
+      return _lowerSubstring(children, dialect);
+    case SqlSyn.overlayExpr:
+      return _lowerOverlay(children, dialect);
+    case SqlSyn.positionExpr:
+      return _lowerPosition(children, dialect);
     case SqlSyn.collateExpr:
       final operand = _lowerFirstExpression(children, dialect);
       final name = children.isEmpty ? null : children.last;
@@ -1236,6 +1248,45 @@ SqlExpression? _lowerCast(List<SqlGreen> children, SqlDialect dialect) {
   if (type == null) return null;
   final keyword = firstTextOfKind(children, SqlTok.keyword)?.toLowerCase();
   return SqlCast(operand, type, tryCast: keyword == 'try_cast');
+}
+
+SqlExpression? _lowerTrim(List<SqlGreen> children, SqlDialect dialect) {
+  final parts = _lowerExpressions(children, dialect);
+  if (parts.isEmpty) return null;
+  final option =
+      hasKeyword(children, 'leading')
+          ? SqlTrimOption.leading
+          : hasKeyword(children, 'trailing')
+          ? SqlTrimOption.trailing
+          : SqlTrimOption.both;
+  return SqlTrim(
+    parts.last,
+    trimString: parts.length > 1 ? parts.first : null,
+    option: option,
+  );
+}
+
+SqlExpression? _lowerSubstring(List<SqlGreen> children, SqlDialect dialect) {
+  final parts = _lowerExpressions(children, dialect);
+  if (parts.length < 2) return null;
+  return SqlSubstring(parts[0], parts[1], parts.length > 2 ? parts[2] : null);
+}
+
+SqlExpression? _lowerOverlay(List<SqlGreen> children, SqlDialect dialect) {
+  final parts = _lowerExpressions(children, dialect);
+  if (parts.length < 3) return null;
+  return SqlOverlay(
+    parts[0],
+    parts[1],
+    parts[2],
+    parts.length > 3 ? parts[3] : null,
+  );
+}
+
+SqlExpression? _lowerPosition(List<SqlGreen> children, SqlDialect dialect) {
+  final parts = _lowerExpressions(children, dialect);
+  if (parts.length < 2) return null;
+  return SqlPosition(parts[0], parts[1]);
 }
 
 /// `base.field`.

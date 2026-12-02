@@ -169,7 +169,6 @@ void main() {
         'LEFT ANTI JOIN',
         'SEMI JOIN',
         'ANTI JOIN',
-        'NATURAL JOIN',
       ]) {
         expectRejected('SELECT * FROM t1 $type t2 $tail');
       }
@@ -180,6 +179,35 @@ void main() {
       expectRejected(
         'SELECT * FROM t1 JOIN t2 ON true APPROX NEAREST 1 BY DISTANCE 1',
       );
+    });
+
+    test('NATURAL JOIN with nearest carries the flag', () {
+      final join =
+          onlyRelation(
+                'SELECT * FROM users u NATURAL JOIN products p '
+                'APPROX NEAREST 1 BY SIMILARITY 1',
+              )
+              as SqlJoin;
+      expect(join.natural, isTrue);
+      expect(join.nearest, isNotNull);
+    });
+
+    test('a nearest join without an explicit alias', () {
+      final join =
+          onlyRelation(
+                'SELECT * FROM users u JOIN products '
+                'APPROX NEAREST 1 BY SIMILARITY 1',
+              )
+              as SqlJoin;
+      expect((join.right as SqlTable).alias, isNull);
+      expect(join.nearest, isNotNull);
+    });
+
+    test('a plain alias named APPROX or EXACT still parses', () {
+      for (final alias in ['approx', 'exact']) {
+        final table = onlyRelation('SELECT * FROM t $alias') as SqlTable;
+        expect(table.alias!.name, alias);
+      }
     });
   });
 

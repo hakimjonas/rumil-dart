@@ -937,6 +937,95 @@ final class SqlMultiAlias extends SqlExpression {
   String toString() => 'SqlMultiAlias($expression, [${names.join(', ')}])';
 }
 
+/// The trim direction in a `TRIM` special form.
+enum SqlTrimOption {
+  /// `BOTH` or the default.
+  both,
+
+  /// `LEADING`.
+  leading,
+
+  /// `TRAILING`.
+  trailing,
+}
+
+/// `TRIM([BOTH | LEADING | TRAILING] [trimString] FROM operand)`.
+final class SqlTrim extends SqlExpression {
+  /// The source expression.
+  final SqlExpression operand;
+
+  /// The trim string expression, or null.
+  final SqlExpression? trimString;
+
+  /// The trim direction; `BOTH` when omitted.
+  final SqlTrimOption option;
+
+  /// Creates a trim expression.
+  const SqlTrim(
+    this.operand, {
+    this.trimString,
+    this.option = SqlTrimOption.both,
+  });
+
+  @override
+  String toString() =>
+      'SqlTrim($operand, trimString: $trimString, option: ${option.name})';
+}
+
+/// `SUBSTRING|SUBSTR(str FROM pos [FOR len])`.
+final class SqlSubstring extends SqlExpression {
+  /// The source string.
+  final SqlExpression str;
+
+  /// The start position.
+  final SqlExpression pos;
+
+  /// The optional length.
+  final SqlExpression? len;
+
+  /// Creates a substring expression.
+  const SqlSubstring(this.str, this.pos, [this.len]);
+
+  @override
+  String toString() => 'SqlSubstring($str, $pos, $len)';
+}
+
+/// `OVERLAY(input PLACING replace FROM pos [FOR len])`.
+final class SqlOverlay extends SqlExpression {
+  /// The input string.
+  final SqlExpression input;
+
+  /// The replacement string.
+  final SqlExpression replace;
+
+  /// The start position.
+  final SqlExpression pos;
+
+  /// The optional length.
+  final SqlExpression? len;
+
+  /// Creates an overlay expression.
+  const SqlOverlay(this.input, this.replace, this.pos, [this.len]);
+
+  @override
+  String toString() => 'SqlOverlay($input, $replace, $pos, $len)';
+}
+
+/// `POSITION(substr IN str)`.
+final class SqlPosition extends SqlExpression {
+  /// The substring to find.
+  final SqlExpression substr;
+
+  /// The string to search.
+  final SqlExpression str;
+
+  /// Creates a position expression.
+  const SqlPosition(this.substr, this.str);
+
+  @override
+  String toString() => 'SqlPosition($substr, $str)';
+}
+
 /// `EXTRACT(field FROM source)`.
 ///
 /// [field] is the name as written, decoded (backticks removed) and with its
