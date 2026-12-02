@@ -279,6 +279,9 @@ enum SqlSyn {
   /// `LIMIT expr`
   limitClause,
 
+  /// `OFFSET expr`
+  offsetClause,
+
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 

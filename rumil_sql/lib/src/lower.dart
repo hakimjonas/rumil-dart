@@ -107,6 +107,7 @@ SqlQuery? lowerQuery(SqlGreen node, SqlDialect dialect) {
     dialect: dialect,
     orderBy: _lowerSortKeys(organizationChildren, dialect),
     limit: _lowerLimit(organizationChildren, dialect),
+    offset: _lowerOffset(organizationChildren, dialect),
   );
 }
 
@@ -261,8 +262,10 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
     case SqlSyn.queryOrganization:
       final orderBy = _lowerSortKeys(children, dialect);
       final limit = _lowerLimit(children, dialect);
+      final offset = _lowerOffset(children, dialect);
       if (orderBy.isNotEmpty) return SqlPipeOrderBy(orderBy);
-      return limit == null ? null : SqlPipeLimit(limit);
+      if (limit != null) return SqlPipeLimit(limit, offset: offset);
+      return offset == null ? null : SqlPipeOffset(offset);
     case SqlSyn.pipeAggregate:
       final items = _lowerSelectItemChildren(children, dialect);
       final groupBy = firstOfKind(children, SqlSyn.groupByClause);
@@ -372,6 +375,13 @@ SqlLimit? _lowerLimit(List<SqlGreen> clauses, SqlDialect dialect) {
   if (hasKeyword(children, 'all')) return const SqlLimitAll();
   final expression = _lowerFirstExpression(children, dialect);
   return expression == null ? null : SqlLimitExpression(expression);
+}
+
+SqlOffset? _lowerOffset(List<SqlGreen> clauses, SqlDialect dialect) {
+  final clause = firstOfKind(clauses, SqlSyn.offsetClause);
+  if (clause == null) return null;
+  final expression = _lowerFirstExpression(childrenOf(clause), dialect);
+  return expression == null ? null : SqlOffset(expression);
 }
 
 List<SqlSelectItem> _lowerSelectItems(

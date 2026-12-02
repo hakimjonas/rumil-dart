@@ -41,6 +41,13 @@ void main() {
       final join = statement.select.from!.relations.single as SqlJoin;
       expect(join.criteria!.on, isA<SqlExists>());
     });
+
+    test('EXISTS carries the subquery offset', () {
+      final exists =
+          whereOf('SELECT * FROM t WHERE EXISTS (SELECT 1 OFFSET 2)')
+              as SqlExists;
+      expect((exists.query.offset!.expression as SqlNumber).raw, '2');
+    });
   });
 
   group('IN', () {
@@ -122,6 +129,11 @@ void main() {
     test('a column named select in parentheses stays a column', () {
       final node = itemOf('SELECT (select)');
       expect(node, isA<SqlColumn>());
+    });
+
+    test('a scalar subquery carries the offset', () {
+      final scalar = itemOf('SELECT (SELECT 1 OFFSET 3)') as SqlScalarSubquery;
+      expect((scalar.query.offset!.expression as SqlNumber).raw, '3');
     });
   });
 

@@ -292,7 +292,12 @@ final class SqlGrammar {
         singlePart(defer<ParseError, SqlGreen>(() => queryPrimary)),
       ]);
 
-  /// `ORDER BY ...` or `LIMIT ...`, exactly one.
+  /// `ORDER BY ...`, `LIMIT ...`, `LIMIT ... OFFSET ...`, or `OFFSET ...`.
+  ///
+  /// A pipe allows exactly one result clause: ORDER BY alone, LIMIT alone,
+  /// LIMIT with OFFSET, or OFFSET alone. ORDER BY combined with LIMIT or
+  /// OFFSET stays out of scope and rejects rather than dropping the second
+  /// clause.
   late final SqlGreenParser _pipeOrganizationRight = queryOrganization.flatMap((
     green,
   ) {
@@ -303,12 +308,15 @@ final class SqlGrammar {
     final hasLimit = children.any(
       (child) => _greenKind(child) == SqlSyn.limitClause,
     );
-    if (!hasOrder && !hasLimit) {
+    final hasOffset = children.any(
+      (child) => _greenKind(child) == SqlSyn.offsetClause,
+    );
+    if (!hasOrder && !hasLimit && !hasOffset) {
       return failure<ParseError, SqlGreen>(
         CustomError('pipe organization', Location.zero),
-      ).expect('pipe organization requires ORDER BY or LIMIT');
+      ).expect('pipe organization requires ORDER BY, LIMIT, or OFFSET');
     }
-    if (hasOrder && hasLimit) {
+    if (hasOrder && (hasLimit || hasOffset)) {
       return failure<ParseError, SqlGreen>(
         CustomError('pipe organization', Location.zero),
       ).expect('a pipe allows one result clause');
@@ -385,11 +393,17 @@ final class SqlGrammar {
     optionalPart(expressions.windowClauseParser),
   ]);
 
-  /// `ORDER BY ...` and `LIMIT ...` at the query level.
-  late final SqlGreenParser queryOrganization = sqlNode(
-    SqlSyn.queryOrganization,
-    [optionalPart(orderByClause), optionalPart(limitClause)],
-  );
+  /// `ORDER BY ...`, `LIMIT ...`, and `OFFSET ...` at the query level.
+  ///
+  /// The clauses keep the pinned grammar's order: `ORDER BY` first, then
+  /// `LIMIT`, then `OFFSET`. CLUSTER BY, DISTRIBUTE BY, SORT BY, and the
+  /// window clause are out of scope.
+  late final SqlGreenParser queryOrganization =
+      sqlNode(SqlSyn.queryOrganization, [
+        optionalPart(orderByClause),
+        optionalPart(limitClause),
+        optionalPart(offsetClause),
+      ]);
 
   /// `TABLE name`.
   late final SqlGreenParser tableQuery = sqlNode(SqlSyn.tableQuery, [
@@ -1170,6 +1184,12 @@ final class SqlGrammar {
         singlePart(_keyword('limit')),
         singlePart(expressions.expression),
       ]);
+
+  /// `OFFSET expr`
+  late final SqlGreenParser offsetClause = sqlNode(SqlSyn.offsetClause, [
+    singlePart(_keyword('offset')),
+    singlePart(expressions.expression),
+  ]);
 
   SqlGreenParser _keyword(String word) => keywordToken(word);
 }

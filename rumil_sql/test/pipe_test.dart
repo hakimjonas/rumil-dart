@@ -136,6 +136,39 @@ void main() {
       );
     });
 
+    test('LIMIT with OFFSET carries the offset', () {
+      final limit =
+          pipeOf(queryOf('TABLE t |> LIMIT 2 OFFSET 1')).operator
+              as SqlPipeLimit;
+      expect((limit.limit as SqlLimitExpression).expression, isA<SqlNumber>());
+      expect((limit.offset!.expression as SqlNumber).raw, '1');
+    });
+
+    test('LIMIT ALL with OFFSET carries the offset', () {
+      final limit =
+          pipeOf(queryOf('TABLE t |> LIMIT ALL OFFSET 0')).operator
+              as SqlPipeLimit;
+      expect(limit.limit, isA<SqlLimitAll>());
+      expect((limit.offset!.expression as SqlNumber).raw, '0');
+    });
+
+    test('OFFSET alone is a pipe operator', () {
+      final offset =
+          pipeOf(queryOf('TABLE t |> OFFSET 1')).operator as SqlPipeOffset;
+      expect((offset.offset.expression as SqlNumber).raw, '1');
+    });
+
+    test('a pipe offset stays in a chain', () {
+      final outer = queryOf('TABLE t |> OFFSET 1 |> WHERE x').body as SqlPipe;
+      expect(outer.operator, isA<SqlPipeWhere>());
+      final inner = outer.input as SqlPipe;
+      expect(inner.operator, isA<SqlPipeOffset>());
+      expect(
+        ((inner.operator as SqlPipeOffset).offset.expression as SqlNumber).raw,
+        '1',
+      );
+    });
+
     test('a set-operation right side lowers to SqlSetOperation', () {
       final query = queryOf('TABLE t |> UNION ALL SELECT 1');
       final op = query.body as SqlSetOperation;
@@ -348,6 +381,12 @@ void main() {
 
     test('a pipe allows one result clause', () {
       expectRejected('TABLE t |> ORDER BY x LIMIT 1');
+      expectRejected('TABLE t |> ORDER BY x OFFSET 1');
+      expectRejected('TABLE t |> ORDER BY x LIMIT 1 OFFSET 1');
+    });
+
+    test('a pipe offset requires an expression', () {
+      expectRejected('TABLE t |> OFFSET');
     });
 
     test('a pipe allows one join', () {

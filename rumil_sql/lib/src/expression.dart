@@ -649,7 +649,7 @@ final class SqlExpressions {
   /// A type name.
   ///
   /// The complex branches come first: `ARRAY`, `MAP`, and `STRUCT` with their
-  /// optional angle-bracket bodies, then the geospatial types with their
+  /// required angle-bracket bodies, then the geospatial types with their
   /// required parameter. The interval, timestamp, and time branches come before
   /// the generic identifier branch so their units and modifiers are consumed
   /// as part of the type. A column named `date` or `interval` in a non-type
@@ -663,7 +663,7 @@ final class SqlExpressions {
       _timeTypeName |
       _genericTypeName;
 
-  /// `ARRAY`, `MAP`, or `STRUCT`, each with an optional body.
+  /// `ARRAY`, `MAP`, or `STRUCT`, each with a required angle-bracket body.
   late final SqlGreenParser _complexTypeName =
       _arrayTypeName | _mapTypeName | _structTypeName;
 

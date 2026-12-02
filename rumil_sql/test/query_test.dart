@@ -122,6 +122,54 @@ void main() {
       expect(statement.limit, isA<SqlLimitAll>());
     });
 
+    test('order by, limit, and offset together', () {
+      final statement =
+          parseOk('SELECT a FROM t ORDER BY a LIMIT 10 OFFSET 20').ast!;
+      expect(statement.orderBy, hasLength(1));
+      final limit = statement.limit! as SqlLimitExpression;
+      expect((limit.expression as SqlNumber).raw, '10');
+      final offset = statement.offset!;
+      expect((offset.expression as SqlNumber).raw, '20');
+    });
+
+    test('limit all with offset', () {
+      final statement = parseOk('SELECT a FROM t LIMIT ALL OFFSET 0').ast!;
+      expect(statement.limit, isA<SqlLimitAll>());
+      expect((statement.offset!.expression as SqlNumber).raw, '0');
+    });
+
+    test('offset with order by and no limit', () {
+      final statement = parseOk('SELECT a FROM t ORDER BY a OFFSET 990').ast!;
+      expect(statement.orderBy, hasLength(1));
+      expect(statement.limit, isNull);
+      expect((statement.offset!.expression as SqlNumber).raw, '990');
+    });
+
+    test('offset alone', () {
+      final statement = parseOk('SELECT a FROM t OFFSET 5').ast!;
+      expect(statement.orderBy, isEmpty);
+      expect(statement.limit, isNull);
+      expect((statement.offset!.expression as SqlNumber).raw, '5');
+    });
+
+    test('the offset uses the expression level', () {
+      final statement =
+          parseOk(
+            'SELECT a FROM t OFFSET '
+            '(CASE WHEN a THEN 1 ELSE 2 END)',
+          ).ast!;
+      expect(statement.offset!.expression, isA<SqlCase>());
+    });
+
+    test('offset before limit or order by rejects', () {
+      expectRejected('SELECT a FROM t OFFSET 1 LIMIT 2');
+      expectRejected('SELECT a FROM t OFFSET 1 ORDER BY a');
+    });
+
+    test('offset without an expression rejects', () {
+      expectRejected('SELECT a FROM t OFFSET');
+    });
+
     test('clause order is fixed', () {
       // LIMIT before ORDER BY is not in the subset; the trailing clause is
       // recovered rather than accepted.

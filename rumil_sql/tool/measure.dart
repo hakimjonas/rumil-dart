@@ -81,7 +81,8 @@ int astNodes(Object? value, [Set<Object>? seen]) {
     return 1 +
         astNodes(value.body) +
         astNodes(value.orderBy) +
-        astNodes(value.limit);
+        astNodes(value.limit) +
+        astNodes(value.offset);
   }
   if (value is SqlSelect) {
     return 1 +
@@ -124,7 +125,10 @@ int astNodes(Object? value, [Set<Object>? seen]) {
     return 1 + astNodes(value.elements) + astNodes(value.plain);
   }
   if (value is SqlPipeOrderBy) return 1 + astNodes(value.orderBy);
-  if (value is SqlPipeLimit) return 1 + astNodes(value.limit);
+  if (value is SqlPipeLimit) {
+    return 1 + astNodes(value.limit) + astNodes(value.offset);
+  }
+  if (value is SqlPipeOffset) return 1 + astNodes(value.offset);
   if (value is SqlTableQuery) return 1 + astNodes(value.name);
   if (value is SqlInlineTableQuery) {
     return 1 + astNodes(value.rows) + astNodes(value.alias);
@@ -196,6 +200,7 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlPipeUnpivot) return 1 + astNodes(value.unpivot);
   if (value is SqlLimitAll) return 1;
   if (value is SqlLimitExpression) return 1 + astNodes(value.expression);
+  if (value is SqlOffset) return 1 + astNodes(value.expression);
   if (value is SqlWindowReference) return 1;
   if (value is SqlWindowDefinition) {
     return 1 +

@@ -1723,7 +1723,22 @@ final class SqlLimitExpression extends SqlLimit {
   String toString() => 'SqlLimitExpression($expression)';
 }
 
-/// A query: a body plus the query-level ORDER BY and LIMIT.
+/// `OFFSET expression`.
+///
+/// An offset is not a limit: it skips rows without bounding the result, so it
+/// stays a separate node and a separate [SqlQuery] field.
+final class SqlOffset {
+  /// The offset expression.
+  final SqlExpression expression;
+
+  /// Creates an offset.
+  const SqlOffset(this.expression);
+
+  @override
+  String toString() => 'SqlOffset($expression)';
+}
+
+/// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.
 final class SqlQuery {
   /// The query body.
   final SqlQueryBody body;
@@ -1734,6 +1749,9 @@ final class SqlQuery {
   /// The LIMIT clause, or null.
   final SqlLimit? limit;
 
+  /// The OFFSET clause, or null.
+  final SqlOffset? offset;
+
   /// The dialect this query was parsed for.
   final SqlDialect dialect;
 
@@ -1743,11 +1761,13 @@ final class SqlQuery {
     required this.dialect,
     this.orderBy = const [],
     this.limit,
+    this.offset,
   });
 
   @override
   String toString() =>
-      'SqlQuery(body: $body, orderBy: $orderBy, limit: $limit)';
+      'SqlQuery(body: $body, orderBy: $orderBy, limit: $limit, '
+      'offset: $offset)';
 }
 
 /// A query body: a SELECT, a set operation, a TABLE, an inline table, or a
@@ -2017,16 +2037,31 @@ final class SqlPipeOrderBy extends SqlPipeOperator {
   String toString() => 'SqlPipeOrderBy($orderBy)';
 }
 
-/// `|> LIMIT ...`.
+/// `|> LIMIT ... [OFFSET ...]`.
 final class SqlPipeLimit extends SqlPipeOperator {
   /// The limit.
   final SqlLimit limit;
 
+  /// The offset, or null.
+  final SqlOffset? offset;
+
   /// Creates a pipe limit.
-  const SqlPipeLimit(this.limit);
+  const SqlPipeLimit(this.limit, {this.offset});
 
   @override
-  String toString() => 'SqlPipeLimit($limit)';
+  String toString() => 'SqlPipeLimit($limit, offset: $offset)';
+}
+
+/// `|> OFFSET ...` without a limit.
+final class SqlPipeOffset extends SqlPipeOperator {
+  /// The offset.
+  final SqlOffset offset;
+
+  /// Creates a pipe offset.
+  const SqlPipeOffset(this.offset);
+
+  @override
+  String toString() => 'SqlPipeOffset($offset)';
 }
 
 /// `|> PIVOT (...)`.

@@ -93,7 +93,7 @@ void main() {
       'SqlSelect(quantifier: SqlQuantifier.none, items: [SqlExpressionItem(SqlColumn(a))], '
       'from: SqlFrom([SqlSubquery(SqlQuery(body: SqlSelect(quantifier: SqlQuantifier.none, items: '
       '[SqlExpressionItem(SqlColumn(b))], from: SqlFrom([SqlTable(t)]), where: null, '
-      'groupBy: [], having: null, windows: []), orderBy: [], limit: null) AS q)]), '
+      'groupBy: [], having: null, windows: []), orderBy: [], limit: null, offset: null) AS q)]), '
       'where: SqlIn(SqlColumn(a), [SqlNumber(1), SqlNumber(2)], negated: false), '
       'groupBy: [], having: null, windows: [])',
     );

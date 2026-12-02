@@ -50,8 +50,8 @@ One statement per input, optional trailing `;`.
 
 | Part | Forms |
 |---|---|
-| Statement | `queryBody [ORDER BY item, ...] [LIMIT (ALL \| expr)]` |
-| Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY item, ...] [HAVING expr] [WINDOW name AS spec, ...]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| PIVOT \| UNPIVOT \| ORDER BY \| LIMIT ...` and the `\|` spelling |
+| Statement | `queryBody [ORDER BY item, ...] [LIMIT (ALL \| expr)] [OFFSET expr]` |
+| Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY item, ...] [HAVING expr] [WINDOW name AS spec, ...]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| PIVOT \| UNPIVOT \| ORDER BY \| LIMIT ... [OFFSET ...] \| OFFSET ...` and the `\|` spelling |
 | Group by | `expr [[AS] alias]` (alias only in a pipe `AGGREGATE`); `ROLLUP(...)`, `CUBE(...)`, `GROUPING SETS (...)` with expressions, tuples, and `()`; `a, b WITH ROLLUP`, `a, b WITH CUBE`, and `a, b GROUPING SETS (...)`; nesting inside `GROUPING SETS`; `GROUPING`, `GROUPING_ID`, and `grouping__id` stay ordinary expressions |
 | Select item | `*`, `qualifiedName.*`, either with `EXCEPT (name, ...)`, and `expr [[AS] alias]` |
 | Relation | table, `(query)`, `(relation)`, `VALUES` inline table, or table function with positional or `name => value` arguments; `[NATURAL] [INNER \| CROSS \| LEFT \| RIGHT \| FULL \| SEMI \| ANTI] JOIN` with `ON` or `USING`; `PIVOT (...)` and `UNPIVOT [INCLUDE \| EXCLUDE NULLS] (...)` relation extensions; aliases with optional column lists; comma-separated relation lists; `LATERAL` |
@@ -62,8 +62,8 @@ One statement per input, optional trailing `;`.
 | Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
 Out of scope in this increment: CTEs, pipe right sides that need
-`TABLESAMPLE`, `WINDOW`, `CLUSTER`/`DISTRIBUTE`/`SORT BY`,
-`OFFSET`, `fromStatement`, or a CTE; DDL collation; the legacy
+`TABLESAMPLE`, `WINDOW`, `CLUSTER`/`DISTRIBUTE`/`SORT BY`, `fromStatement`, or
+a CTE, and a pipe `ORDER BY` combined with `LIMIT` or `OFFSET`; DDL collation; the legacy
 set-operation precedence; `LATERAL VIEW`, `TABLESAMPLE`, `QUALIFY`,
 `NEAREST BY`; `TRANSFORM ... USING`, DDL lambdas, and a `TABLE(...)`-valued
 named table-function argument; `ARRAY`/`MAP`/`STRUCT` constructors and

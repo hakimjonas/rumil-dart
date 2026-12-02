@@ -218,7 +218,6 @@ const Map<String, int> _implementedAlternatives = {
 /// stay partial even when `implemented == alternatives`.
 const Set<String> _subclausePartialRules = {
   'query',
-  'queryOrganization',
   'selectClause',
   'namedExpression',
   'relation',
@@ -320,6 +319,7 @@ const Map<String, List<String>> _testKeywords = {
   'groupingElement': ['GROUPING SETS'],
   'groupingSet': ['GROUPING SETS'],
   'sortItem': ['ORDER BY', 'DESC'],
+  'queryOrganization': ['OFFSET'],
   'errorCapturingIdentifier': ['identifier'],
   'errorCapturingIdentifierExtra': ['identifier'],
   'nonReserved': [' AS '],
