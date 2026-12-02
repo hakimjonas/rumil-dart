@@ -110,7 +110,10 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlPipeDrop) return 1 + astNodes(value.names);
   if (value is SqlPipeAlias) return 1;
   if (value is SqlPipeJoin) {
-    return 1 + astNodes(value.right) + astNodes(value.criteria);
+    return 1 +
+        astNodes(value.right) +
+        astNodes(value.criteria) +
+        astNodes(value.nearest);
   }
   if (value is SqlPipeAggregate) {
     return 1 + astNodes(value.items) + astNodes(value.groupBy);
@@ -167,9 +170,13 @@ int astNodes(Object? value, [Set<Object>? seen]) {
     return 1 +
         astNodes(value.left) +
         astNodes(value.right) +
-        astNodes(value.criteria);
+        astNodes(value.criteria) +
+        astNodes(value.nearest);
   }
   if (value is SqlJoinCriteria) return 1 + astNodes(value.on);
+  if (value is SqlNearestBy) {
+    return 1 + value.k + astNodes(value.ranking);
+  }
   if (value is SqlAliasedRelation) return 1 + astNodes(value.relation);
   if (value is SqlLateralRelation) return 1 + astNodes(value.relation);
   if (value is SqlPivotRelation) {

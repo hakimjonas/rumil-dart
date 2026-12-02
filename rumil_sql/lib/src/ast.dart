@@ -1605,6 +1605,37 @@ final class SqlJoinCriteria {
   String toString() => on != null ? 'ON $on' : 'USING (${using.join(', ')})';
 }
 
+/// The nearest-neighbour ranking on a join.
+///
+/// `APPROX` sets [approximate]; `EXACT` clears it. [k] is the written count or
+/// the default 1. `DISTANCE` sets [distance]; `SIMILARITY` clears it.
+final class SqlNearestBy {
+  /// Whether the clause is `APPROX` rather than `EXACT`.
+  final bool approximate;
+
+  /// The requested match count, at least 1 and at most 100000.
+  final int k;
+
+  /// Whether the ranking is `DISTANCE` (true) or `SIMILARITY` (false).
+  final bool distance;
+
+  /// The ranking expression.
+  final SqlExpression ranking;
+
+  /// Creates a nearest-by clause.
+  const SqlNearestBy({
+    required this.approximate,
+    this.k = 1,
+    required this.distance,
+    required this.ranking,
+  });
+
+  @override
+  String toString() =>
+      'SqlNearestBy(${approximate ? 'APPROX' : 'EXACT'}, k: $k, '
+      '${distance ? 'DISTANCE' : 'SIMILARITY'}, $ranking)';
+}
+
 /// A join between two relations.
 final class SqlJoin extends SqlRelation {
   /// The join kind.
@@ -1619,6 +1650,9 @@ final class SqlJoin extends SqlRelation {
   /// The join criteria, or null.
   final SqlJoinCriteria? criteria;
 
+  /// The nearest-by clause, or null.
+  final SqlNearestBy? nearest;
+
   /// Whether `NATURAL` was written.
   final bool natural;
 
@@ -1631,6 +1665,7 @@ final class SqlJoin extends SqlRelation {
     this.left,
     this.right, {
     this.criteria,
+    this.nearest,
     this.natural = false,
     this.lateral = false,
   });
@@ -1642,7 +1677,8 @@ final class SqlJoin extends SqlRelation {
   String toString() =>
       'SqlJoin(${natural ? 'NATURAL ' : ''}${kind.name}'
       '${lateral ? ' LATERAL' : ''}, $left, $right'
-      '${criteria == null ? '' : ', $criteria'})';
+      '${criteria == null ? '' : ', $criteria'}'
+      '${nearest == null ? '' : ', $nearest'})';
 }
 
 /// A parenthesized relation with its own alias, such as `(a JOIN b) AS x`.
@@ -2021,6 +2057,9 @@ final class SqlPipeJoin extends SqlPipeOperator {
   /// The join criteria, or null.
   final SqlJoinCriteria? criteria;
 
+  /// The nearest-by clause, or null.
+  final SqlNearestBy? nearest;
+
   /// Creates a pipe join.
   const SqlPipeJoin(
     this.kind,
@@ -2028,13 +2067,15 @@ final class SqlPipeJoin extends SqlPipeOperator {
     this.natural = false,
     this.lateral = false,
     this.criteria,
+    this.nearest,
   });
 
   @override
   String toString() =>
       'SqlPipeJoin(${natural ? 'NATURAL ' : ''}${kind.name}'
       '${lateral ? ' LATERAL' : ''}, $right'
-      '${criteria == null ? '' : ', $criteria'})';
+      '${criteria == null ? '' : ', $criteria'}'
+      '${nearest == null ? '' : ', $nearest'})';
 }
 
 /// `|> AGGREGATE items [GROUP BY namedExpression, ...]`.

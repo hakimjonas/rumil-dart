@@ -285,6 +285,9 @@ enum SqlSyn {
   /// `AS (name, ...)` on a select item.
   aliasList,
 
+  /// `APPROX|EXACT NEAREST [k] BY DISTANCE|SIMILARITY expression`.
+  nearestByClause,
+
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 

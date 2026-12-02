@@ -64,6 +64,7 @@ void main() {
           onlyRelation('SELECT * FROM t1 JOIN t2 ON t1.a = t2.a') as SqlJoin;
       expect(join.criteria!.on, isA<SqlBinary>());
       expect(join.criteria!.using, isEmpty);
+      expect(join.nearest, isNull);
     });
 
     test('USING column list', () {
@@ -71,6 +72,114 @@ void main() {
           onlyRelation('SELECT * FROM t1 JOIN t2 USING (a, b)') as SqlJoin;
       expect(join.criteria!.on, isNull);
       expect(join.criteria!.using, ['a', 'b']);
+      expect(join.nearest, isNull);
+    });
+  });
+
+  group('nearest by', () {
+    test('APPROX SIMILARITY with an explicit k', () {
+      final join =
+          onlyRelation(
+                'SELECT * FROM users u JOIN products p '
+                'APPROX NEAREST 1 BY SIMILARITY -abs(u.score - p.pscore)',
+              )
+              as SqlJoin;
+      final nearest = join.nearest!;
+      expect(nearest.approximate, isTrue);
+      expect(nearest.k, 1);
+      expect(nearest.distance, isFalse);
+      expect(nearest.ranking, isA<SqlUnary>());
+      expect(join.criteria, isNull);
+    });
+
+    test('EXACT DISTANCE with the default k', () {
+      final nearest =
+          (onlyRelation(
+                    'SELECT * FROM users u INNER JOIN products p '
+                    'EXACT NEAREST BY DISTANCE abs(u.score - p.pscore)',
+                  )
+                  as SqlJoin)
+              .nearest!;
+      expect(nearest.approximate, isFalse);
+      expect(nearest.k, 1);
+      expect(nearest.distance, isTrue);
+    });
+
+    test('APPROX DISTANCE with k = 2', () {
+      final nearest =
+          (onlyRelation(
+                    'SELECT * FROM users u LEFT OUTER JOIN products p '
+                    'APPROX NEAREST 2 BY DISTANCE abs(u.score - p.pscore)',
+                  )
+                  as SqlJoin)
+              .nearest!;
+      expect(nearest.approximate, isTrue);
+      expect(nearest.k, 2);
+      expect(nearest.distance, isTrue);
+    });
+
+    test('a subquery right side and a nondeterministic ranking', () {
+      final join =
+          onlyRelation(
+                'SELECT * FROM users u JOIN '
+                '(SELECT * FROM products WHERE false) p '
+                'EXACT NEAREST 1 BY SIMILARITY rand() + p.pscore',
+              )
+              as SqlJoin;
+      expect(join.right, isA<SqlSubquery>());
+      expect(join.nearest!.ranking, isA<SqlBinary>());
+    });
+
+    test('valid nearest forms round-trip', () {
+      for (final source in [
+        'SELECT * FROM users u JOIN products p '
+            'APPROX NEAREST 1 BY SIMILARITY -abs(u.score - p.pscore)',
+        'SELECT * FROM users u INNER JOIN products p '
+            'EXACT NEAREST BY DISTANCE abs(u.score - p.pscore)',
+        'SELECT * FROM users u LEFT OUTER JOIN products p '
+            'APPROX NEAREST 2 BY DISTANCE abs(u.score - p.pscore)',
+        'SELECT * FROM users u JOIN products p '
+            'APPROX NEAREST 1 BY SIMILARITY map(u.score, p.pscore)',
+      ]) {
+        expect(GreenNodeOps.toSource(parseOk(source).green), source);
+      }
+    });
+
+    test('the labelled rejects stay rejected', () {
+      expectRejected(
+        'SELECT * FROM users u RIGHT OUTER JOIN products p '
+        'APPROX NEAREST 1 BY SIMILARITY -abs(u.score - p.pscore)',
+      );
+      expectRejected(
+        'SELECT * FROM users u JOIN products p '
+        'APPROX NEAREST 0 BY SIMILARITY -abs(u.score - p.pscore)',
+      );
+      expectRejected(
+        'SELECT * FROM users u JOIN products p '
+        'APPROX NEAREST 100001 BY SIMILARITY -abs(u.score - p.pscore)',
+      );
+    });
+
+    test('unsupported join types with nearest reject', () {
+      const tail = 'APPROX NEAREST 1 BY SIMILARITY 1';
+      for (final type in [
+        'FULL OUTER JOIN',
+        'CROSS JOIN',
+        'LEFT SEMI JOIN',
+        'LEFT ANTI JOIN',
+        'SEMI JOIN',
+        'ANTI JOIN',
+        'NATURAL JOIN',
+      ]) {
+        expectRejected('SELECT * FROM t1 $type t2 $tail');
+      }
+      expectRejected('SELECT * FROM t1 JOIN LATERAL (SELECT 1) t2 $tail');
+    });
+
+    test('a nearest clause with ON does not parse', () {
+      expectRejected(
+        'SELECT * FROM t1 JOIN t2 ON true APPROX NEAREST 1 BY DISTANCE 1',
+      );
     });
   });
 

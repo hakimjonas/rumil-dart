@@ -631,14 +631,14 @@ final class SqlGrammar {
         return succeed<ParseError, SqlGreen>(name);
       });
 
-  /// `LK? JOIN LATERAL? relationPrimary [joinCriteria]`
+  /// `LK? JOIN LATERAL? relationPrimary [joinCriteria | nearestByClause]`
   late final SqlGreenParser joinRelation = sqlNode(SqlSyn.join, [
     optionalPart(_keyword('natural')),
     singlePart(joinType),
     singlePart(_keyword('join')),
     optionalPart(_keyword('lateral')),
     singlePart(relationPrimary),
-    optionalPart(joinCriteria),
+    optionalPart(joinCriteria | nearestByClause),
   ]).flatMap((green) {
     var natural = false;
     var lateral = false;
@@ -656,6 +656,25 @@ final class SqlGrammar {
           _containsKeyword(child, 'using')) {
         using = true;
       }
+    }
+    final nearestNode = firstOfKind(children, SqlSyn.nearestByClause);
+    if (nearestNode != null) {
+      final nearestChildren = childrenOf(nearestNode);
+      final countText = firstTextOfKind(nearestChildren, SqlTok.number);
+      final count = countText == null ? 1 : int.tryParse(countText);
+      final typeNode = firstOfKind(children, SqlSyn.joinType);
+      final typeChildren =
+          typeNode == null ? const <SqlGreen>[] : childrenOf(typeNode);
+      final reason =
+          count == null
+              ? 'invalid NEAREST BY count'
+              : _validateNearestJoin(
+                natural: natural,
+                lateral: lateral,
+                typeChildren: typeChildren,
+                k: count,
+              );
+      return _validated(green, reason);
     }
     return _validated(
       green,
@@ -694,6 +713,26 @@ final class SqlGrammar {
         singlePart(_keyword('using')),
         singlePart(columnList),
       ]);
+
+  /// `(APPROX | EXACT) NEAREST [k] BY (DISTANCE | SIMILARITY) expression`.
+  late final SqlGreenParser nearestByClause = sqlNode(SqlSyn.nearestByClause, [
+    singlePart(_keyword('approx') | _keyword('exact')),
+    singlePart(_keyword('nearest')),
+    optionalPart(_nearestCount),
+    singlePart(_keyword('by')),
+    singlePart(_keyword('distance') | _keyword('similarity')),
+    singlePart(expressions.expression),
+  ]);
+
+  /// The optional `k`; an unsigned integer literal only.
+  late final SqlGreenParser _nearestCount = numberToken().flatMap((green) {
+    final text = significantText(green) ?? '';
+    return RegExp(r'^[0-9]+$').hasMatch(text)
+        ? succeed<ParseError, SqlGreen>(green)
+        : failure<ParseError, SqlGreen>(
+          CustomError('nearest count', Location.zero),
+        ).expect('integer nearest count');
+  });
 
   /// `AS? alias [(column, ...)]`
   ///
@@ -1321,6 +1360,29 @@ bool _containsKeyword(SqlGreen green, String word) {
     }
   }
   return false;
+}
+
+/// The builder's parse-time checks for `NEAREST BY`.
+String? _validateNearestJoin({
+  required bool natural,
+  required bool lateral,
+  required List<SqlGreen> typeChildren,
+  required int k,
+}) {
+  if (lateral) return 'NEAREST BY does not support LATERAL';
+  if (natural) return 'NEAREST BY does not support NATURAL';
+  bool has(String word) => typeChildren.any((child) => isKeyword(child, word));
+  if (has('cross') ||
+      has('right') ||
+      has('full') ||
+      has('semi') ||
+      has('anti')) {
+    return 'NEAREST BY supports INNER and LEFT OUTER joins only';
+  }
+  if (k < 1 || k > 100000) {
+    return 'NEAREST BY count must be between 1 and 100000';
+  }
+  return null;
 }
 
 SqlSyn? _greenKind(SqlGreen green) =>

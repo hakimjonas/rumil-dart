@@ -324,12 +324,17 @@ SqlPipeJoin? _lowerPipeJoin(SqlGreen node, SqlDialect dialect) {
   final criteria =
       criteriaNode == null ? null : _lowerJoinCriteria(criteriaNode, dialect);
   if (criteriaNode != null && criteria == null) return null;
+  final nearestNode = firstOfKind(children, SqlSyn.nearestByClause);
+  final nearest =
+      nearestNode == null ? null : _lowerNearestBy(nearestNode, dialect);
+  if (nearestNode != null && nearest == null) return null;
   return SqlPipeJoin(
     kind,
     right,
     natural: hasKeyword(children, 'natural'),
     lateral: hasKeyword(children, 'lateral'),
     criteria: criteria,
+    nearest: nearest,
   );
 }
 
@@ -559,11 +564,16 @@ SqlJoin? _lowerJoin(SqlGreen node, SqlRelation left, SqlDialect dialect) {
   final criteria =
       criteriaNode == null ? null : _lowerJoinCriteria(criteriaNode, dialect);
   if (criteriaNode != null && criteria == null) return null;
+  final nearestNode = firstOfKind(children, SqlSyn.nearestByClause);
+  final nearest =
+      nearestNode == null ? null : _lowerNearestBy(nearestNode, dialect);
+  if (nearestNode != null && nearest == null) return null;
   return SqlJoin(
     kind,
     left,
     right,
     criteria: criteria,
+    nearest: nearest,
     natural: hasKeyword(children, 'natural'),
     lateral: hasKeyword(children, 'lateral'),
   );
@@ -581,6 +591,20 @@ SqlJoinCriteria? _lowerJoinCriteria(SqlGreen node, SqlDialect dialect) {
     );
   }
   return null;
+}
+
+SqlNearestBy? _lowerNearestBy(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final countText = firstTextOfKind(children, SqlTok.number);
+  final k = countText == null ? 1 : int.tryParse(countText);
+  final ranking = _lowerFirstExpression(children, dialect);
+  if (k == null || ranking == null) return null;
+  return SqlNearestBy(
+    approximate: hasKeyword(children, 'approx'),
+    k: k,
+    distance: hasKeyword(children, 'distance'),
+    ranking: ranking,
+  );
 }
 
 SqlInlineTable? _lowerInlineTable(SqlGreen node, SqlDialect dialect) {

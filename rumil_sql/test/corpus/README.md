@@ -53,6 +53,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/interval.sql` | `interval-day-to-second.sql`, `interval-day.sql`, `interval-multi-years.sql`, `interval-multi.sql`, `interval-negative-day-time.sql`, `interval-negative-year-month.sql`, `interval-null-multiply-seconds.sql`, `interval-negative.sql`, `interval-positive-day-time.sql`, `interval-positive-year-month.sql`, `interval-range.sql`, `interval-seconds-divide-null.sql`, `interval-seconds-divide-zero.sql`, `interval-seconds-multiply-null.sql`, `interval-string-multi.sql`, `interval-string-typed-multi.sql`, `interval-string-typed-year-month.sql`, `interval-string-year-month.sql`, `interval-whitespace-inner.sql`, `interval-whitespace-leading.sql`, `interval-whitespace-tabs.sql` |
 | `core/src/test/resources/sql-tests/inputs/join-empty-relation.sql` | `join-anti.sql`, `join-full-outer.sql`, `join-left-outer.sql`, `join-right-outer.sql`, `join-semi.sql` |
 | `core/src/test/resources/sql-tests/inputs/join-lateral.sql` | `join-lateral.sql` |
+| `core/src/test/resources/sql-tests/inputs/join-nearest-by.sql` | `nearest-approx-distance-k2.sql`, `nearest-approx-distance-rand-k2.sql`, `nearest-approx-rand-subquery.sql`, `nearest-approx-similarity-k1.sql`, `nearest-approx-similarity-star.sql`, `nearest-cross-join-enabled.sql`, `nearest-exact-rand-subquery.sql`, `nearest-exact-similarity-default.sql`, `nearest-inner-distance.sql`, `nearest-inner-subquery.sql`, `nearest-left-outer-star.sql`, `nearest-left-outer-subquery.sql`, `nearest-map-ranking.sql`, `nearest-self-join.sql`, `nearest-tied-products.sql` |
 | `core/src/test/resources/sql-tests/inputs/kllquantiles.sql` | `binary-literal-function.sql` |
 | `core/src/test/resources/sql-tests/inputs/like-all.sql` | `like-all.sql` |
 | `core/src/test/resources/sql-tests/inputs/like-any.sql` | `like-any.sql` |
@@ -109,7 +110,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-298 files, 90 upstream sources.
+313 files, 91 upstream sources.
 
 ## Exclusions
 
