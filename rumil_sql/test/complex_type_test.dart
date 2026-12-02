@@ -24,10 +24,12 @@ void main() {
       expect(type.elementType, const SqlType('INT'));
     });
 
-    test('bare', () {
-      final type = typeOf('ARRAY');
-      expect(type.name, 'ARRAY');
-      expect(type.elementType, isNull);
+    test('bare rejects', () {
+      expectRejected('SELECT CAST(x AS ARRAY)');
+    });
+
+    test('a bare nested element type rejects', () {
+      expectRejected('SELECT CAST(x AS ARRAY<ARRAY>)');
     });
 
     test('nested', () {
@@ -50,10 +52,12 @@ void main() {
       expect(type.valueType, const SqlType('INT'));
     });
 
-    test('bare', () {
-      final type = typeOf('MAP');
-      expect(type.keyType, isNull);
-      expect(type.valueType, isNull);
+    test('bare rejects', () {
+      expectRejected('SELECT CAST(x AS MAP)');
+    });
+
+    test('a bare nested value type rejects', () {
+      expectRejected('SELECT CAST(x AS MAP<INT, STRUCT>)');
     });
 
     test('nested value', () {
@@ -63,9 +67,13 @@ void main() {
   });
 
   group('STRUCT', () {
-    test('bare and empty', () {
-      expect(typeOf('STRUCT').fields, isEmpty);
+    test('the only empty form is STRUCT<>', () {
       expect(typeOf('STRUCT<>').fields, isEmpty);
+      expectRejected('SELECT CAST(x AS STRUCT)');
+    });
+
+    test('a bare nested STRUCT field type rejects', () {
+      expectRejected('SELECT CAST(x AS STRUCT<a: STRUCT>)');
     });
 
     test('a field with and without a colon', () {
@@ -76,10 +84,10 @@ void main() {
       expect(withColon, withoutColon);
     });
 
-    test('a nameless field', () {
-      final type = typeOf('STRUCT<INT>');
-      expect(type.fields.single.name, isNull);
-      expect(type.fields.single.type, const SqlType('INT'));
+    test('a nameless field rejects', () {
+      expectRejected('SELECT CAST(x AS STRUCT<INT>)');
+      expectRejected('SELECT CAST(x AS STRUCT<INT, STRING>)');
+      expectRejected('SELECT CAST(x AS STRUCT<a: INT, STRING>)');
     });
 
     test('NOT NULL and COMMENT', () {
@@ -87,6 +95,17 @@ void main() {
       final field = type.fields.single;
       expect(field.notNull, isTrue);
       expect(field.comment, 'test');
+    });
+
+    test('! NULL is NOT NULL', () {
+      final field = typeOf('STRUCT<a: INT ! NULL>').fields.single;
+      expect(field.notNull, isTrue);
+      expect(field.name, 'a');
+    });
+
+    test('NULL and a bare NOT reject', () {
+      expectRejected('SELECT CAST(x AS STRUCT<a: INT NULL>)');
+      expectRejected('SELECT CAST(x AS STRUCT<a: INT NOT>)');
     });
 
     test('a comment before NOT NULL rejects', () {
@@ -101,6 +120,16 @@ void main() {
     test('a backticked field name is decoded', () {
       final type = typeOf('STRUCT<`x+y`: INT>');
       expect(type.fields.single.name, 'x+y');
+    });
+
+    test('an IDENTIFIER literal field name is decoded', () {
+      final type = typeOf("STRUCT<IDENTIFIER('f1'): INT>");
+      expect(type.fields.single.name, 'f1');
+      expect(type.fields.single.type, const SqlType('INT'));
+    });
+
+    test('a multi-part IDENTIFIER literal field name rejects', () {
+      expectRejected("SELECT CAST(x AS STRUCT<IDENTIFIER('a.b'): INT>)");
     });
 
     test('several fields', () {
@@ -193,6 +222,13 @@ void main() {
           'SELECT CAST(x AS ARRAY<MAP<STRING, ARRAY<INT>>>), '
           "x::STRUCT<a: INT NOT NULL COMMENT 'c', b: ARRAY<STRUCT<c INT>>>, "
           'x::GEOGRAPHY(ANY)';
+      final parsed = parseOk(source);
+      expect(GreenNodeOps.toSource(parsed.green), source);
+    });
+
+    test('the identifier-literal field name and ! NULL', () {
+      const source =
+          "SELECT CAST(x AS STRUCT<IDENTIFIER('f1'): INT, a: STRING ! NULL>)";
       final parsed = parseOk(source);
       expect(GreenNodeOps.toSource(parsed.green), source);
     });

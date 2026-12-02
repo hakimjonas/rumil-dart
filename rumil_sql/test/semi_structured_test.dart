@@ -133,6 +133,12 @@ void main() {
           onlyExpression("SELECT coalesce(a:missing, 'x')") as SqlFunctionCall;
       expect(call.arguments.first, isA<SqlSemiStructuredExtract>());
     });
+
+    test('a dereference on a parenthesised path', () {
+      final dereference = onlyExpression('SELECT (v:b).c') as SqlDereference;
+      expect(dereference.base, isA<SqlSemiStructuredExtract>());
+      expect(dereference.field, 'c');
+    });
   });
 
   group('rejections', () {
@@ -158,6 +164,11 @@ void main() {
 
     test('a missing closing bracket', () {
       expectRejected('SELECT a:[0');
+    });
+
+    test('an end of input after a path dot or bracket rejects', () {
+      expectRejected('SELECT v:b.');
+      expectRejected('SELECT v:b[');
     });
 
     test('a clause keyword is a path name in the default mode', () {

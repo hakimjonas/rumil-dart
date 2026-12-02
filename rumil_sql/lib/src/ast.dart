@@ -71,17 +71,18 @@ enum SqlTimeZone {
 
 /// One field of a `STRUCT` type.
 ///
-/// The name is optional (a nameless field is written as just a type); the
-/// colon between the name and the type is optional in the grammar. `NOT NULL`
-/// and `COMMENT '...'` are kept when written.
+/// The name is required; the colon between the name and the type is optional
+/// in the grammar. `NOT NULL` (or `! NULL`) and `COMMENT '...'` are kept when
+/// written.
 final class SqlStructField {
-  /// The field name, decoded, or null for a nameless field.
-  final String? name;
+  /// The field name, decoded. Always present: Spark's builder rejects a
+  /// nameless field.
+  final String name;
 
   /// The field's type.
   final SqlType type;
 
-  /// Whether `NOT NULL` was written.
+  /// Whether `NOT NULL` or `! NULL` was written.
   final bool notNull;
 
   /// The decoded `COMMENT` literal, or null.
@@ -90,7 +91,7 @@ final class SqlStructField {
   /// Creates a struct field.
   const SqlStructField(
     this.type, {
-    this.name,
+    required this.name,
     this.notNull = false,
     this.comment,
   });
@@ -110,7 +111,7 @@ final class SqlStructField {
   @override
   String toString() {
     final buffer = StringBuffer();
-    if (name != null) buffer.write('$name: ');
+    buffer.write('$name: ');
     buffer.write(type);
     if (notNull) buffer.write(' NOT NULL');
     if (comment != null) buffer.write(" COMMENT '$comment'");
@@ -148,16 +149,16 @@ final class SqlType {
   /// The collation name, or null.
   final SqlName? collation;
 
-  /// `ARRAY`'s element type, or null for a bare `ARRAY`.
+  /// `ARRAY`'s element type. Set for every parsed `ARRAY<...>`.
   final SqlType? elementType;
 
-  /// `MAP`'s key type, or null for a bare `MAP`.
+  /// `MAP`'s key type. Set for every parsed `MAP<..., ...>`.
   final SqlType? keyType;
 
-  /// `MAP`'s value type, or null for a bare `MAP`.
+  /// `MAP`'s value type. Set for every parsed `MAP<..., ...>`.
   final SqlType? valueType;
 
-  /// `STRUCT`'s fields, in source order. Empty for `STRUCT` and `STRUCT<>`.
+  /// `STRUCT`'s fields, in source order. Empty for `STRUCT<>`.
   final List<SqlStructField> fields;
 
   /// Whether `GEOGRAPHY(ANY)` or `GEOMETRY(ANY)` was written.

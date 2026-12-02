@@ -1441,8 +1441,9 @@ SqlStructField? _lowerStructField(SqlGreen node) {
   final children = childrenOf(node);
   final typeNode = firstOfKind(children, SqlSyn.typeName);
   final type = typeNode == null ? null : _lowerType(typeNode);
-  if (type == null) return null;
-  final nameText = firstTextOfKind(children, SqlTok.identifier);
+  final nameNode = firstOfKind(children, SqlSyn.identifierName);
+  final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  if (type == null || name == null) return null;
   final commentNode = firstOfKind(children, SqlSyn.commentSpec);
   final commentText =
       commentNode == null
@@ -1450,8 +1451,10 @@ SqlStructField? _lowerStructField(SqlGreen node) {
           : firstTextOfKind(childrenOf(commentNode), SqlTok.string);
   return SqlStructField(
     type,
-    name: nameText == null ? null : decodeIdentifier(nameText),
-    notNull: hasKeyword(children, 'not'),
+    name: name,
+    notNull:
+        hasKeyword(children, 'not') ||
+        firstTextOfKind(children, SqlTok.bang) != null,
     comment: commentText == null ? null : decodeStringLiteral(commentText),
   );
 }

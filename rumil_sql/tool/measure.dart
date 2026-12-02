@@ -73,7 +73,7 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlStructField) {
     return 1 +
         astNodes(value.type) +
-        (value.name == null ? 0 : 1) +
+        1 +
         (value.notNull ? 1 : 0) +
         (value.comment == null ? 0 : 1);
   }

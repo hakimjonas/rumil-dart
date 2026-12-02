@@ -1221,8 +1221,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 277,
-        "implemented": 199,
+        "tested": 278,
+        "implemented": 198,
         "partial": 2,
         "missing": 4,
         "out-of-scope": 0

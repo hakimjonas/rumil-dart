@@ -250,12 +250,20 @@ void main() {
   group('keyword fields', () {
     test('a clause keyword is an identifier in the default mode', () {
       for (final field in [
-        'from',
         'select',
+        'from',
         'where',
         'group',
+        'having',
         'order',
         'limit',
+        'offset',
+        'window',
+        'qualify',
+        'cluster',
+        'distribute',
+        'sort',
+        'minus',
       ]) {
         expect(extractOf('SELECT EXTRACT($field FROM c)').field, field);
       }

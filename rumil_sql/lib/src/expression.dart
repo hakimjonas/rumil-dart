@@ -667,42 +667,37 @@ final class SqlExpressions {
   late final SqlGreenParser _complexTypeName =
       _arrayTypeName | _mapTypeName | _structTypeName;
 
-  /// `ARRAY` or `ARRAY<dataType>`.
+  /// `ARRAY<dataType>`.
+  ///
+  /// The body is required: a bare `ARRAY` is not a type. Spark's builder
+  /// rejects it.
   late final SqlGreenParser _arrayTypeName = sqlNode(SqlSyn.typeName, [
     singlePart(_keyword('array')),
-    optionalListPart(
-      greenSeq([
-        singlePart(symbolToken('<')),
-        singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
-        singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
-      ]),
-    ),
+    singlePart(symbolToken('<')),
+    singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
+    singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
   ]);
 
-  /// `MAP` or `MAP<dataType, dataType>`.
+  /// `MAP<dataType, dataType>`.
+  ///
+  /// The body is required: a bare `MAP` is not a type.
   late final SqlGreenParser _mapTypeName = sqlNode(SqlSyn.typeName, [
     singlePart(_keyword('map')),
-    optionalListPart(
-      greenSeq([
-        singlePart(symbolToken('<')),
-        singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
-        singlePart(symbolToken(',')),
-        singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
-        singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
-      ]),
-    ),
+    singlePart(symbolToken('<')),
+    singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
+    singlePart(symbolToken(',')),
+    singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
+    singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
   ]);
 
-  /// `STRUCT`, `STRUCT<>`, or `STRUCT<field, ...>`.
+  /// `STRUCT<>` or `STRUCT<field, ...>`.
+  ///
+  /// The angle brackets are required; `STRUCT<>` is the only empty form.
   late final SqlGreenParser _structTypeName = sqlNode(SqlSyn.typeName, [
     singlePart(_keyword('struct')),
-    optionalListPart(
-      greenSeq([
-        singlePart(symbolToken('<')),
-        optionalListPart(_structFieldList),
-        singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
-      ]),
-    ),
+    singlePart(symbolToken('<')),
+    optionalListPart(_structFieldList),
+    singlePart(expectToken(SqlTok.gt, symbolToken('>'))),
   ]);
 
   late final SqlGreenListParser _structFieldList = greenSeq([
@@ -710,30 +705,22 @@ final class SqlExpressions {
     manyParts(pairParts(symbolToken(','), _structField)),
   ]);
 
-  /// `name? ':'? dataType ('NOT NULL')? (COMMENT '...')?`
+  /// `name ':'? dataType (('NOT' | '!') NULL)? (COMMENT '...')?`
   ///
-  /// The named branch is tried first; a nameless field is a bare data type,
-  /// which is why the named branch needs a type after the name.
-  late final SqlGreenParser _structField =
-      _namedStructField | _namelessStructField;
-
-  late final SqlGreenParser _namedStructField = sqlNode(SqlSyn.complexColType, [
-    singlePart(identifierToken()),
+  /// The name is required: a bare data type is not a struct field. The colon
+  /// stays optional (`STRUCT<a INT>` and `STRUCT<a: INT>` are the same field).
+  /// The name is a bare keyword, a backticked name, or `IDENTIFIER('...')`
+  /// with the single-part rule.
+  late final SqlGreenParser _structField = sqlNode(SqlSyn.complexColType, [
+    singlePart(identifierNameParser),
     optionalPart(symbolToken(':')),
     singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
     optionalListPart(_notNullClause),
     optionalPart(_fieldComment),
   ]);
 
-  late final SqlGreenParser _namelessStructField =
-      sqlNode(SqlSyn.complexColType, [
-        singlePart(defer<ParseError, SqlGreen>(() => typeNameParser)),
-        optionalListPart(_notNullClause),
-        optionalPart(_fieldComment),
-      ]);
-
   late final Parser<ParseError, List<SqlGreen>> _notNullClause = greenSeq([
-    singlePart(_keyword('not')),
+    singlePart(_keyword('not') | symbolToken('!')),
     singlePart(_keyword('null')),
   ]);
 

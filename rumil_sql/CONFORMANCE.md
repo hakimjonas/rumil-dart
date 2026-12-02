@@ -975,35 +975,44 @@ statement SHA-256 is unchanged.
 
 ## Complex types
 
-`dataType` now covers the complex forms:
+`dataType` covers the complex forms:
 
 ```text
-dataType := ARRAY ( '<' dataType '>' )?
-          | MAP ( '<' dataType ',' dataType '>' )?
-          | STRUCT ( '<' complexColTypeList? '>' )?
+dataType := ARRAY '<' dataType '>'
+          | MAP '<' dataType ',' dataType '>'
+          | STRUCT '<' complexColTypeList? '>'
           | primitiveType
-complexColType := identifier? ':'? dataType ('NOT NULL')? (COMMENT '...')?
+complexColType := identifierName ':'? dataType (('NOT' | '!') 'NULL')? (COMMENT '...')?
+identifierName := identifier | IDENTIFIER '(' stringLiteral ')'
 primitiveType := ... | GEOGRAPHY '(' (integer | ANY) ')' | GEOMETRY '(' (integer | ANY) ')'
 ```
 
-`STRUCT` alone and `STRUCT<>` both produce an empty struct. A field name and
-its colon are optional: `STRUCT<a INT>`, `STRUCT<a: INT>`, and the nameless
-`STRUCT<INT>` all parse. A field name may be any identifier, including a
-keyword (`STRUCT<select INT>`) or a backticked name. `NOT NULL` precedes the
-optional `COMMENT '...'`; the other order rejects. The nested forms parse
+The angle-bracket body is required. Bare `ARRAY`, `MAP`, and `STRUCT` are not
+types and reject, matching the pinned builder; `STRUCT<>` is the only empty
+form. A nested bare form (`ARRAY<ARRAY>`, `MAP<INT, STRUCT>`,
+`STRUCT<a: ARRAY>`) rejects for the same reason. A struct field's name is
+required, so `STRUCT<INT>`, `STRUCT<INT, STRING>`, and
+`STRUCT<a: INT, STRING>` reject. The name is a bare identifier (including a
+keyword such as `select`), a backticked name, or a single-part
+`IDENTIFIER('...')` literal: `STRUCT<IDENTIFIER('f1'): INT>` has the name `f1`,
+while the multi-part `IDENTIFIER('a.b')` rejects. The colon after the name is
+optional: `STRUCT<a INT>` and `STRUCT<a: INT>` are the same field. `NOT NULL`
+and `! NULL` both set `notNull`; `STRUCT<a: INT NULL>` and
+`STRUCT<a: INT NOT>` reject. `NOT NULL` (or `! NULL`) precedes the optional
+`COMMENT '...'`; the other order rejects. The nested forms parse
 (`ARRAY<MAP<STRING, ARRAY<INT>>>`), the keywords are case-insensitive
 (`array<int>`), and `VARIANT` is a trivial primitive. `GEOGRAPHY` and
 `GEOMETRY` take `ANY` or an SRID, in `CAST` and `::` positions.
 
 The AST is an additive extension of `SqlType`: `elementType` for `ARRAY`,
 `keyType` and `valueType` for `MAP`, `fields` (`List<SqlStructField>`) for
-`STRUCT`, and `anySrid`/`srid` for the geospatial types. `SqlStructField`
-carries the optional name, the type, `notNull`, and the optional `comment`.
-The existing constructors, fields, equality, and `toString` for the primitive
-forms are unchanged; the new fields default to null, empty, and false. This is
-the API note for the increment: consumers that construct or compare primitive
-`SqlType` values need no change; a consumer that enumerates complex types can
-read the new fields.
+`STRUCT`, and `anySrid`/`srid` for the geospatial types. `SqlStructField.name`
+is a required non-nullable `String`; the field also carries the type, `notNull`,
+and the optional `comment`. The existing constructors, fields, equality, and
+`toString` for the primitive forms are unchanged; the new fields default to
+null, empty, and false. This is the API note for the increment: consumers that
+construct or compare primitive `SqlType` values need no change; a consumer that
+enumerates complex types can read the new fields.
 
 Delta: the `symbol :` first cause fell from 18 to 0 (the geospatial
 `::GEOGRAPHY(ANY)`/`::GEOMETRY(ANY)` casts now parse), `identifier as` fell
@@ -1027,6 +1036,16 @@ word identifier again: `EXTRACT(from FROM c)`, `EXTRACT(select FROM c)`,
 `v:a[from]` parse. The path commit stays: `v:b.` and `v:b[` reject, and
 `(v:b).c` dereferences the parenthesised path. The tests that asserted the
 clause-word rejections are flipped to acceptance tests.
+
+Correction B aligns the complex-type grammar with the builder: bare
+`ARRAY`/`MAP`/`STRUCT` reject, `STRUCT<>` stays the only empty form, every
+struct field has a name, `! NULL` is accepted alongside `NOT NULL`, and a
+single-part `IDENTIFIER('...')` is a field name. The corpus contains no bare or
+nameless forms, so the oracle is unchanged: 11,776 true accepts, 380 false
+rejects, 0 false accepts, and the same statement SHA-256. The extended EXTRACT
+word test moves the lexer's `QUALIFY` rule from implemented to tested, so the
+lexer status is 278 tested, 198 implemented, 2 partial, and 4 missing; the
+parser status does not move.
 
 ## False rejects
 
@@ -1144,8 +1163,8 @@ identifiers, so it counts as implemented and tested.
 | other | 250 | 76 | 3 | 19 | 152 | 31.60% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 52 missing rules, mostly lateral views, complex
-types, hints, and the expression forms listed under the false rejects. The DDL
+overlap. The select row has 52 missing rules, mostly lateral views, hints, and
+the expression forms listed under the false rejects. The DDL
 row has 105 missing rules; DML 70; other 152.
 
 This increment implements the complex type grammar: `dataType` (4 of 4),
@@ -1161,8 +1180,8 @@ increment 14 were `relationExtension`, `pivotClause`, `pivotColumn`,
 `pivotValue`, and the eleven `unpivot*` rules; increment 15 completed
 `predicate` and `errorCapturingNot`; increment 16 completes the five
 semi-structured path rules. Rules with fewer implemented alternatives
-than alternatives (`statement`, `constant`, `dataType`, `strictIdentifier`)
-report partial instead of tested.
+than alternatives (`statement`, `constant`, `strictIdentifier`) report partial
+instead of tested.
 
 ### Parser rules
 
@@ -1912,11 +1931,15 @@ for a backticked first part is corrected to `` $.`field.name` `` (the
 implementation already produced it).
 
 Increment 18 completed the `dataType` grammar: `ARRAY`/`MAP`/`STRUCT` with
-nested types and fields (optional name and colon, `NOT NULL`, `COMMENT`),
-`GEOGRAPHY`/`GEOMETRY(ANY|srid)`, `VARIANT`, and the additive `SqlType` and
-`SqlStructField` fields. Correction A retracted increment 17's curated
-clause-word rejection: the EXTRACT field and the path name positions accept
-every word keyword again, while the path commit stays. SELECT true accepts
+nested types and fields (required name, optional colon, `NOT NULL` or `! NULL`,
+`COMMENT`), `GEOGRAPHY`/`GEOMETRY(ANY|srid)`, `VARIANT`, and the additive
+`SqlType` and `SqlStructField` fields. Correction A retracted increment 17's
+curated clause-word rejection: the EXTRACT field and the path name positions
+accept every word keyword again, while the path commit stays. Correction B
+aligned the complex-type grammar with the builder: bare `ARRAY`/`MAP`/`STRUCT`
+reject, `STRUCT<>` is the only empty form, every struct field has a name,
+`! NULL` is accepted, and a single-part `IDENTIFIER('...')` is a field name.
+SELECT true accepts
 moved from 11,723 to 11,776 and SELECT false rejects from 433 to 380.
 `symbol :` fell from 18 to 0, `identifier as` from 20 to 2, and `array` from 25
 to 15; the remaining `array` and `struct` statements are generator multi-alias
@@ -1925,7 +1948,7 @@ and the `STRUCT(...)` constructor. SELECT parity is 96.93%, query parity
 `nonTrivialPrimitiveType` 9 of 9, `trivialPrimitiveType` 18 of 18, and
 `complexColType`/`complexColTypeList` are tested; the matrix moved to 84
 tested, 3 implemented, 19 partial, 178 missing, and 1 out-of-scope rule, and
-the lexer to 277 tested, 199 implemented, 2 partial, and 4 missing. The
+the lexer to 278 tested, 198 implemented, 2 partial, and 4 missing. The
 statement SHA-256 did not change. False accepts remain 0.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
