@@ -219,7 +219,6 @@ const Map<String, int> _implementedAlternatives = {
 const Set<String> _subclausePartialRules = {
   'query',
   'selectClause',
-  'namedExpression',
   'relation',
   'fromClause',
   'tableFunctionCall',
@@ -241,7 +240,7 @@ const Map<String, List<String>> _testKeywords = {
   'querySpecification': ['FROM'],
   'selectClause': ['SELECT'],
   'setQuantifier': ['DISTINCT', 'ALL'],
-  'namedExpression': [' AS '],
+  'namedExpression': [' AS ', ' AS ('],
   'namedExpressionSeq': ['SELECT'],
   'expression': ['CASE'],
   'booleanExpression': ['AND', 'OR', 'EXISTS'],

@@ -48,6 +48,75 @@ void main() {
       expect(parseSql('SELECT a where FROM t').isPartial, isTrue);
     });
 
+    test('an alias list carries every name', () {
+      final item =
+          parseOk('SELECT 1 AS (pos, val)').ast!.select.items.single
+              as SqlExpressionItem;
+      final multi = item.expression as SqlMultiAlias;
+      expect(multi.names, ['pos', 'val']);
+      expect(item.alias, isNull);
+    });
+
+    test('an alias list accepts keywords and backticks', () {
+      final item =
+          parseOk('SELECT 1 AS (null, null, column)').ast!.select.items.single
+              as SqlExpressionItem;
+      expect((item.expression as SqlMultiAlias).names, [
+        'null',
+        'null',
+        'column',
+      ]);
+      final backticked =
+          parseOk('SELECT 1 AS (`x1`, `x2`, `x3`)').ast!.select.items.single
+              as SqlExpressionItem;
+      expect((backticked.expression as SqlMultiAlias).names, [
+        'x1',
+        'x2',
+        'x3',
+      ]);
+    });
+
+    test('a one-name list is a multi alias', () {
+      final item =
+          parseOk('SELECT 1 AS (a)').ast!.select.items.single
+              as SqlExpressionItem;
+      expect((item.expression as SqlMultiAlias).names, ['a']);
+    });
+
+    test('a non-generator select item accepts the list', () {
+      final item =
+          parseOk('SELECT 1 AS (pos, val)').ast!.select.items.single
+              as SqlExpressionItem;
+      expect(item.expression, isA<SqlMultiAlias>());
+    });
+
+    test('an empty alias list rejects', () {
+      expectRejected('SELECT 1 AS ()');
+    });
+
+    test('the bare alias list is out of scope', () {
+      expectRejected('SELECT 1 (pos, val)');
+    });
+
+    test('a single alias keeps the old item shape', () {
+      final item =
+          parseOk('SELECT 1 AS a').ast!.select.items.single
+              as SqlExpressionItem;
+      expect(item.alias, 'a');
+      expect(item.expression, isA<SqlNumber>());
+      expect(item.toString(), 'SqlExpressionItem(SqlNumber(1) AS a)');
+    });
+
+    test('the alias-list forms round-trip', () {
+      for (final source in [
+        'SELECT 1 AS (pos, val)',
+        'SELECT 1 AS (null, null, column)',
+        'SELECT 1 AS (a)',
+      ]) {
+        expect(GreenNodeOps.toSource(parseOk(source).green), source);
+      }
+    });
+
     test('bare star and qualified star items', () {
       final statement = parseOk('SELECT *, t.* FROM t').ast!;
       expect(statement.select.items[0], isA<SqlStarItem>());

@@ -919,6 +919,24 @@ final class SqlCast extends SqlExpression {
       'SqlCast(${tryCast ? 'TRY_CAST' : 'CAST'}($operand AS $type))';
 }
 
+/// `expr AS (name, ...)` in a select item.
+///
+/// The names are decoded and keep their case. This is the parser-side
+/// multi-alias node; the analyzer's generator semantics are out of scope.
+final class SqlMultiAlias extends SqlExpression {
+  /// The aliased expression.
+  final SqlExpression expression;
+
+  /// The alias names, in source order.
+  final List<String> names;
+
+  /// Creates a multi-alias expression.
+  const SqlMultiAlias(this.expression, this.names);
+
+  @override
+  String toString() => 'SqlMultiAlias($expression, [${names.join(', ')}])';
+}
+
 /// `EXTRACT(field FROM source)`.
 ///
 /// [field] is the name as written, decoded (backticks removed) and with its

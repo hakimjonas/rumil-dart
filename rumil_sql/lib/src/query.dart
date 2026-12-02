@@ -470,13 +470,13 @@ final class SqlGrammar {
   ]);
 
   /// One select item: `*`, `qualifier.*`, or an expression with a
-  /// optional alias.
+  /// optional alias or alias list.
   late final SqlGreenParser selectItem = (sqlNode(SqlSyn.selectItem, [
             singlePart(expressions.starExpressionParser),
           ]) |
           sqlNode(SqlSyn.selectItem, [
             singlePart(expressions.expression),
-            optionalPart(expressions.aliasParser),
+            optionalPart(_selectAliasParser),
           ]))
       .flatMap(
         (green) => _validated(
@@ -484,6 +484,21 @@ final class SqlGrammar {
           validateSignedNumericLiteral(GreenNodeOps.toSource(green)),
         ),
       );
+
+  /// `AS (name, ...)`, `AS name`, or a bare name.
+  ///
+  /// The bare list spelling is out of scope; all corpus statements use `AS`.
+  late final SqlGreenParser _selectAliasParser =
+      _multiAliasParser | expressions.aliasParser;
+
+  /// `AS (name, ...)` with one or more names.
+  late final SqlGreenParser _multiAliasParser = sqlNode(SqlSyn.aliasList, [
+    singlePart(_keyword('as')),
+    singlePart(symbolToken('(')),
+    singlePart(expressions.identifierNameParser),
+    manyParts(pairParts(symbolToken(','), expressions.identifierNameParser)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
 
   /// `FROM relation, relation, ...`
   late final SqlGreenParser fromClause = sqlNode(SqlSyn.fromClause, [

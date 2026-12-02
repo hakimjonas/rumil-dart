@@ -282,6 +282,9 @@ enum SqlSyn {
   /// `OFFSET expr`
   offsetClause,
 
+  /// `AS (name, ...)` on a select item.
+  aliasList,
+
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 

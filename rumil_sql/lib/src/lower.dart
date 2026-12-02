@@ -406,6 +406,19 @@ SqlSelectItem? _lowerSelectItem(SqlGreen node, SqlDialect dialect) {
   }
   final expression = _lowerFirstExpression(children, dialect);
   if (expression == null) return null;
+  final aliasList = firstOfKind(children, SqlSyn.aliasList);
+  if (aliasList != null) {
+    final names = <String>[];
+    for (final child in childrenOf(aliasList)) {
+      if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+      final name = _lowerIdentifierName(child);
+      if (name == null) return null;
+      names.add(name);
+    }
+    return names.isEmpty
+        ? null
+        : SqlExpressionItem(SqlMultiAlias(expression, names));
+  }
   return SqlExpressionItem(expression, _lowerAlias(children));
 }
 

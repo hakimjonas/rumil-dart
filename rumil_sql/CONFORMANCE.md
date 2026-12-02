@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 11892 | 212 | 0 | 264 | 97.87% |
+| select | 12368 | 12156 | 212 | 11909 | 212 | 0 | 247 | 98.00% |
 | with | 272 | 268 | 4 | 0 | 4 | 0 | 268 | 1.47% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 11892 | 272 | 0 | 4380 | 73.53% |
+| total | 16544 | 16272 | 272 | 11909 | 272 | 0 | 4363 | 73.63% |
 
-SELECT acceptance is 11,892 of 12,368 (96.2%) and parity is 97.87%. The query
-class (SELECT and WITH) is 11,892 true accepts and 216 true rejects of 12,640,
-a parity of 95.79%; WITH contributes 4 true rejects and 268 false rejects. The
-overall parity is 73.53% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 11,909 of 12,368 (96.3%) and parity is 98.00%. The query
+class (SELECT and WITH) is 11,909 true accepts and 216 true rejects of 12,640,
+a parity of 95.93%; WITH contributes 4 true rejects and 268 false rejects. The
+overall parity is 73.63% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1070,7 +1070,7 @@ parser status does not move.
 
 ## False rejects
 
-The parser rejects 4,380 statements that Spark's parser accepts: 264 SELECT,
+The parser rejects 4,363 statements that Spark's parser accepts: 247 SELECT,
 268 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1080,7 +1080,6 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | `subquery` | 54 | `collations-aliases.sql:23` |
 | `join` | 23 | `join-nearest-by.sql:2` |
 | `transform` | 20 | `transform.sql:3` |
-| `array` | 15 | `generators-resolution-edge-cases.sql:5` |
 | `fromClause` | 12 | `postgreSQL/strings.sql:8` |
 | `struct` | 10 | `group-by.sql:14` |
 | `inline table` | 10 | `identifier-clause.sql:23` |
@@ -1089,19 +1088,17 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | `case` | 9 | `null-handling.sql:14` |
 | `literal` | 9 | `postgreSQL/strings.sql:11` |
 | `nulls ordering` | 9 | `window.sql:49` |
-| other | 74 | |
-| total | 264 | |
+| other | 72 | |
+| total | 247 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. Subqueries are the largest single cause (54), followed by join (23) and
-transform (20). The `interval`, `identifier offset`, and `try_cast` causes are
-0: every single-string interval, query-level and pipe `OFFSET`, and `TRY_CAST`
-statement in the corpus parses. The 15 `array`
-statements are generator multi-alias forms (`AS (pos, val)`), the 10 `struct`
-statements are the `STRUCT(...)` constructor, and the 2 remaining
-`identifier as` statements are multi-alias forms; none is a complex-type
-declaration. `symbol :`, `EXTRACT`, `typed literal`, `subscript`, and the
+transform (20). The `interval`, `array`, `identifier as`, `identifier offset`,
+and `try_cast` causes are 0: the single-string interval, generator multi-alias,
+query-level and pipe `OFFSET`, and `TRY_CAST` statements in the corpus parse.
+The 10 `struct` statements are the `STRUCT(...)` constructor; none is a
+complex-type declaration. `symbol :`, `EXTRACT`, `typed literal`, `subscript`, and the
 semi-structured path are 0 as first causes. Window frames, windows, `FILTER`,
 `WITHIN GROUP`, hex/binary literals, grouping sets, `COLLATE`, star `EXCEPT`,
 pipe operators, named arguments, subscripts, `PIVOT`, `UNPIVOT`, the row
@@ -1166,21 +1163,21 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 86 |
+| Tested | 87 |
 | Implemented, untested | 3 |
-| Partial | 17 |
+| Partial | 16 |
 | Missing | 178 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 76 | 2 | 16 | 52 | 53.42% |
+| select | 146 | 77 | 2 | 15 | 52 | 54.11% |
 | with | 20 | 8 | 1 | 3 | 8 | 45.00% |
-| ddl | 200 | 77 | 2 | 16 | 105 | 39.50% |
-| dml | 164 | 76 | 2 | 16 | 70 | 47.56% |
-| set | 146 | 76 | 2 | 16 | 52 | 53.42% |
-| describe | 150 | 76 | 2 | 16 | 56 | 52.00% |
-| other | 250 | 78 | 3 | 17 | 152 | 32.40% |
+| ddl | 200 | 78 | 2 | 15 | 105 | 40.00% |
+| dml | 164 | 77 | 2 | 15 | 70 | 48.17% |
+| set | 146 | 77 | 2 | 15 | 52 | 54.11% |
+| describe | 150 | 77 | 2 | 15 | 56 | 52.67% |
+| other | 250 | 79 | 3 | 16 | 152 | 32.80% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 52 missing rules, mostly lateral views, hints, and
@@ -1190,9 +1187,10 @@ row has 105 missing rules; DML 70; other 152.
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
 `complexColType`, and `complexColTypeList`. Increment 19 moved
-`queryOrganization` from partial to tested after adding `OFFSET`, and increment
+`queryOrganization` from partial to tested after adding `OFFSET`, increment
 21 moved `literalType` from partial to tested after adding the single-string
-`INTERVAL` typed literal. The hand
+`INTERVAL` typed literal, and increment 22 moved `namedExpression` from partial
+to tested after adding select-item alias lists. The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
 and `strictIdentifier` is 4 of 5. `primaryExpression` is 18 of 30,
@@ -1378,7 +1376,7 @@ instead of tested.
 | `multipartIdentifierProperty` | 1 | 0 | missing | ddl, other |
 | `tableIdentifier` | 1 | 1 | tested | ddl, other |
 | `functionIdentifier` | 1 | 1 | tested |  |
-| `namedExpression` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `namedExpression` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `namedExpressionSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `partitionFieldList` | 1 | 0 | missing | other |
 | `partitionField` | 2 | 0 | missing | other |
@@ -1616,7 +1614,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 97.87%, 0 false accepts, 264 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 98.00%, 0 false accepts, 247 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 1.47%, 0 false accepts, 268 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -1624,13 +1622,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 3.39%, 0 false accepts, 485 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 53.42% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 54.11% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 45.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 39.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 47.56% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 53.42% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 52.00% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 32.40% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 40.00% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 48.17% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 54.11% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 52.67% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 32.80% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -2011,6 +2009,18 @@ and 89 upstream sources. `literalType` moved to 8 of 8 tested: the parser status
 is 86 tested, 3 implemented, 17 partial, 178 missing, and 1 out-of-scope rule;
 the lexer is unchanged at 279 tested and 197 implemented. The statement SHA-256
 did not change. False accepts remain 0.
+
+Increment 22 added select-item alias lists `expr AS (name, ...)` as
+`SqlMultiAlias`. The bare list spelling stays out of scope; every corpus
+statement uses `AS`. The 17 generator statements parse, so the `array` first
+cause fell from 15 to 0 and `identifier as` from 2 to 0. SELECT true accepts
+moved from 11,892 to 11,909 and SELECT false rejects from 264 to 247. SELECT
+parity is 98.00%, query parity 95.93%, and overall parity 73.63%. The 17 new
+corpus files bring the corpus to 298 files and 90 upstream sources.
+`namedExpression` moved from partial to tested: the parser status is 87 tested,
+3 implemented, 16 partial, 178 missing, and 1 out-of-scope rule. The lexer is
+unchanged at 279 tested and 197 implemented. The statement SHA-256 did not
+change. False accepts remain 0.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

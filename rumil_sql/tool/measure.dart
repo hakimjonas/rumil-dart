@@ -137,6 +137,9 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlExpressionItem) {
     return 1 + astNodes(value.expression);
   }
+  if (value is SqlMultiAlias) {
+    return 1 + astNodes(value.expression) + value.names.length;
+  }
   if (value is SqlStarItem) return 1 + astNodes(value.excluded);
   if (value is SqlStar) return 1 + astNodes(value.excluded);
   if (value is SqlCollate) {
