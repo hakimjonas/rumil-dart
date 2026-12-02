@@ -903,11 +903,17 @@ final class SqlCast extends SqlExpression {
   /// The target type.
   final SqlType type;
 
+  /// Whether the cast was written as `TRY_CAST`.
+  ///
+  /// `CAST` and the `::` postfix leave this false. `TRY_CAST` sets it true.
+  final bool tryCast;
+
   /// Creates a cast.
-  const SqlCast(this.operand, this.type);
+  const SqlCast(this.operand, this.type, {this.tryCast = false});
 
   @override
-  String toString() => 'SqlCast($operand AS $type)';
+  String toString() =>
+      'SqlCast(${tryCast ? 'TRY_CAST' : 'CAST'}($operand AS $type))';
 }
 
 /// `EXTRACT(field FROM source)`.

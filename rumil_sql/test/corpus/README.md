@@ -94,6 +94,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/timestamp-ltz.sql` | `typed-timestamp-ltz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp-ntz.sql` | `typed-timestamp-ntz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp.sql` | `typed-timestamp.sql` |
+| `core/src/test/resources/sql-tests/inputs/try_cast.sql` | `try-cast-abc-boolean.sql`, `try-cast-abc-int.sql`, `try-cast-abc-interval.sql`, `try-cast-abc-long.sql`, `try-cast-above-max-int.sql`, `try-cast-above-max-long.sql`, `try-cast-below-min-int.sql`, `try-cast-below-min-long.sql`, `try-cast-date.sql`, `try-cast-decimal-int.sql`, `try-cast-decimal-long.sql`, `try-cast-empty-int.sql`, `try-cast-empty-long.sql`, `try-cast-false-boolean.sql`, `try-cast-invalid-date.sql`, `try-cast-invalid-timestamp.sql`, `try-cast-max-int.sql`, `try-cast-max-long.sql`, `try-cast-min-int.sql`, `try-cast-min-long.sql`, `try-cast-negative-int-truncate.sql`, `try-cast-negative-long-truncate.sql`, `try-cast-null-int.sql`, `try-cast-null-long.sql`, `try-cast-string-int-truncate.sql`, `try-cast-string-interval.sql`, `try-cast-string-long-truncate.sql`, `try-cast-timestamp.sql`, `try-cast-true-boolean.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/mapZipWith.sql` | `map-zip-with-three-params.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/stringCastAndExpressions.sql` | `complex-cast-array.sql`, `complex-cast-map.sql`, `complex-cast-struct.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/windowFrameCoercion.sql` | `window-type-coercion.sql` |
@@ -107,7 +108,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-235 files, 88 upstream sources.
+264 files, 89 upstream sources.
 
 ## Exclusions
 

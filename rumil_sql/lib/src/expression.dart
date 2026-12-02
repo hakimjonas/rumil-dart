@@ -984,8 +984,13 @@ final class SqlExpressions {
     singlePart(defer(() => expression)),
   ]);
 
+  /// `CAST(expr AS type)` or `TRY_CAST(expr AS type)`.
+  ///
+  /// The only difference is the leading keyword. A `TRY_CAST(a, b)` or
+  /// `TRY_CAST(x)` form fails this branch at the missing `AS` and falls
+  /// through to the function-call branch.
   late final SqlGreenParser _castExpression = sqlNode(SqlSyn.castExpr, [
-    singlePart(_keyword('cast')),
+    singlePart(_keyword('cast') | _keyword('try_cast')),
     singlePart(symbolToken('(')),
     singlePart(defer(() => expression)),
     singlePart(_keyword('as')),

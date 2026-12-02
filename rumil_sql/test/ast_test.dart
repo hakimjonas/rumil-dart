@@ -71,7 +71,7 @@ void main() {
     expect(
       shape('SELECT CAST(a AS DECIMAL(10, 2)) FROM t'),
       'SqlSelect(quantifier: SqlQuantifier.none, items: '
-      '[SqlExpressionItem(SqlCast(SqlColumn(a) AS SqlType(DECIMAL(10, 2))))], '
+      '[SqlExpressionItem(SqlCast(CAST(SqlColumn(a) AS SqlType(DECIMAL(10, 2)))))], '
       'from: SqlFrom([SqlTable(t)]), where: null, groupBy: [], having: null, windows: [])',
     );
   });

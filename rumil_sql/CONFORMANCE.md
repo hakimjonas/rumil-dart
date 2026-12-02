@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 11829 | 212 | 0 | 327 | 97.36% |
+| select | 12368 | 12156 | 212 | 11858 | 212 | 0 | 298 | 97.59% |
 | with | 272 | 268 | 4 | 0 | 4 | 0 | 268 | 1.47% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 11829 | 272 | 0 | 4443 | 73.14% |
+| total | 16544 | 16272 | 272 | 11858 | 272 | 0 | 4414 | 73.32% |
 
-SELECT acceptance is 11,829 of 12,368 (95.6%) and parity is 97.36%. The query
-class (SELECT and WITH) is 11,829 true accepts and 216 true rejects of 12,640,
-a parity of 95.29%; WITH contributes 4 true rejects and 268 false rejects. The
-overall parity is 73.14% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 11,858 of 12,368 (95.9%) and parity is 97.59%. The query
+class (SELECT and WITH) is 11,858 true accepts and 216 true rejects of 12,640,
+a parity of 95.52%; WITH contributes 4 true rejects and 268 false rejects. The
+overall parity is 73.32% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1070,7 +1070,7 @@ parser status does not move.
 
 ## False rejects
 
-The parser rejects 4,443 statements that Spark's parser accepts: 327 SELECT,
+The parser rejects 4,414 statements that Spark's parser accepts: 298 SELECT,
 268 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1079,10 +1079,9 @@ false reject. The SELECT causes are the distance to the query-class gate:
 |---|---:|---|
 | `subquery` | 54 | `collations-aliases.sql:23` |
 | `inline table` | 27 | `identifier-clause.sql:23` |
-| `try_cast` | 27 | `try_cast.sql:0` |
 | `join` | 23 | `join-nearest-by.sql:2` |
 | `transform` | 20 | `transform.sql:3` |
-| `interval` | 19 | `interval.sql:23` |
+| `interval` | 17 | `interval.sql:23` |
 | `array` | 15 | `generators-resolution-edge-cases.sql:5` |
 | `fromClause` | 12 | `postgreSQL/strings.sql:8` |
 | `struct` | 10 | `group-by.sql:14` |
@@ -1092,13 +1091,14 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | `literal` | 9 | `postgreSQL/strings.sql:11` |
 | `nulls ordering` | 9 | `window.sql:49` |
 | other | 74 | |
-| total | 327 | |
+| total | 298 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. Subqueries are the largest single cause (54), followed by inline table
-(27), try_cast (27), and join (23). The `identifier offset` cause is 0: every
-query-level and pipe `OFFSET` statement in the corpus parses. The 15 `array`
+(27) and join (23). The `identifier offset` and `try_cast` causes are 0: every
+query-level and pipe `OFFSET` statement in the corpus parses, and all 29 SELECT
+statements in `try_cast.sql` parse. The 15 `array`
 statements are generator multi-alias forms (`AS (pos, val)`), the 10 `struct`
 statements are the `STRUCT(...)` constructor, and the 2 remaining
 `identifier as` statements are multi-alias forms; none is a complex-type
@@ -1502,8 +1502,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 277 |
-| Implemented, untested | 199 |
+| Tested | 279 |
+| Implemented, untested | 197 |
 | Partial | 2 |
 | Missing | 4 |
 
@@ -1519,9 +1519,11 @@ increment 14, and `BANG`, `HAT`, `INSENSITIVE`, `RLIKE`, and `SOME` moved in
 increment 15. In increment 16, `COLON` and `VERSION` moved, and increment 17 moved `DAYS`,
 `FIELDS`, `HOURS`, `MILLISECOND`, `MINUTE`, `MINUTES`, and `QUARTER`. In
 increment 18, `GEOGRAPHY` and `GEOMETRY` move to tested from the type tests and
-`EXTENDED` moves because the word appears in the test source.
+`EXTENDED` moves because the word appears in the test source. `QUALIFY` moved
+with the extended EXTRACT word test, and increment 20 moved `TRY_CAST` from the
+cast tests.
 
-**tested** (277)
+**tested** (279)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, ARRAY, ARROW, AS,
@@ -1541,18 +1543,18 @@ LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND,
 MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, NAME, NATURAL, NEQ,
 NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN,
 OPERATOR_PIPE, OR, ORDER, OUT, OUTER, OVER, PARTITION, PATH, PERCENT, PERCENTLIT, PIPE,
-PIVOT, PLUS, POSITION, PRECEDING, QUARTER, QUERY, RANGE, READ, RECOVER, RECURSIVE,
+PIVOT, PLUS, POSITION, PRECEDING, QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER, RECURSIVE,
 REFERENCES, REPEAT, REPLACE, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
 ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SET, SETMINUS, SETS,
 SHOW, SINGLE, SLASH, SOME, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
 STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, THEN, TILDE, TIME, TIMESTAMP,
-TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TYPE, UNBOUNDED,
+TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRY_CAST, TYPE, UNBOUNDED,
 UNION, UNKNOWN, UNPIVOT, UNRECOGNIZED, UPDATE, USE, USING, VALUE, VALUES, VAR, VARCHAR,
 VARIANT, VERSION, VIEW, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT,
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (199)
+**implemented** (197)
 
 ```text
 ALWAYS, ANY_VALUE, APPROX, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -1572,7 +1574,7 @@ INPATH, INPUTFORMAT, INTEGER_VALUE, INVOKER, ITERATE, LANGUAGE, LAZY, LINES, LOA
 LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, MSCK,
 NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NEAREST, NORELY, OPTION, OPTIONS,
 OUTPUTFORMAT, OVERLAPS, OVERLAY, OVERWRITE, PARTITIONED, PARTITIONS, PLACING, PRIMARY,
-PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, QUALIFY, READS, REAL,
+PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, READS, REAL,
 RECORDREADER, RECORDWRITER, RECURSION, REDUCE, REFRESH, RELY, RENAME, REPAIR,
 REPEATABLE, RESET, RESPECT, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
 SCHEMAS, SECURITY, SERDE, SERDEPROPERTIES, SESSION_USER, SHORT, SIMILARITY,
@@ -1580,7 +1582,7 @@ SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, ST
 STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM, SYSTEM_PATH, SYSTEM_TIME,
 SYSTEM_VERSION, TABLESAMPLE, TARGET, TBLPROPERTIES, TERMINATED, TIMEDIFF, TIMESTAMPADD,
 TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, TRUNCATE,
-TRY_CAST, UNARCHIVE, UNCACHE, UNIQUE, UNLOCK, UNSET, UNTIL, USER, VARIABLE, VIEWS,
+UNARCHIVE, UNCACHE, UNIQUE, UNLOCK, UNSET, UNTIL, USER, VARIABLE, VIEWS,
 WATERMARK, WHILE
 ```
 
@@ -1613,7 +1615,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 97.36%, 0 false accepts, 327 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 97.59%, 0 false accepts, 298 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 1.47%, 0 false accepts, 268 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -1661,7 +1663,7 @@ cases are the fourth check. The full language is the finish line.
      analytics, lambdas and named arguments, subscripts and field dereference,
      row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, the
      semi-structured path, `EXTRACT`, and the complex type grammar are closed.
-   - Implement the next causes in order: intervals (77 L0 statements, 19 SELECT
+   - Implement the next causes in order: intervals (75 L0 statements, 17 SELECT
      first causes), subqueries (54), inline table (27), and literal (9 first
      causes, the lowercase numeric suffixes).
    - Add parser-suite reject cases as each construct lands.
@@ -1671,7 +1673,7 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The next feature increment is
-intervals (77 L0 statements, 19 SELECT first causes, including the
+intervals (75 L0 statements, 17 SELECT first causes, including the
 single-string form), then subqueries (54 SELECT first causes). Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
@@ -1708,8 +1710,6 @@ Not implemented:
   `(IGNORE | RESPECT) NULLS`. The complex *types* (`ARRAY<...>`, `MAP<...>`,
   `STRUCT<...>`, `VARIANT`) are in scope.
 - `select v:*`; the colon path itself is in scope.
-- `TRY_CAST`. `try_cast` is a separate keyword feature and stays out; the 27
-  `try_cast` first causes are simple-type casts.
 - `TRANSFORM ... USING`, DDL `CREATE FUNCTION ... RETURN <lambda>`, and a
   `TABLE(...)`-valued named table-function argument
   (`functionTableSubqueryArgument` and `tableArgumentPartitioning`).
@@ -1987,6 +1987,19 @@ from 11,776 to 11,829 and SELECT false rejects from 380 to 327. The
 6 in `postgreSQL/limit.sql`, and 4 in `pipe-operators.sql`. SELECT parity is
 97.36%, query parity 95.29%, and overall parity 73.14%. The matrix moved
 `queryOrganization` from partial to tested: 85 tested, 3 implemented, 18
+partial, 178 missing, and 1 out-of-scope rule. The statement SHA-256 did not
+change. False accepts remain 0.
+
+Increment 20 added `TRY_CAST(expression AS dataType)` with `SqlCast.tryCast`
+set true; `CAST` and the `::` postfix stay false. `TRY_CAST(a, b)` and
+`TRY_CAST(x)` remain function calls, and the type validation is the same.
+All 29 SELECT statements in `try_cast.sql` parse; the `try_cast` first cause
+fell from 27 to 0 and `interval` from 19 to 17. SELECT true accepts moved from
+11,829 to 11,858 and SELECT false rejects from 327 to 298. SELECT parity is
+97.59%, query parity 95.52%, and overall parity 73.32%. The 29 new corpus files
+bring the corpus to 264 files and 89 upstream sources. The lexer's `TRY_CAST`
+rule moved from implemented to tested: 279 tested, 197 implemented, 2 partial,
+and 4 missing. The parser status is unchanged at 85 tested, 3 implemented, 18
 partial, 178 missing, and 1 out-of-scope rule. The statement SHA-256 did not
 change. False accepts remain 0.
 

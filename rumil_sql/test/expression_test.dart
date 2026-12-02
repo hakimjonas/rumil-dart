@@ -182,6 +182,56 @@ void main() {
       expect(node.operand, isA<SqlColumn>());
     });
 
+    test('try_cast sets the flag', () {
+      final node = expression("TRY_CAST('1.23' AS int)") as SqlCast;
+      expect(node.tryCast, isTrue);
+      expect(node.type.name, 'int');
+      expect(node.operand, isA<SqlString>());
+      expect(node.toString(), contains('TRY_CAST'));
+    });
+
+    test('cast and double colon are not try casts', () {
+      expect((expression('CAST(a AS INT)') as SqlCast).tryCast, isFalse);
+      expect((expression('a::INT') as SqlCast).tryCast, isFalse);
+    });
+
+    test('try_cast accepts the cast type forms', () {
+      for (final entry
+          in {
+            'int': 'int',
+            'long': 'long',
+            'boolean': 'boolean',
+            'date': 'date',
+            'timestamp': 'timestamp',
+            'interval': 'interval',
+            'ARRAY<INT>': 'ARRAY',
+            'STRUCT<a: INT>': 'STRUCT',
+          }.entries) {
+        final node = expression('TRY_CAST(x AS ${entry.key})') as SqlCast;
+        expect(node.tryCast, isTrue, reason: entry.key);
+        expect(node.type.name, entry.value, reason: entry.key);
+      }
+    });
+
+    test('try_cast function forms stay calls', () {
+      final two = expression('TRY_CAST(a, b)') as SqlFunctionCall;
+      expect(two.name.joined, 'TRY_CAST');
+      expect(two.arguments, hasLength(2));
+      final one = expression('TRY_CAST(x)') as SqlFunctionCall;
+      expect(one.name.joined, 'TRY_CAST');
+      expect(one.arguments, hasLength(1));
+    });
+
+    test('try_cast keeps the cast type validation', () {
+      expectRejected('SELECT TRY_CAST(x AS badtype)');
+      expectRejected('SELECT TRY_CAST(x AS CHAR)');
+    });
+
+    test('try_cast round-trips', () {
+      const source = "SELECT TRY_CAST('1.23' AS int)";
+      expect(GreenNodeOps.toSource(parseOk(source).green), source);
+    });
+
     test('double colon binds tighter than arithmetic', () {
       final node = binary(expression('a::INT + 1'));
       expect(node.operator, '+');

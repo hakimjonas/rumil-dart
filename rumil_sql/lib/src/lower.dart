@@ -1196,7 +1196,9 @@ SqlExpression? _lowerCast(List<SqlGreen> children, SqlDialect dialect) {
   final typeName = firstOfKind(children, SqlSyn.typeName);
   if (operand == null || typeName == null) return null;
   final type = _lowerType(typeName);
-  return type == null ? null : SqlCast(operand, type);
+  if (type == null) return null;
+  final keyword = firstTextOfKind(children, SqlTok.keyword)?.toLowerCase();
+  return SqlCast(operand, type, tryCast: keyword == 'try_cast');
 }
 
 /// `base.field`.
