@@ -47,6 +47,7 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.collateExpr,
   SqlSyn.subscript,
   SqlSyn.dereference,
+  SqlSyn.semiStructuredExtract,
   SqlSyn.lambda,
   SqlSyn.functionCall,
 };
@@ -1125,6 +1126,8 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
           : SqlSubscript(operands[0], operands[1]);
     case SqlSyn.dereference:
       return _lowerDereference(children, dialect);
+    case SqlSyn.semiStructuredExtract:
+      return _lowerSemiStructuredExtract(children, dialect);
     case SqlSyn.functionCall:
       return _lowerFunctionCall(children, dialect);
     case SqlSyn.lambda:
@@ -1196,6 +1199,63 @@ SqlExpression? _lowerDereference(List<SqlGreen> children, SqlDialect dialect) {
     return SqlColumn(SqlName([...base.name.parts, field]));
   }
   return SqlDereference(base, field);
+}
+
+/// `operand:path`.
+///
+/// The canonical path is the concatenation of the path's significant tokens,
+/// prefixed with `$` and a dot for a name first part, or with `$` alone when
+/// the first part is a bracket, matching Spark's builder.
+SqlExpression? _lowerSemiStructuredExtract(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final operand = _lowerFirstExpression(children, dialect);
+  final pathNode = firstOfKind(children, SqlSyn.semiStructuredPath);
+  if (operand == null || pathNode == null) return null;
+  final tokens = _significantTokens(pathNode);
+  if (tokens.isEmpty) return null;
+  final text = tokens.map((token) => token.text).join();
+  final canonical =
+      tokens.first.kind == SqlTok.lbracket ? '\$$text' : '\$.$text';
+  return SqlSemiStructuredExtract(operand, canonical, _lastPathName(tokens));
+}
+
+/// The significant tokens of [node], in order.
+List<GreenToken<SqlTok, SqlSyn>> _significantTokens(SqlGreen node) {
+  final tokens = <GreenToken<SqlTok, SqlSyn>>[];
+  void walk(SqlGreen current) {
+    if (current is GreenToken<SqlTok, SqlSyn>) {
+      tokens.add(current);
+      return;
+    }
+    if (current is! GreenTree<SqlTok, SqlSyn>) return;
+    if (current.kind == SqlSyn.token) {
+      final token = significantToken(current);
+      if (token != null) tokens.add(token);
+      return;
+    }
+    for (final child in current.children) {
+      walk(child);
+    }
+  }
+
+  walk(node);
+  return tokens;
+}
+
+/// The last named path element, decoded, or null when none has a name.
+String? _lastPathName(List<GreenToken<SqlTok, SqlSyn>> tokens) {
+  for (var i = tokens.length - 1; i >= 0; i--) {
+    final token = tokens[i];
+    if (token.kind == SqlTok.identifier) {
+      return decodeIdentifier(token.text);
+    }
+    if (token.kind == SqlTok.string) {
+      return decodeStringLiteral(token.text);
+    }
+  }
+  return null;
 }
 
 SqlExpression? _lowerTypedLiteral(SqlGreen node) {

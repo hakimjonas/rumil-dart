@@ -362,6 +362,30 @@ void main() {
       ]);
     });
 
+    test('colon is one token and :: stays one token', () {
+      expect(kindsOf('a:b'), [
+        SqlTok.identifier,
+        SqlTok.colon,
+        SqlTok.identifier,
+      ]);
+      expect(kindsOf('a::int'), [
+        SqlTok.identifier,
+        SqlTok.doubleColon,
+        SqlTok.identifier,
+      ]);
+      expect(kindsOf('a : b'), [
+        SqlTok.identifier,
+        SqlTok.ws,
+        SqlTok.colon,
+        SqlTok.ws,
+        SqlTok.identifier,
+      ]);
+    });
+
+    test('a colon inside a string literal is part of the literal', () {
+      expect(kindsOf("'12:00'"), [SqlTok.string]);
+    });
+
     test('brackets are single-character tokens', () {
       expect(kindsOf('a[0]'), [
         SqlTok.identifier,

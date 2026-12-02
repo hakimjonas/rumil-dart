@@ -194,9 +194,9 @@ void main() {
       expectRejected('SELECT a[0].');
     });
 
-    test('the colon path stays out', () {
-      expectRejected('SELECT v:a');
-      expectRejected("SELECT v:a['b']");
+    test('an incomplete colon path rejects', () {
+      expectRejected('SELECT v:');
+      expectRejected('SELECT v:*');
     });
   });
 

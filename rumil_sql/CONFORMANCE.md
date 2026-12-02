@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 11600 | 212 | 0 | 556 | 95.50% |
+| select | 12368 | 12156 | 212 | 11637 | 212 | 0 | 519 | 95.80% |
 | with | 272 | 268 | 4 | 0 | 4 | 0 | 268 | 1.47% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 11600 | 272 | 0 | 4672 | 71.76% |
+| total | 16544 | 16272 | 272 | 11637 | 272 | 0 | 4635 | 71.98% |
 
-SELECT acceptance is 11,600 of 12,368 (93.8%) and parity is 95.50%. The query
-class (SELECT and WITH) is 11,600 true accepts and 216 true rejects of 12,640,
-a parity of 93.48%; WITH contributes 4 true rejects and 268 false rejects. The
-overall parity is 71.76% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 11,637 of 12,368 (94.1%) and parity is 95.80%. The query
+class (SELECT and WITH) is 11,637 true accepts and 216 true rejects of 12,640,
+a parity of 93.77%; WITH contributes 4 true rejects and 268 false rejects. The
+overall parity is 71.98% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -679,25 +679,24 @@ AST additions: `SqlSubscript(operand, index)` and `SqlDereference(base, field)`,
 both `SqlExpression`. `SqlColumn` is the result of the merge rule, not a
 `SqlDereference` with a column base.
 
-The semi-structured colon path (`v:a['b']`, `#semiStructuredExtract`) stays out;
-a colon remains a rejection.
+The semi-structured colon path (`v:a['b']`, `#semiStructuredExtract`) was not
+part of increment 13; increment 16 adds it.
 
 Delta: the `subscript` first cause fell from 76 to 17. Those 17 are
-`variant-field-extractions.sql` statements: the parse fails at the `:` in front of
-the bracket and the labeller still names the bracket, so no accepted SELECT
-statement fails at a subscript itself. Twenty-five accepted statements have a
-bracket outside a string literal, comment, or quoted identifier and remain
-rejected. In SELECT there are 18: the 17 colon-path statements and one
-`LATERAL VIEW` statement (`sql-udf.sql:293`). Outside SELECT there are 7: 4 DDL
-(`sql-udf.sql:167`, `:208`, `:210`, `:329`, all `ARRAY<...>`/`MAP<...>` type
-syntax), 2 WITH (`postgreSQL/with.sql:38-39`, CTE plus `array<Int>`), and 1
-other (`explain.sql:20`, the EXPLAIN command). Six further SELECT statements
-contain a `[` only inside a string literal and are blocked by unrelated
-features; they are not part of this count. SELECT true accepts moved from 11,290 to 11,364 and SELECT
-false rejects from 871 to 797. SELECT parity is 93.56%, query parity 91.58%, and
-overall parity 70.31%. The dereference-blocked `pipe-operators.sql:238`
-(`(st).z`) now accepts. False accepts stay 0 and the statement SHA-256 is
-unchanged.
+`variant-field-extractions.sql` statements: the parse failed at the `:` in front of
+the bracket and the labeller named the bracket, so no accepted SELECT statement
+fails at a subscript itself. Increment 16 adds the colon path, so that cause is
+now 0. Eight accepted statements with a bracket outside a string literal,
+comment, or quoted identifier remain rejected: one SELECT (`LATERAL VIEW`,
+`sql-udf.sql:293`), 4 DDL (`sql-udf.sql:167`, `:208`, `:210`, `:329`, all
+`ARRAY<...>`/`MAP<...>` type syntax), 2 WITH (`postgreSQL/with.sql:38-39`, CTE
+plus `array<Int>`), and 1 other (`explain.sql:20`, the EXPLAIN command). Six
+further SELECT statements contain a `[` only inside a string literal and are
+blocked by unrelated features; they are not part of this count. At increment 13
+SELECT true accepts moved from 11,290 to 11,364 and SELECT false rejects from
+871 to 797. SELECT parity is 93.56%, query parity 91.58%, and overall parity
+70.31%. The dereference-blocked `pipe-operators.sql:238` (`(st).z`) now accepts.
+False accepts stay 0 and the statement SHA-256 is unchanged.
 
 ## Row constructors, PIVOT, and UNPIVOT
 
@@ -870,50 +869,104 @@ labelled SELECT statements. SELECT parity is 95.50%, query parity 93.48%, and
 overall parity 71.76%. False accepts stay 0 and the statement SHA-256 is
 unchanged.
 
+## Semi-structured extraction
+
+The colon path is the last `primaryExpression` postfix:
+
+```text
+primaryExpression COLON semiStructuredExtractionPath   #semiStructuredExtract
+semiStructuredExtractionPath := jsonPathFirstPart (jsonPathParts)*
+jsonPathFirstPart := identifier | backticked | ['string'] | [integer]
+jsonPathParts     := . jsonPathIdentifier | ['string'] | [integer] | [identifier]
+```
+
+The lexer adds `COLON`. The symbol trie keeps `::` one token, and the `:`
+parser also refuses a following `:`, so `a::int` still casts and `a:b` is a
+path. Whitespace around the token is skipped: `a : b . c` is the path `b.c`.
+A colon inside a string literal is part of the literal.
+
+The path is a postfix in the existing primary chain, so it composes with `::`,
+`[]`, `.`, and `COLLATE` in the written order: `a:b::int` casts the path result,
+`a::int:b` paths a cast, `a[0]:b` subscripts then paths, and `a:b[0].c` keeps
+`[0].c` in the path because the path consumes its own brackets and dots. The
+base is any primary: a column, a qualified name, a call, a parenthesised
+expression, a cast, a subscript, or a dereference.
+
+The first path part is a name, a bracketed string, or a bracketed integer. A
+bracketed unquoted name is legal only in a later part (`a:b[c]`), matching the
+grammar's `jsonPathFirstPart`; `a:[name]` rejects. `a:`, `a:*`, and an invalid
+form such as `a:.[b]` are located rejections. `:['field.name']` and a backticked
+part accept.
+
+The AST node carries the canonical Spark path and the last named element:
+
+- `path` is the path's significant tokens concatenated (trivia dropped, so
+  string interiors are preserved), prefixed `$.` for a name first part and `$`
+  for a bracketed first part: `$.price`, `$['name']`, `$.metadata['version']`,
+  `$.item[0].model`, `$[0].id`.
+- `alias` is the decoded last named element, matching the builder's
+  `Alias(node, name)`: `:price` → `price`, `:metadata.nested.level` → `level`,
+  `:metadata['version']` → `version`, `:metadata.tags[0]` → `tags`,
+  `` :`field.name` `` → `field.name`, and `:[0]` → null.
+
+`SqlSemiStructuredExtract(operand, path, alias)` is a `SqlExpression`. The
+written path stays in the green tree; the canonical form and alias are what the
+analyzer consumes, so no structured path representation was needed.
+
+Delta: the `symbol :` first cause fell from 38 to 18 and `subscript` from 17 to
+0. The 18 remaining `symbol :` statements are geospatial casts of the form
+`::GEOGRAPHY(ANY)` and `::GEOMETRY(ANY)`; the labeller reads the `::` as a
+colon, and those statements are blocked by the geospatial type syntax, not by
+the path. Of the 39 accepted `variant-field-extractions.sql` statements, 37 now
+parse; the two that remain are the DDL `CREATE TEMP VIEW` (index 0) and the
+`array<int>` lowercase type syntax (index 30). `select multi_field_variant:*`
+stays a true reject. SELECT true accepts moved from 11,600 to 11,637 and SELECT
+false rejects from 556 to 519. SELECT parity is 95.80%, query parity 93.77%, and
+overall parity 71.98%. False accepts stay 0 and the statement SHA-256 is
+unchanged.
+
 ## False rejects
 
-The parser rejects 4,672 statements that Spark's parser accepts: 556 SELECT,
+The parser rejects 4,635 statements that Spark's parser accepts: 519 SELECT,
 268 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `subquery` | 62 | `collations-aliases.sql:23` |
+| `subquery` | 61 | `collations-aliases.sql:23` |
 | `EXTRACT` | 52 | `extract.sql:1` |
 | `identifier offset` | 44 | `in-limit.sql:18` |
-| `symbol :` | 38 | `st-functions.sql:35` |
 | `interval` | 33 | `extract.sql:102` |
 | `inline table` | 29 | `identifier-clause.sql:23` |
 | `try_cast` | 27 | `try_cast.sql:0` |
 | `array` | 25 | `array.sql:75` |
 | `join` | 23 | `transform.sql:29` |
-| `transform` | 20 | `transform.sql:0` |
 | `typed literal` | 20 | `literals.sql:50` |
-| `identifier as` | 19 | `st-functions.sql:26` |
-| `subscript` | 17 | `variant-field-extractions.sql:7` |
+| `identifier as` | 20 | `st-functions.sql:26` |
+| `transform` | 20 | `transform.sql:0` |
+| `symbol :` | 18 | `st-functions.sql:27` |
 | `case` | 12 | `case.sql:0` |
 | `fromClause` | 12 | |
-| `struct` | 10 | `struct.sql:0` |
 | `identifier partition` | 10 | |
+| `struct` | 10 | `struct.sql:0` |
 | `shift` | 9 | |
-| `literal` | 9 | `literals.sql:50` |
 | `nulls ordering` | 9 | `window.sql:49` |
+| `literal` | 9 | `literals.sql:50` |
 | other | 76 | |
-| total | 556 | |
+| total | 519 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
-overlap. Subqueries are the largest single cause (62), followed by `EXTRACT`
-(52), identifier offset (44), the colon path (38), and interval (33). The
-`predicate` residue is 5: three `POSITION`/`SUBSTRING ... FROM` calls and two
-`IN (*)` forms. `ILIKE`, quantified `LIKE`/`ILIKE` lists, `ESCAPE`, `RLIKE`,
-`IS [NOT] TRUE/FALSE/UNKNOWN`, and `IS [NOT] DISTINCT FROM` are 0 as first
-causes. Window frames, windows, `FILTER`, `WITHIN GROUP`, hex/binary literals,
+overlap. Subqueries are the largest single cause (61), followed by `EXTRACT`
+(52), identifier offset (44), interval (33), and inline table (29). The 18
+`symbol :` statements are `::GEOGRAPHY(ANY)`/`::GEOMETRY(ANY)` casts blocked by
+the geospatial type syntax. The `subscript` and semi-structured path causes are
+0. Window frames, windows, `FILTER`, `WITHIN GROUP`, hex/binary literals,
 grouping sets, `COLLATE`, star `EXCEPT`, pipe operators, named arguments,
-subscripts on every non-colon base, `PIVOT`, `UNPIVOT`, and the row constructor
-are 0 as first causes. The 9 `nulls ordering` statements are `IGNORE NULLS`
-window forms.
+subscripts, `PIVOT`, `UNPIVOT`, the row constructor, and the predicate rule are
+0 as first causes. The 9 `nulls ordering` statements are `IGNORE NULLS` window
+forms.
 
 The false-reject samples are in `conformance/out/oracle.json` (50 samples, up to
 8 per class) and every per-statement label is in
@@ -973,38 +1026,41 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 73 |
+| Tested | 78 |
 | Implemented, untested | 4 |
 | Partial | 19 |
-| Missing | 188 |
+| Missing | 183 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 63 | 3 | 18 | 62 | 45.21% |
+| select | 146 | 68 | 3 | 18 | 57 | 48.63% |
 | with | 20 | 7 | 2 | 2 | 9 | 45.00% |
-| ddl | 200 | 64 | 3 | 18 | 115 | 33.50% |
-| dml | 164 | 63 | 3 | 18 | 80 | 40.24% |
-| set | 146 | 63 | 3 | 18 | 62 | 45.21% |
-| describe | 150 | 63 | 3 | 18 | 66 | 44.00% |
-| other | 250 | 65 | 4 | 19 | 162 | 27.60% |
+| ddl | 200 | 69 | 3 | 18 | 110 | 36.00% |
+| dml | 164 | 68 | 3 | 18 | 75 | 43.29% |
+| set | 146 | 68 | 3 | 18 | 57 | 48.63% |
+| describe | 150 | 68 | 3 | 18 | 61 | 47.33% |
+| other | 250 | 70 | 4 | 19 | 157 | 29.60% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 62 missing rules, mostly lateral views, complex
+overlap. The select row has 57 missing rules, mostly lateral views, complex
 types, hints, and the expression forms listed under the false rejects. The DDL
-row has 115 missing rules; DML 80; other 162.
+row has 110 missing rules; DML 75; other 157.
 
-This increment completes `predicate` (9 of 9) and `errorCapturingNot` (2 of
-2), so the coverage moves from 43.84%, 45.00%, 32.50%, 39.02%, 43.84%, 42.67%,
-and 26.80% to the values above. The hand counts: `literalType` is 7 of 8 after
+This increment completes the five semi-structured path rules
+(`semiStructuredExtractionPath`, `jsonPathIdentifier`,
+`jsonPathBracketedIdentifier`, `jsonPathFirstPart`, and `jsonPathParts`), so
+the coverage moves from 45.21%, 45.00%, 33.50%, 40.24%, 45.21%, 44.00%, and
+27.60% to the values above. The hand counts: `literalType` is 7 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
-and `strictIdentifier` is 4 of 5. `primaryExpression` is 16 of 30,
+and `strictIdentifier` is 4 of 5. `primaryExpression` is 17 of 30,
 `functionArgument` is 2 of 2, `namedArgumentExpression` is 1 of 1,
 `functionTableArgument` is 1 of 2, and `tableFunctionCall` is 1 of 1 but
 partial because the `TABLE ...` argument form is missing. The new rules in
 increment 14 were `relationExtension`, `pivotClause`, `pivotColumn`,
-`pivotValue`, and the eleven `unpivot*` rules; increment 15 completes
-`predicate` and `errorCapturingNot`. Rules with fewer implemented alternatives
+`pivotValue`, and the eleven `unpivot*` rules; increment 15 completed
+`predicate` and `errorCapturingNot`; increment 16 completes the five
+semi-structured path rules. Rules with fewer implemented alternatives
 than alternatives (`statement`, `constant`, `dataType`, `strictIdentifier`)
 report partial instead of tested.
 
@@ -1196,12 +1252,12 @@ report partial instead of tested.
 | `valueExpression` | 9 | 9 | tested | ddl, describe, dml, other, select, set |
 | `shiftOperator` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
 | `datetimeUnit` | 11 | 11 | tested | ddl, describe, dml, other, select, set |
-| `primaryExpression` | 30 | 16 | partial | ddl, describe, dml, other, select, set |
-| `semiStructuredExtractionPath` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `jsonPathIdentifier` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `jsonPathBracketedIdentifier` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `jsonPathFirstPart` | 3 | 0 | missing | ddl, describe, dml, other, select, set |
-| `jsonPathParts` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `primaryExpression` | 30 | 17 | partial | ddl, describe, dml, other, select, set |
+| `semiStructuredExtractionPath` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `jsonPathIdentifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `jsonPathBracketedIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `jsonPathFirstPart` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
+| `jsonPathParts` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
 | `literalType` | 8 | 7 | partial | ddl, describe, dml, other, select, set |
 | `constant` | 8 | 6 | partial | ddl, describe, dml, other, select, set |
 | `namedParameterMarker` | 1 | 0 | missing | ddl, describe, dml, other, select, set, with |
@@ -1305,10 +1361,10 @@ report partial instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 265 |
-| Implemented, untested | 210 |
+| Tested | 267 |
+| Implemented, untested | 209 |
 | Partial | 2 |
-| Missing | 5 |
+| Missing | 4 |
 
 The lexer status is per rule, not per token use. Keyword rules are lexable
 because the lexer treats a bare word as a keyword only where the parser consumes
@@ -1318,21 +1374,22 @@ implemented when every literal alternative is in `sqlSymbols` in
 `FAT_ARROW` were implemented and tested in increment 12, `TRANSFORM` and
 `VARIANT` moved to tested then, `LEFT_BRACKET`, `RIGHT_BRACKET`, and `INDEX`
 moved in increment 13, and `PIVOT`, `UNPIVOT`, and `SEPARATED` moved in
-increment 14. In increment 15, `BANG` moves from missing to tested, and `HAT`,
-`INSENSITIVE`, `RLIKE`, and `SOME` move from implemented to tested because
-their literals or words appear in the new tests.
+increment 14, and `BANG`, `HAT`, `INSENSITIVE`, `RLIKE`, and `SOME` moved in
+increment 15. In increment 16, `COLON` moves from missing to tested, and
+`VERSION` moves from implemented to tested because the word appears in the new
+tests.
 
-**tested** (265)
+**tested** (267)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, ARRAY, ARROW, AS,
 ASC, ASTERISK, AT, BANG, BETWEEN, BINARY, BINARY_HEX, BOOLEAN, BOTH, BY, BYTE, CACHE,
 CALL, CASE, CAST, CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLOSE, CLUSTER, COLLATE,
-COLLATION, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPUTE, CONCAT_PIPE, CONDITION,
-CONTAINS, CONTINUE, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATE, DATA, DATE, DATEADD,
-DAY, DEC, DECIMAL, DEFAULT, DEFINED, DELETE, DESC, DESCRIBE, DIRECTORY, DISTINCT,
-DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE, EXACT,
-EXCEPT, EXCLUDE, EXISTS, EXIT, EXTEND, EXTRACT, FALSE, FAT_ARROW, FILTER, FIRST,
+COLLATION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPUTE, CONCAT_PIPE,
+CONDITION, CONTAINS, CONTINUE, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATE, DATA, DATE,
+DATEADD, DAY, DEC, DECIMAL, DEFAULT, DEFINED, DELETE, DESC, DESCRIBE, DIRECTORY,
+DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE,
+EXACT, EXCEPT, EXCLUDE, EXISTS, EXIT, EXTEND, EXTRACT, FALSE, FAT_ARROW, FILTER, FIRST,
 FOLLOWING, FOR, FROM, FULL, FUNCTION, FUNCTIONS, GROUP, GROUPING, GT, HAT, HAVING, HOUR,
 IDENTIFIER, IDENTIFIER_KW, IF, ILIKE, IMPORT, IN, INCLUDE, INCREMENT, INDEX, INDEXES,
 INNER, INPUT, INSENSITIVE, INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, IS, ITEMS,
@@ -1347,11 +1404,12 @@ SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SET, SETMINUS, SETS, SHOW, SINGLE, 
 SOME, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING, STRUCT, SUBSTR,
 SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, THEN, TILDE, TIME, TIMESTAMP, TIMESTAMP_LTZ,
 TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TYPE, UNBOUNDED, UNION, UNKNOWN,
-UNPIVOT, UNRECOGNIZED, UPDATE, USE, USING, VALUE, VALUES, VAR, VARCHAR, VARIANT, VIEW,
-VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
+UNPIVOT, UNRECOGNIZED, UPDATE, USE, USING, VALUE, VALUES, VAR, VARCHAR, VARIANT,
+VERSION, VIEW, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR,
+YEARS, ZONE
 ```
 
-**implemented** (210)
+**implemented** (209)
 
 ```text
 ALWAYS, ANY_VALUE, APPROX, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -1380,8 +1438,8 @@ SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, STORED, STRATIFY, STREAM,
 STREAMING, STRING_LITERAL, SYSTEM, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION,
 TABLESAMPLE, TARGET, TBLPROPERTIES, TERMINATED, TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF,
 TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, TRUNCATE, TRY_CAST,
-UNARCHIVE, UNCACHE, UNIQUE, UNLOCK, UNSET, UNTIL, USER, VARIABLE, VERSION, VIEWS,
-WATERMARK, WHILE
+UNARCHIVE, UNCACHE, UNIQUE, UNLOCK, UNSET, UNTIL, USER, VARIABLE, VIEWS, WATERMARK,
+WHILE
 ```
 
 **partial** (2)
@@ -1390,10 +1448,10 @@ WATERMARK, WHILE
 GTE, LTE
 ```
 
-**missing** (5)
+**missing** (4)
 
 ```text
-COLON, QUESTION, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED
+QUESTION, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED
 ```
 
 Fragments: `DOLLAR_QUOTED_TAG`, `DECIMAL_DIGITS`, `EXPONENT`, `DIGIT`, `LETTER`,
@@ -1413,7 +1471,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 95.50%, 0 false accepts, 556 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 95.80%, 0 false accepts, 519 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 1.47%, 0 false accepts, 268 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -1421,13 +1479,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 3.39%, 0 false accepts, 485 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 45.21% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 48.63% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 45.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 33.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 40.24% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 45.21% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 44.00% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 27.60% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 36.00% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 43.29% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 48.63% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 47.33% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 29.60% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -1459,11 +1517,13 @@ cases are the fourth check. The full language is the finish line.
    - Validation false accepts are closed: SELECT false accepts are 0.
    - Set operations, `COLLATE`, star `EXCEPT`, pipe operators, grouping
      analytics, lambdas and named arguments, subscripts and field dereference,
-     row constructors, `PIVOT`, `UNPIVOT`, and the predicate rule are closed.
+     row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, and the
+     semi-structured path are closed.
    - Implement the next causes in order: intervals (91 L0 statements, 33 SELECT
-     first causes), subqueries (62), `EXTRACT` (52), identifier offset (44),
-     literal (9 first causes, the lowercase numeric suffixes), and the colon
-     path (38).
+     first causes), subqueries (61), `EXTRACT` (52), identifier offset (44),
+     inline table (29), literal (9 first causes, the lowercase numeric
+     suffixes), and geospatial type syntax (the 18 `::GEOGRAPHY(ANY)` /
+     `::GEOMETRY(ANY)` casts).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -1472,11 +1532,11 @@ cases are the fourth check. The full language is the finish line.
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The next feature increment is
 intervals (91 L0 statements, 33 SELECT first causes, including the single-string
-form), then subqueries (62 SELECT first causes). Set operations, validation,
+form), then subqueries (61 SELECT first causes). Set operations, validation,
 collation, star `EXCEPT`, pipe operators, grouping analytics, binary literals,
 function-call suffixes, sort-item null ordering, lambdas, named arguments,
-subscripts and field dereference, row constructors, `PIVOT`, `UNPIVOT`, and the
-predicate rule are complete.
+subscripts and field dereference, row constructors, `PIVOT`, `UNPIVOT`, the
+predicate rule, and the semi-structured colon path are complete.
 
 ## Known gaps
 
@@ -1491,6 +1551,7 @@ lambdas, named function and table-function arguments, subscripts
 (`(a, b, ...)`), `PIVOT`, `UNPIVOT`, the full predicate rule (`[NOT] BETWEEN`,
 `IN`, `RLIKE`, `LIKE`/`ILIKE` with quantified lists and `ESCAPE`, `IS [NOT]
 NULL`/`TRUE`/`FALSE`/`UNKNOWN`/`DISTINCT FROM`, and the prefix `!`),
+semi-structured extraction (`base:path` with the JSON-like path),
 parentheses, `TABLE`, `VALUES`, and query-level `ORDER BY`/`LIMIT ALL | expression`.
 
 Not implemented:
@@ -1503,8 +1564,12 @@ Not implemented:
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - Adjacent string literals, complex type constructors, `EXTRACT`, and
   `(IGNORE | RESPECT) NULLS`.
-- The semi-structured extraction path (`v:a`, `v:a['b']`). A colon remains a
-  rejection; the `symbol :` cause stays out of this increment.
+- Geospatial type syntax such as `::GEOGRAPHY(ANY)` and `::GEOMETRY(<srid>)`.
+  The type grammar takes an identifier and numeric parameters, so these casts
+  reject; the labeller names them `symbol :` because of the `::`.
+- `VARIANT` type syntax in a cast or DDL type position (`array<int>` lowercase
+  is also out). The colon path itself is in scope; `select v:*` stays a
+  rejection.
 - `TRANSFORM ... USING`, DDL `CREATE FUNCTION ... RETURN <lambda>`, and a
   `TABLE(...)`-valued named table-function argument
   (`functionTableSubqueryArgument` and `tableArgumentPartitioning`).
@@ -1716,7 +1781,24 @@ SELECT parity is 95.50%, query parity 93.48%, and overall parity 71.76%.
 `predicate` is 9 of 9 and `errorCapturingNot` 2 of 2; the matrix moved to 73
 tested, 4 implemented, 19 partial, 188 missing, and 1 out-of-scope rule, and the
 lexer to 265 tested, 210 implemented, 2 partial, and 5 missing. The statement
-SHA-256 did not change. False accepts remain 0.
+SHA-256 did not change. False accepts remain 0. The ILIKE labeller test input
+changed from `ILIKE ALL ('%x%')` to `ILIKE ALL ('%x%',)` because the original
+statement now parses; the assertion is unchanged.
+
+Increment 16 added the semi-structured colon path: the `COLON` lexer token, the
+JSON path grammar and its five rules, and `SqlSemiStructuredExtract` with the
+canonical `$` path and the last-named-element alias. SELECT true accepts moved
+from 11,600 to 11,637 and SELECT false rejects from 556 to 519. The `symbol :`
+first cause fell from 38 to 18; the 18 are geospatial
+`::GEOGRAPHY(ANY)`/`::GEOMETRY(ANY)` casts. `subscript` fell from 17 to 0.
+SELECT parity is 95.80%, query parity 93.77%, and overall parity 71.98%.
+`primaryExpression` is 17 of 30; the matrix moved to 78 tested, 4 implemented,
+19 partial, 183 missing, and 1 out-of-scope rule, and the lexer to 267 tested,
+209 implemented, 2 partial, and 4 missing. The statement SHA-256 did not change.
+False accepts remain 0. The corpus mapping's source count is corrected: the
+203-file tree had 83 distinct `-- Source:` paths and 83 mapping rows, not 84;
+this increment adds `variant-field-extractions.sql`, so the current mapping is
+215 files and 84 sources.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

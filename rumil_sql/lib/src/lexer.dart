@@ -84,6 +84,7 @@ const Map<String, SqlTok> sqlSymbols = {
   ',': SqlTok.comma,
   '.': SqlTok.dot,
   ';': SqlTok.semicolon,
+  ':': SqlTok.colon,
 };
 
 /// The `WS` character set of `SqlBaseLexer.g4`, as a dispatch string.
@@ -435,6 +436,8 @@ Parser<ParseError, SqlGreen> symbolToken(String text) {
     raw = raw.thenSkip(char('*').notFollowedBy);
   } else if (text == '|') {
     raw = raw.thenSkip(oneOf('|>').notFollowedBy);
+  } else if (text == ':') {
+    raw = raw.thenSkip(char(':').notFollowedBy);
   }
   return lexeme(raw.map((t) => GreenToken(kind, t)));
 }

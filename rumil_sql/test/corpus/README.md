@@ -98,11 +98,12 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/union.sql` | `setop-organization.sql`, `setop-parentheses.sql`, `setop-union.sql` |
 | `core/src/test/resources/sql-tests/inputs/unpivot.sql` | `unpivot-column-aliases.sql`, `unpivot-include-nulls.sql`, `unpivot-multi-aliases.sql`, `unpivot-multi.sql`, `unpivot-single.sql` |
 | `core/src/test/resources/sql-tests/inputs/using-join.sql` | `join-using.sql` |
+| `core/src/test/resources/sql-tests/inputs/variant-field-extractions.sql` | `semi-structured-backtick.sql`, `semi-structured-bare.sql`, `semi-structured-bracket-index.sql`, `semi-structured-bracket-string.sql`, `semi-structured-cast.sql`, `semi-structured-coalesce.sql`, `semi-structured-dot.sql`, `semi-structured-dotted-field.sql`, `semi-structured-index-field.sql`, `semi-structured-special-key.sql`, `semi-structured-tags.sql`, `semi-structured-typeof.sql` |
 | `core/src/test/resources/sql-tests/inputs/variant/named-function-arguments.sql` | `named-arguments-variant.sql` |
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-203 files, 84 upstream sources.
+215 files, 84 upstream sources.
 
 ## Exclusions
 

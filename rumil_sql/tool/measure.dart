@@ -133,6 +133,9 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   if (value is SqlDereference) {
     return 1 + astNodes(value.base);
   }
+  if (value is SqlSemiStructuredExtract) {
+    return 1 + astNodes(value.operand) + 1 + (value.alias == null ? 0 : 1);
+  }
   if (value is SqlTable) return 1;
   if (value is SqlSubquery) return 1 + astNodes(value.query);
   if (value is SqlInlineTable) return 1 + astNodes(value.rows);

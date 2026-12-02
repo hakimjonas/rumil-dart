@@ -487,16 +487,19 @@ final class SqlExpressions {
   // ---- Postfix cast and primaries ----
 
   late final SqlGreenParser _postfixCast = _primary.flatMap(
-    (operand) =>
-        (_castSuffix | _collateSuffix | _subscriptSuffix | _dereferenceSuffix)
-            .many
-            .map((suffixes) {
-              var node = operand;
-              for (final suffix in suffixes) {
-                node = suffix(node);
-              }
-              return node;
-            }),
+    (operand) => (_castSuffix |
+            _collateSuffix |
+            _subscriptSuffix |
+            _dereferenceSuffix |
+            _semiStructuredSuffix)
+        .many
+        .map((suffixes) {
+          var node = operand;
+          for (final suffix in suffixes) {
+            node = suffix(node);
+          }
+          return node;
+        }),
   );
 
   late final Parser<ParseError, SqlGreen Function(SqlGreen)> _castSuffix =
@@ -556,6 +559,71 @@ final class SqlExpressions {
               [operand, pair.$1, pair.$2],
             ),
       );
+
+  /// `: path`, the semi-structured extraction.
+  ///
+  /// The path is a postfix like `::`, `[]`, and `.`, and it consumes its own
+  /// brackets and dots, so `a:b[0].c` keeps `[0].c` in the path.
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)>
+  _semiStructuredSuffix = symbolToken(':')
+      .zip(_semiStructuredPath)
+      .map(
+        (pair) =>
+            (SqlGreen operand) => GreenTree<SqlTok, SqlSyn>(
+              SqlSyn.semiStructuredExtract,
+              [operand, pair.$1, pair.$2],
+            ),
+      );
+
+  /// `jsonPathFirstPart (jsonPathParts)*`.
+  late final SqlGreenParser _semiStructuredPath = sqlNode(
+    SqlSyn.semiStructuredPath,
+    [_jsonPathFirstPart, manyParts(_jsonPathPart)],
+  );
+
+  /// The first path part: a name, `['string']`, or `[integer]`.
+  ///
+  /// A bracketed unquoted name is not a legal first part.
+  late final Parser<ParseError, List<SqlGreen>> _jsonPathFirstPart =
+      identifierToken().map<List<SqlGreen>>((green) => [green]) |
+      _bracketedString |
+      _bracketedInteger;
+
+  /// One later part: `. name`, `['string']`, `[integer]`, or `[name]`.
+  late final Parser<ParseError, List<SqlGreen>> _jsonPathPart =
+      greenSeq([singlePart(symbolToken('.')), singlePart(identifierToken())]) |
+      _bracketedString |
+      _bracketedInteger |
+      _bracketedIdentifier;
+
+  late final Parser<ParseError, List<SqlGreen>> _bracketedString = greenSeq([
+    singlePart(symbolToken('[')),
+    singlePart(stringToken()),
+    singlePart(expectToken(SqlTok.rbracket, symbolToken(']'))),
+  ]);
+
+  late final Parser<ParseError, List<SqlGreen>> _bracketedInteger = greenSeq([
+    singlePart(symbolToken('[')),
+    singlePart(_jsonPathInteger),
+    singlePart(expectToken(SqlTok.rbracket, symbolToken(']'))),
+  ]);
+
+  late final Parser<ParseError, List<SqlGreen>> _bracketedIdentifier =
+      greenSeq([
+        singlePart(symbolToken('[')),
+        singlePart(identifierToken()),
+        singlePart(expectToken(SqlTok.rbracket, symbolToken(']'))),
+      ]);
+
+  /// An unsigned integer path index.
+  late final SqlGreenParser _jsonPathInteger = numberToken().flatMap((green) {
+    final text = significantText(green) ?? '';
+    return RegExp(r'^[0-9]+$').hasMatch(text)
+        ? succeed<ParseError, SqlGreen>(green)
+        : failure<ParseError, SqlGreen>(
+          CustomError('integer path index', Location.zero),
+        ).expect('integer path index');
+  });
 
   /// A type name.
   ///

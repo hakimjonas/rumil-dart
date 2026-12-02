@@ -122,6 +122,9 @@ enum SqlTok {
   /// `;`
   semicolon,
 
+  /// `:`, the semi-structured path separator. `::` is [doubleColon].
+  colon,
+
   /// `::`
   doubleColon,
 
@@ -392,6 +395,12 @@ enum SqlSyn {
 
   /// `base.field` on a computed base.
   dereference,
+
+  /// `base : path`, the semi-structured extraction.
+  semiStructuredExtract,
+
+  /// The JSON-like path of a semi-structured extraction.
+  semiStructuredPath,
 
   /// `x -> body` or `(x, y, ...) -> body`.
   lambda,

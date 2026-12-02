@@ -410,6 +410,31 @@ final class SqlRowConstructor extends SqlExpression {
   String toString() => 'SqlRowConstructor($items)';
 }
 
+/// `operand:path`, the semi-structured extraction.
+///
+/// [path] is the canonical Spark JSON path. The written path stays in the
+/// green tree; this node carries the canonical form the analyzer consumes.
+/// [alias] is the last named path element, matching the builder's
+/// `Alias(node, name)`, or null when no element has a name.
+final class SqlSemiStructuredExtract extends SqlExpression {
+  /// The extracted expression.
+  final SqlExpression operand;
+
+  /// The canonical JSON path, for example `$.price` or `$[0].id`.
+  final String path;
+
+  /// The last named path element, decoded, or null.
+  final String? alias;
+
+  /// Creates a semi-structured extraction.
+  const SqlSemiStructuredExtract(this.operand, this.path, [this.alias]);
+
+  @override
+  String toString() =>
+      'SqlSemiStructuredExtract($operand, $path'
+      '${alias == null ? '' : ' AS $alias'})';
+}
+
 /// `expr COLLATE name`.
 final class SqlCollate extends SqlExpression {
   /// The operand.
