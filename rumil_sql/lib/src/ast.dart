@@ -1691,6 +1691,115 @@ sealed class SqlRelation {
   SqlTableAlias? get alias;
 }
 
+/// The sample type written before the `TABLESAMPLE` method.
+enum SqlSampleType {
+  /// `SYSTEM`.
+  system,
+
+  /// `BERNOULLI`.
+  bernoulli,
+}
+
+/// The method inside a `TABLESAMPLE` parenthesis.
+sealed class SqlSampleMethod {
+  /// Allows subclass construction.
+  const SqlSampleMethod();
+}
+
+/// `[MINUS] number PERCENT`.
+final class SqlSamplePercent extends SqlSampleMethod {
+  /// The signed percentage as written.
+  final double percent;
+
+  /// Whether the value was written with a decimal point.
+  final bool decimal;
+
+  /// Creates a percentage sample.
+  const SqlSamplePercent(this.percent, {this.decimal = false});
+
+  @override
+  String toString() =>
+      'SqlSamplePercent($percent${decimal ? ', decimal: true' : ''})';
+}
+
+/// `expression ROWS`.
+final class SqlSampleRows extends SqlSampleMethod {
+  /// The row-count expression.
+  final SqlExpression rows;
+
+  /// Creates a row sample.
+  const SqlSampleRows(this.rows);
+
+  @override
+  String toString() => 'SqlSampleRows($rows)';
+}
+
+/// `BUCKET numerator OUT OF denominator [ON target]`.
+final class SqlSampleBucket extends SqlSampleMethod {
+  /// The bucket numerator.
+  final int numerator;
+
+  /// The bucket denominator.
+  final int denominator;
+
+  /// The `ON` target, or null.
+  final SqlSampleOn? on;
+
+  /// Creates a bucket sample.
+  const SqlSampleBucket(this.numerator, this.denominator, {this.on});
+
+  @override
+  String toString() =>
+      'SqlSampleBucket($numerator OUT OF $denominator'
+      '${on == null ? '' : ', on: $on'})';
+}
+
+/// A byte-length sampling expression.
+final class SqlSampleBytes extends SqlSampleMethod {
+  /// The byte-length expression.
+  final SqlExpression bytes;
+
+  /// Creates a byte-length sample.
+  const SqlSampleBytes(this.bytes);
+
+  @override
+  String toString() => 'SqlSampleBytes($bytes)';
+}
+
+/// The `ON` target of a bucket sample: a column or a zero-argument function.
+final class SqlSampleOn {
+  /// The column or function name.
+  final SqlName name;
+
+  /// Whether the name was written with `()`.
+  final bool function;
+
+  /// Creates a bucket target.
+  const SqlSampleOn(this.name, {required this.function});
+
+  @override
+  String toString() => 'SqlSampleOn(${name.joined}${function ? '()' : ''})';
+}
+
+/// One `TABLESAMPLE (method) [REPEATABLE (seed)]` clause.
+final class SqlSample {
+  /// The written `SYSTEM` or `BERNOULLI`, or null when neither was written.
+  final SqlSampleType? type;
+
+  /// The sampling method.
+  final SqlSampleMethod method;
+
+  /// The `REPEATABLE` seed, or null.
+  final int? seed;
+
+  /// Creates a sample clause.
+  const SqlSample(this.method, {this.type, this.seed});
+
+  @override
+  String toString() =>
+      'SqlSample(type: ${type?.name}, method: $method, seed: $seed)';
+}
+
 /// A table reference.
 final class SqlTable extends SqlRelation {
   /// The table name.
@@ -1910,6 +2019,24 @@ final class SqlLateralRelation extends SqlRelation {
 
   @override
   String toString() => 'SqlLateralRelation($relation)';
+}
+
+/// A relation followed by a `TABLESAMPLE` clause.
+final class SqlSampledRelation extends SqlRelation {
+  /// The sampled relation.
+  final SqlRelation relation;
+
+  /// The sample clause.
+  final SqlSample sample;
+
+  /// Creates a sampled relation.
+  const SqlSampledRelation(this.relation, this.sample);
+
+  @override
+  SqlTableAlias? get alias => relation.alias;
+
+  @override
+  String toString() => 'SqlSampledRelation($relation, $sample)';
 }
 
 /// A relation followed by a `PIVOT` clause.
@@ -2380,6 +2507,18 @@ final class SqlPipeOffset extends SqlPipeOperator {
 
   @override
   String toString() => 'SqlPipeOffset($offset)';
+}
+
+/// `|> TABLESAMPLE (...)`.
+final class SqlPipeSample extends SqlPipeOperator {
+  /// The sample clause.
+  final SqlSample sample;
+
+  /// Creates a pipe sample.
+  const SqlPipeSample(this.sample);
+
+  @override
+  String toString() => 'SqlPipeSample($sample)';
 }
 
 /// `|> PIVOT (...)`.

@@ -210,6 +210,27 @@ enum SqlSyn {
   /// `LATERAL VIEW [OUTER] generator(...) alias [AS columns]`.
   lateralView,
 
+  /// `TABLESAMPLE (method) [REPEATABLE (seed)]`.
+  sample,
+
+  /// `REPEATABLE (seed)` on a table sample.
+  sampleRepeatable,
+
+  /// `[MINUS] number PERCENT` in a table sample.
+  samplePercent,
+
+  /// `expression ROWS` in a table sample.
+  sampleRows,
+
+  /// `BUCKET n OUT OF n [ON ...]` in a table sample.
+  sampleBucket,
+
+  /// A byte-length expression in a table sample.
+  sampleBytes,
+
+  /// `ON column` or `ON function()` on a bucket sample.
+  sampleOn,
+
   /// The transform clause: kind, expressions, formats, script, and output.
   transformClause,
 

@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12089 | 212 | 0 | 67 | 99.46% |
+| select | 12368 | 12156 | 212 | 12098 | 212 | 0 | 58 | 99.53% |
 | with | 272 | 268 | 4 | 261 | 4 | 0 | 7 | 97.43% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 3 | 17 | 0 | 482 | 3.98% |
-| total | 16544 | 16272 | 272 | 12353 | 272 | 0 | 3919 | 76.31% |
+| total | 16544 | 16272 | 272 | 12362 | 272 | 0 | 3910 | 76.37% |
 
-SELECT acceptance is 12,089 of 12,368 (97.7%) and parity is 99.46%. The query
-class (SELECT and WITH) is 12,350 true accepts and 216 true rejects of 12,640,
-a parity of 99.41%; WITH contributes 4 true rejects and 7 false rejects. The
-overall parity is 76.31% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,098 of 12,368 (97.8%) and parity is 99.53%. The query
+class (SELECT and WITH) is 12,359 true accepts and 216 true rejects of 12,640,
+a parity of 99.49%; WITH contributes 4 true rejects and 7 false rejects. The
+overall parity is 76.37% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1172,9 +1172,61 @@ SELECT true accepts moved from 12,083 to 12,089 and false rejects from 73 to
 3,925 to 3,919. SELECT parity is 99.46%, query parity 99.41%, and overall
 parity 76.31%. False accepts stay 0 and the statement SHA-256 is unchanged.
 
+## Table sampling
+
+`sample` is a suffix of a table, subquery, or parenthesised relation, and a pipe
+right side:
+
+```text
+sample := TABLESAMPLE (SYSTEM | BERNOULLI)? '(' sampleMethod? ')'
+          (REPEATABLE '(' integerValue ')')?
+sampleMethod := MINUS? (integerValue | DECIMAL_VALUE) PERCENT
+              | expression ROWS
+              | BUCKET integerValue OUT OF integerValue (ON (identifier | qualifiedName '(' ')'))?
+              | expression
+```
+
+The `TABLESAMPLE (` lookahead commits to the sample after a relation, so a
+malformed method fails the relation rather than becoming a `TABLESAMPLE` table
+alias whose column list happens to parse. `FROM t TABLESAMPLE` without
+parentheses stays a table alias.
+
+The builder's checks run at parse time:
+
+| Rule | Spark source | Example |
+|---|---|---|
+| A method is required | `AstBuilder.withSample`, `emptyInputForTableSampleError` | `TABLESAMPLE ()` |
+| `SYSTEM` rejects `REPEATABLE` | `tableSampleSystemRepeatableError` | `SYSTEM (1 PERCENT) REPEATABLE (0)` |
+| `SYSTEM` rejects `ROWS`, `BUCKET`, and bytes | `tableSampleSystemSampleMethodError` | `SYSTEM (1 ROWS)`, `SYSTEM (BUCKET 1 OUT OF 2)`, `SYSTEM (200)` |
+| The fraction is on [0, 1] | `RandomSampler.roundingEpsilon` validation in `sample` | `-1 PERCENT`, `101 PERCENT`, `BUCKET 2 OUT OF 1`, `BUCKET 1 OUT OF 0` |
+| Bucket `ON` is unsupported | `tableSampleByBytesUnsupportedError` | `BUCKET 1 OUT OF 2 ON c`, `ON f()` |
+| Byte-length sampling is unsupported | `invalidByteLengthLiteralError` | `200`, `200b` |
+
+Spark's builder turns the `ROWS` method into a `Limit` over the expression, so
+a negative or attribute-bearing row count parses (`-1 ROWS`, `-5 ROWS`,
+`x ROWS`). The fraction check allows a `1e-6` epsilon for floating-point
+rounding.
+
+The AST adds `SqlSample(type, method, seed)` with the sealed method variants
+`SqlSamplePercent`, `SqlSampleRows`, `SqlSampleBucket`, and `SqlSampleBytes`;
+`SqlSampleBucket.on` carries the `ON` target that the builder rejects. A sampled
+relation is a `SqlSampledRelation(relation, sample)` wrapper whose alias
+delegates to the inner relation, so a relation without a sample keeps its old
+node. A pipe sample is `SqlPipeSample(sample)`.
+
+Deltas: the `tablesample` first cause fell from 8 to 0. The eight accepted
+statements parse: `limit.sql:6` and `pipe-operators.sql:146`, `:147`, `:148`,
+`:149`, `:152`, `:153`, and `:168`. The `pipe-operators.sql:169` statement also
+clears as a secondary effect; its baseline cause was `subquery`, because the
+join right side is a sampled subquery. SELECT true accepts moved from 12,089 to
+12,098 and false rejects from 67 to 58; WITH is unchanged at 261/7; overall
+true accepts moved from 12,353 to 12,362 and false rejects from 3,919 to 3,910.
+SELECT parity is 99.53%, query parity 99.49%, and overall parity 76.37%. False
+accepts stay 0 and the statement SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,919 statements that Spark's parser accepts: 67 SELECT,
+The parser rejects 3,910 statements that Spark's parser accepts: 58 SELECT,
 7 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 482 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1182,18 +1234,17 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | Cause | Statements | Sample |
 |---|---:|---|
 | `inline table` | 10 | `identifier-clause.sql:23` |
-| `tablesample` | 8 | `limit.sql:6` |
-| `subquery` | 5 | `order-by-all.sql:17` |
+| `subquery` | 4 | `order-by-all.sql:17` |
 | `predicate` | 2 | `selectExcept.sql:35` |
 | other | 42 | |
-| total | 67 | |
+| total | 58 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. The 7 WITH false rejects are outside the CTE query grammar: two
 multi-INSERT DML bodies, four dynamic `IDENTIFIER(...)` forms, and a `FROM`-pipe
 body. The `TRANSFORM ... USING` body now parses, so the eighth statement left
-this list. `transform`, `join`, and `lateral view` are 0 as first causes. The
+this list. `transform`, `join`, `lateral view`, and `tablesample` are 0 as first causes. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -1205,8 +1256,8 @@ statements are the `IN (*)` forms. `symbol :`, `EXTRACT`, `typed literal`,
 `subscript`, and the semi-structured path are 0 as first causes. Window frames,
 windows, `FILTER`, `WITHIN GROUP`, hex/binary literals, grouping sets,
 `COLLATE`, star `EXCEPT`, pipe operators, named arguments, subscripts, `PIVOT`,
-`UNPIVOT`, the row constructor, the predicate rule, and the transform clause
-are 0 as first causes.
+`UNPIVOT`, the row constructor, the predicate rule, the transform clause, and
+table sampling are 0 as first causes.
 
 The false-reject samples are in `conformance/out/oracle.json` (50 samples, up to
 8 per class) and every per-statement label is in
@@ -1266,26 +1317,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 107 |
+| Tested | 109 |
 | Implemented, untested | 3 |
 | Partial | 15 |
-| Missing | 159 |
+| Missing | 157 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 97 | 2 | 14 | 33 | 67.81% |
+| select | 146 | 99 | 2 | 14 | 31 | 69.18% |
 | with | 20 | 11 | 1 | 4 | 4 | 60.00% |
-| ddl | 200 | 98 | 2 | 14 | 86 | 50.00% |
-| dml | 164 | 97 | 2 | 14 | 51 | 60.37% |
-| set | 146 | 97 | 2 | 14 | 33 | 67.81% |
-| describe | 150 | 97 | 2 | 14 | 37 | 66.00% |
-| other | 250 | 99 | 3 | 15 | 133 | 40.80% |
+| ddl | 200 | 100 | 2 | 14 | 84 | 51.00% |
+| dml | 164 | 99 | 2 | 14 | 49 | 61.59% |
+| set | 146 | 99 | 2 | 14 | 31 | 69.18% |
+| describe | 150 | 99 | 2 | 14 | 35 | 67.33% |
+| other | 250 | 101 | 3 | 15 | 131 | 41.60% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 33 missing rules, mostly hints and the expression forms
-listed under the false rejects. The DDL row has 86 missing rules; DML 51;
-other 133.
+overlap. The select row has 31 missing rules, mostly hints and the expression forms
+listed under the false rejects. The DDL row has 84 missing rules; DML 49;
+other 131.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -1456,8 +1507,8 @@ instead of tested.
 | `joinType` | 7 | 7 | tested | ddl, describe, dml, other, select, set |
 | `joinCriteria` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `nearestByClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `sample` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `sampleMethod` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `sample` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `sampleMethod` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
 | `identifierList` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `identifierSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `orderedIdentifierList` | 1 | 0 | missing | other |
@@ -1595,7 +1646,7 @@ instead of tested.
 | `stringLit` | 1 | 1 | implemented | ddl, describe, dml, other, select, set, with |
 | `comment` | 2 | 0 | missing | other |
 | `version` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `operatorPipeRightSide` | 13 | 10 | partial | ddl, describe, dml, other, select, set |
+| `operatorPipeRightSide` | 13 | 11 | partial | ddl, describe, dml, other, select, set |
 | `operatorPipeSetAssignmentSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `ansiNonReserved` | 345 | 0 | out-of-scope | ddl, describe, dml, other, select, set, with |
 | `strictNonReserved` | 16 | 16 | tested | ddl, describe, dml, other, select, set, with |
@@ -1608,8 +1659,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 310 |
-| Implemented, untested | 169 |
+| Tested | 316 |
+| Implemented, untested | 163 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -1638,14 +1689,15 @@ tests, and increment 32 moved `COLLECTION`, `DELIMITED`, `ESCAPED`, `FORMAT`,
 `SERDEPROPERTIES`, and `TERMINATED` from the transform and row-format tests.
 Increment 33 moved `UNIQUE` and `VIEWS` because the new lateral-view test source
 contains `unique2` and `lateralViews`; the exact-substring rule promotes them.
-The missing list is corrected to `QUESTION`; increment 28 had already moved the
-three shift tokens to tested.
+Increment 34 moved `BERNOULLI`, `BUCKET`, `REPEATABLE`, `SYSTEM`, `TABLESAMPLE`,
+and `TARGET` from the sample tests. The missing list is corrected to `QUESTION`;
+increment 28 had already moved the three shift tokens to tested.
 
-**tested** (310)
+**tested** (316)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
-ASC, ASTERISK, AT, BANG, BETWEEN, BINARY, BINARY_HEX, BOOLEAN, BOTH, BY, BYTE, CACHE,
+ASC, ASTERISK, AT, BANG, BETWEEN, BERNOULLI, BINARY, BINARY_HEX, BOOLEAN, BOTH, BUCKET, BY, BYTE, CACHE,
 CALL, CASE, CAST, CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLOSE, CLUSTER, COLLATE,
 COLLATION, COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPUTE, CONCAT_PIPE,
 CONDITION, CONTAINS, CONTINUE, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATE, DATA, DATE,
@@ -1665,25 +1717,25 @@ NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPE
 OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, PARTITION, PATH,
 PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION, PRECEDING, PRIMARY, PROPERTIES,
 QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER,
-RECORDREADER, RECORDWRITER, RECURSION, RECURSIVE, REDUCE,
+RECORDREADER, RECORDWRITER, RECURSION, RECURSIVE, REDUCE, REPEATABLE,
 REFERENCES, REPEAT, REPLACE, RESPECT, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
 ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES,
 SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHOW, SINGLE, SLASH,
 SIMILARITY, SOME, SORT, SORTED,
 SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
-STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
+STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM, TABLE, TABLES, TABLESAMPLE, TARGET, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
 TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRY_CAST, TYPE, UNBOUNDED,
 UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UPDATE, USE, USER, USING, VALUE, VALUES, VAR, VARCHAR,
 VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT,
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (169)
+**implemented** (163)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
-BACKQUOTED_IDENTIFIER, BEGIN, BEGIN_DOLLAR_QUOTED_STRING, BERNOULLI, BIGDECIMAL_LITERAL,
-BIGINT, BIGINT_LITERAL, BINDING, BRACKETED_COMMENT, BUCKET, BUCKETS, CALLED, CASCADE,
+BACKQUOTED_IDENTIFIER, BEGIN, BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL,
+BIGINT, BIGINT_LITERAL, BINDING, BRACKETED_COMMENT, BUCKETS, CALLED, CASCADE,
 CATALOG, CATALOGS, CLEAR, CLUSTERED, CODEGEN, COLLATIONS, COMPACT,
 COMPACTIONS, COMPENSATION, CONCATENATE, CONSTRAINT, COST, CURRENT_DATABASE,
 CURRENT_PATH, CURRENT_SCHEMA, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR,
@@ -1700,11 +1752,11 @@ NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NORELY,
 OUTPUTFORMAT, OVERLAPS, OVERWRITE, PARTITIONED, PARTITIONS,
 PRINCIPALS, PROCEDURE, PROCEDURES, PURGE, READS, REAL,
 REFRESH, RELY, RENAME, REPAIR,
-REPEATABLE, RESET, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
+RESET, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
 SCHEMAS, SECURITY, SESSION_USER, SHORT,
 SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, STORED,
-STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM, SYSTEM_PATH, SYSTEM_TIME,
-SYSTEM_VERSION, TABLESAMPLE, TARGET, TBLPROPERTIES, TIMEDIFF, TIMESTAMPADD,
+STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM_PATH, SYSTEM_TIME,
+SYSTEM_VERSION, TBLPROPERTIES, TIMEDIFF, TIMESTAMPADD,
 TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, TRUNCATE,
 UNARCHIVE, UNCACHE, UNLOCK, UNSET, UNTIL, VARIABLE,
 WATERMARK, WHILE
@@ -1739,7 +1791,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.46%, 0 false accepts, 67 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.53%, 0 false accepts, 58 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 97.43%, 0 false accepts, 7 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -1747,13 +1799,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 3.98%, 0 false accepts, 482 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 67.81% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 69.18% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 50.00% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 60.37% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 67.81% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 66.00% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 40.80% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 51.00% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 61.59% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 69.18% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 67.33% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 41.60% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -1787,9 +1839,9 @@ cases are the fourth check. The full language is the finish line.
      analytics, lambdas and named arguments, subscripts and field dereference,
      row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, the
      semi-structured path, `EXTRACT`, the complex type grammar, the transform
-     clause, and lateral views are closed.
-   - Implement the next causes in order: inline table (10), tablesample (8),
-     subqueries (5), and the `IN (*)` predicate forms (2).
+     clause, lateral views, and table sampling are closed.
+   - Implement the next causes in order: inline table (10), subqueries (4), and
+     the `IN (*)` predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -1802,7 +1854,8 @@ validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 `UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
-complex type grammar, the transform clause, and lateral views are complete.
+complex type grammar, the transform clause, lateral views, and table sampling
+are complete.
 
 ## Known gaps
 
@@ -1822,7 +1875,9 @@ semi-structured extraction (`base:path` with the JSON-like path), complex types
 transform clauses (`SELECT TRANSFORM (...)`, `MAP`, `REDUCE`, with the
 delimited and SERDE row-format grammar, the output list, and the record
 reader/writer strings), lateral views (`LATERAL VIEW [OUTER] generator(...)
-alias [AS columns]`), parentheses, `TABLE`, `VALUES`, query-level
+alias [AS columns]`), table sampling (`TABLESAMPLE` with `PERCENT`, `ROWS`,
+`BUCKET ... OUT OF`, `REPEATABLE`, and the pipe form), parentheses, `TABLE`,
+`VALUES`, query-level
 `ORDER BY`/`LIMIT`/`OFFSET`, and the pipe `ORDER BY`/`LIMIT`/`OFFSET`
 organization.
 
@@ -1830,7 +1885,7 @@ Not implemented:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
 - `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
-- `TABLESAMPLE` and `QUALIFY`.
+- `QUALIFY`.
 - `fromStatement`, query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`. A
   transform body after a top-level `FROM` clause is therefore unreachable; the
   `from t lateral view ...` statement in `pipe-operators.sql` is skipped by the
@@ -1843,9 +1898,9 @@ Not implemented:
   table-function argument (`functionTableReferenceArgument`).
 - DDL collation (`DEFAULT COLLATION`, `CREATE TABLE`/`VIEW ... COLLATE`, and
   `ALTER ... COLLATE`).
-- Pipe right sides that need `TABLESAMPLE`,
-  `CLUSTER`/`DISTRIBUTE`/`SORT BY`, `fromStatement`, or a CTE, and the pipe
-  `ORDER BY` combined with `LIMIT` or `OFFSET`.
+- Pipe right sides that need `CLUSTER`/`DISTRIBUTE`/`SORT BY`,
+  `fromStatement`, or a CTE, and the pipe `ORDER BY` combined with `LIMIT` or
+  `OFFSET`.
 - The from-clause-level `pivotClause? unpivotClause?` pair after a `LATERAL
   VIEW`. The relation extension consumes pivot and unpivot clauses before the
   from-clause level sees them, so the from-clause-level both-clause check stays
@@ -2333,6 +2388,30 @@ is 40.80% for `other`. The lexer moved to 310 tested and 169 implemented;
 `UNIQUE` and `VIEWS` moved because the new test source contains `unique2` and
 `lateralViews`. The statement SHA-256 did not change. False accepts remain 0.
 The gate has 21 FAIL check rows and 14 PASS.
+
+Increment 34 added the `TABLESAMPLE` relation clause and its pipe right side:
+`TABLESAMPLE [(SYSTEM | BERNOULLI)] (PERCENT | ROWS | BUCKET n OUT OF n |
+bytes) [REPEATABLE (seed)]` on a table, subquery, or parenthesised relation.
+The builder's checks run at parse time: a method is required, `SYSTEM` rejects
+`REPEATABLE` and the `ROWS`/`BUCKET`/byte methods, the fraction is on [0, 1],
+and the bucket `ON` and byte-length forms are rejected. The `TABLESAMPLE (`
+lookahead commits to the sample, so a malformed method cannot become a table
+alias with a column list. The AST adds `SqlSample` with the sealed
+`SqlSamplePercent`/`SqlSampleRows`/`SqlSampleBucket`/`SqlSampleBytes` methods,
+`SqlSampledRelation` for a sampled relation, and `SqlPipeSample` for the pipe
+form. The eight `tablesample` statements parse; `pipe-operators.sql:169` also
+clears as a secondary effect, so the SELECT gain is 9. SELECT true accepts
+moved from 12,089 to 12,098 and false rejects from 67 to 58; WITH is unchanged
+at 261/7; overall true accepts moved from 12,353 to 12,362 and false rejects
+from 3,919 to 3,910. SELECT parity is 99.53%, query parity 99.49%, and overall
+parity 76.37%. The 8 new corpus files bring the corpus to 453 files and 104
+upstream sources. `sample` and `sampleMethod` moved from missing to tested and
+`operatorPipeRightSide` moved from 10 to 11 of 13: the parser status is 109
+tested, 3 implemented, 15 partial, 157 missing, and 1 out-of-scope rule. The
+lexer moved to 316 tested and 163 implemented; `BERNOULLI`, `BUCKET`,
+`REPEATABLE`, `SYSTEM`, `TABLESAMPLE`, and `TARGET` moved from the sample
+tests. The statement SHA-256 did not change. False accepts remain 0. The gate
+has 21 FAIL check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

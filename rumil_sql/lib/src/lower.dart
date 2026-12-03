@@ -334,6 +334,9 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
     case SqlSyn.unpivotClause:
       final unpivot = _lowerUnpivot(node, dialect);
       return unpivot == null ? null : SqlPipeUnpivot(unpivot);
+    case SqlSyn.sample:
+      final sample = _lowerSample(node, dialect);
+      return sample == null ? null : SqlPipeSample(sample);
     default:
       return null;
   }
@@ -870,28 +873,115 @@ SqlRelation? _lowerRelation(SqlGreen node, SqlDialect dialect) {
 
 SqlRelation? _lowerRelationPrimary(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
+  SqlRelation? base;
   final inline = firstOfKind(children, SqlSyn.inlineTable);
-  if (inline != null) return _lowerInlineTable(inline, dialect);
   final function = firstOfKind(children, SqlSyn.tableFunction);
-  if (function != null) return _lowerTableFunction(function, dialect);
   final query = firstOfKind(children, SqlSyn.query);
-  if (query != null) {
-    final subquery = lowerQuery(query, dialect);
-    return subquery == null
-        ? null
-        : SqlSubquery(subquery, _lowerTableAlias(children));
-  }
   final nested = firstOfKind(children, SqlSyn.relation);
-  if (nested != null) {
-    final relation = _lowerRelation(nested, dialect);
-    if (relation == null) return null;
-    final alias = _lowerTableAlias(children);
-    return alias == null ? relation : SqlAliasedRelation(relation, alias);
-  }
   final name = firstOfKind(children, SqlSyn.qualifiedName);
+  if (inline != null) {
+    base = _lowerInlineTable(inline, dialect);
+  } else if (function != null) {
+    base = _lowerTableFunction(function, dialect);
+  } else if (query != null) {
+    final subquery = lowerQuery(query, dialect);
+    base =
+        subquery == null
+            ? null
+            : SqlSubquery(subquery, _lowerTableAlias(children));
+  } else if (nested != null) {
+    final relation = _lowerRelation(nested, dialect);
+    if (relation != null) {
+      final alias = _lowerTableAlias(children);
+      base = alias == null ? relation : SqlAliasedRelation(relation, alias);
+    }
+  } else if (name != null) {
+    final lowered = _lowerName(name);
+    base =
+        lowered == null ? null : SqlTable(lowered, _lowerTableAlias(children));
+  }
+  if (base == null) return null;
+  final sampleNode = firstOfKind(children, SqlSyn.sample);
+  if (sampleNode == null) return base;
+  final sample = _lowerSample(sampleNode, dialect);
+  return sample == null ? null : SqlSampledRelation(base, sample);
+}
+
+SqlSample? _lowerSample(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final methodNode =
+      firstOfKind(children, SqlSyn.samplePercent) ??
+      firstOfKind(children, SqlSyn.sampleRows) ??
+      firstOfKind(children, SqlSyn.sampleBucket) ??
+      firstOfKind(children, SqlSyn.sampleBytes);
+  if (methodNode == null) return null;
+  final method = _lowerSampleMethod(methodNode, dialect);
+  if (method == null) return null;
+  final repeatable = firstOfKind(children, SqlSyn.sampleRepeatable);
+  final seedText =
+      repeatable == null
+          ? null
+          : firstTextOfKind(childrenOf(repeatable), SqlTok.number);
+  final seed = seedText == null ? null : int.tryParse(seedText);
+  if (repeatable != null && seed == null) return null;
+  final type =
+      hasKeyword(children, 'system')
+          ? SqlSampleType.system
+          : hasKeyword(children, 'bernoulli')
+          ? SqlSampleType.bernoulli
+          : null;
+  return SqlSample(method, type: type, seed: seed);
+}
+
+SqlSampleMethod? _lowerSampleMethod(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.samplePercent:
+      final text = firstTextOfKind(children, SqlTok.number);
+      final value = text == null ? null : double.tryParse(text);
+      if (value == null) return null;
+      final negative = children.any(
+        (child) => significantToken(child)?.kind == SqlTok.minus,
+      );
+      return SqlSamplePercent(
+        negative ? -value : value,
+        decimal: text!.contains('.'),
+      );
+    case SqlSyn.sampleRows:
+      final rows = _lowerFirstExpression(children, dialect);
+      return rows == null ? null : SqlSampleRows(rows);
+    case SqlSyn.sampleBucket:
+      final numbers = <int>[];
+      for (final child in children) {
+        final token = significantToken(child);
+        if (token == null || token.kind != SqlTok.number) continue;
+        final value = int.tryParse(token.text);
+        if (value != null) numbers.add(value);
+      }
+      if (numbers.length < 2) return null;
+      final onNode = firstOfKind(children, SqlSyn.sampleOn);
+      final on = onNode == null ? null : _lowerSampleOn(onNode);
+      if (onNode != null && on == null) return null;
+      return SqlSampleBucket(numbers[0], numbers[1], on: on);
+    case SqlSyn.sampleBytes:
+      final bytes = _lowerFirstExpression(children, dialect);
+      return bytes == null ? null : SqlSampleBytes(bytes);
+    default:
+      return null;
+  }
+}
+
+SqlSampleOn? _lowerSampleOn(SqlGreen node) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final name = nameNode == null ? null : _lowerName(nameNode);
   if (name == null) return null;
-  final lowered = _lowerName(name);
-  return lowered == null ? null : SqlTable(lowered, _lowerTableAlias(children));
+  return SqlSampleOn(
+    name,
+    function: children.any(
+      (child) => significantToken(child)?.kind == SqlTok.lparen,
+    ),
+  );
 }
 
 SqlJoin? _lowerJoin(SqlGreen node, SqlRelation left, SqlDialect dialect) {

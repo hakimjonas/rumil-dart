@@ -61,7 +61,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/kllquantiles.sql` | `binary-literal-function.sql` |
 | `core/src/test/resources/sql-tests/inputs/like-all.sql` | `like-all.sql` |
 | `core/src/test/resources/sql-tests/inputs/like-any.sql` | `like-any.sql` |
-| `core/src/test/resources/sql-tests/inputs/limit.sql` | `limit-cast.sql`, `limit-expression.sql`, `limit-negative.sql`, `limit-star.sql` |
+| `core/src/test/resources/sql-tests/inputs/limit.sql` | `limit-cast.sql`, `limit-expression.sql`, `limit-negative.sql`, `limit-star.sql`, `tablesample-negative-rows.sql` |
 | `core/src/test/resources/sql-tests/inputs/listagg.sql` | `listagg-basic.sql`, `listagg-desc.sql`, `listagg-distinct.sql`, `listagg-nulls-first.sql`, `listagg-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/literals.sql` | `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `interval-positive-day.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
 | `core/src/test/resources/sql-tests/inputs/misc-functions.sql` | `binary-literal-typeof.sql`, `interval-typeof.sql` |
@@ -74,7 +74,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/order-by-nulls-ordering.sql` | `order-by-nulls-last.sql`, `window-nulls-frame.sql` |
 | `core/src/test/resources/sql-tests/inputs/order-by.sql` | `order-by-expression.sql`, `order-by-grouped.sql`, `order-by-where.sql` |
 | `core/src/test/resources/sql-tests/inputs/percentiles.sql` | `percentiles-frame.sql`, `percentiles-over.sql`, `percentiles-within.sql` |
-| `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `dereference-paren-pipe.sql`, `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-pivot.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-unpivot-include-nulls.sql`, `pipe-unpivot.sql`, `pipe-where-extend.sql`, `window-pipe.sql` |
+| `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `dereference-paren-pipe.sql`, `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-pivot.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-unpivot-include-nulls.sql`, `pipe-unpivot.sql`, `pipe-where-extend.sql`, `tablesample-bucket-repeatable.sql`, `tablesample-chain.sql`, `tablesample-join-repeatable.sql`, `tablesample-negative-rows-pipe.sql`, `tablesample-percent-repeatable.sql`, `tablesample-rows-attribute.sql`, `tablesample-rows-repeatable.sql`, `window-pipe.sql` |
 | `core/src/test/resources/sql-tests/inputs/pivot.sql` | `pivot-aggregates.sql`, `pivot-basic.sql`, `pivot-struct-values.sql`, `pivot-tuple.sql`, `pivot-value-aliases.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/aggregates_part2.sql` | `lateral-view-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/boolean.sql` | `predicate-is-not-false.sql`, `predicate-is-true.sql` |

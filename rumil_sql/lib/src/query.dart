@@ -185,6 +185,7 @@ final class SqlGrammar {
       _pipeDropRight |
       _pipeAliasRight |
       whereClause |
+      sample |
       joinRelation |
       _pipePivotRight |
       _pipeUnpivotRight |
@@ -671,6 +672,62 @@ final class SqlGrammar {
     return null;
   }
 
+  /// The builder's checks for a `TABLESAMPLE` clause.
+  String? _validateSample(SqlGreen green) {
+    final children = _greenChildren(green);
+    final system = _hasWord(children, 'system');
+    final type =
+        system
+            ? SqlSampleType.system
+            : _hasWord(children, 'bernoulli')
+            ? SqlSampleType.bernoulli
+            : null;
+    final method =
+        _firstGreenOfKind(children, SqlSyn.samplePercent) ??
+        _firstGreenOfKind(children, SqlSyn.sampleRows) ??
+        _firstGreenOfKind(children, SqlSyn.sampleBucket) ??
+        _firstGreenOfKind(children, SqlSyn.sampleBytes);
+    if (method == null) return 'TABLESAMPLE requires a sampling method';
+    if (type == SqlSampleType.system &&
+        _firstGreenOfKind(children, SqlSyn.sampleRepeatable) != null) {
+      return 'SYSTEM TABLESAMPLE does not support REPEATABLE';
+    }
+    switch (_greenKind(method)) {
+      case SqlSyn.samplePercent:
+        final value = _samplePercentValueOf(method);
+        if (value == null) return 'invalid TABLESAMPLE percentage';
+        if (!_sampleFraction(value / 100.0)) {
+          return 'sampling fraction must be on [0, 1]';
+        }
+      case SqlSyn.sampleRows:
+        if (type == SqlSampleType.system) {
+          return 'SYSTEM TABLESAMPLE does not support ROWS';
+        }
+      case SqlSyn.sampleBucket:
+        if (type == SqlSampleType.system) {
+          return 'SYSTEM TABLESAMPLE does not support BUCKET';
+        }
+        if (_firstGreenOfKind(_greenChildren(method), SqlSyn.sampleOn) !=
+            null) {
+          return 'BUCKET ... ON is not supported';
+        }
+        final numbers = _sampleIntegers(method);
+        if (numbers.length < 2) return 'invalid TABLESAMPLE bucket';
+        final denominator = numbers[1];
+        if (denominator == 0 || !_sampleFraction(numbers[0] / denominator)) {
+          return 'sampling fraction must be on [0, 1]';
+        }
+      case SqlSyn.sampleBytes:
+        if (type == SqlSampleType.system) {
+          return 'SYSTEM TABLESAMPLE does not support BYTES';
+        }
+        return 'byte-length TABLESAMPLE is not supported';
+      default:
+        return 'invalid TABLESAMPLE method';
+    }
+    return null;
+  }
+
   /// A SELECT body, without the query-level organization.
   late final SqlGreenParser selectBody = sqlNode(SqlSyn.statement, [
     singlePart(selectClause),
@@ -828,6 +885,112 @@ final class SqlGrammar {
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
+  /// `TABLESAMPLE [(SYSTEM | BERNOULLI)] (method) [REPEATABLE (seed)]`.
+  ///
+  /// The builder's checks run at parse time: a method is required, `SYSTEM`
+  /// rejects `REPEATABLE` and the `ROWS`/`BUCKET`/byte methods, the sampling
+  /// fraction is on [0, 1], and the bucket `ON` and byte-length forms are
+  /// rejected.
+  late final SqlGreenParser sample = sqlNode(SqlSyn.sample, [
+    singlePart(_keyword('tablesample')),
+    optionalPart(_keyword('system') | _keyword('bernoulli')),
+    singlePart(symbolToken('(')),
+    optionalPart(_sampleMethod),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalPart(_sampleRepeatable),
+  ]).flatMap((green) => _validated(green, _validateSample(green)));
+
+  /// `[MINUS] number PERCENT`, `expression ROWS`, `BUCKET ...`, or bytes.
+  late final SqlGreenParser _sampleMethod =
+      _sampleBucket | _samplePercent | _sampleRows | _sampleBytes;
+
+  late final SqlGreenParser _samplePercent = sqlNode(SqlSyn.samplePercent, [
+    optionalPart(symbolToken('-')),
+    singlePart(_samplePercentValue),
+    singlePart(_keyword('percent')),
+  ]);
+
+  late final SqlGreenParser _sampleRows = sqlNode(SqlSyn.sampleRows, [
+    singlePart(defer<ParseError, SqlGreen>(() => expressions.expression)),
+    singlePart(_keyword('rows')),
+  ]);
+
+  late final SqlGreenParser _sampleBucket = sqlNode(SqlSyn.sampleBucket, [
+    singlePart(_keyword('bucket')),
+    singlePart(_sampleInteger),
+    singlePart(_keyword('out')),
+    singlePart(_keyword('of')),
+    singlePart(_sampleInteger),
+    optionalPart(_sampleOn),
+  ]);
+
+  /// `ON column` or `ON function()`.
+  late final SqlGreenParser _sampleOn =
+      sqlNode(SqlSyn.sampleOn, [
+        singlePart(_keyword('on')),
+        singlePart(expressions.qualifiedNameParser),
+        singlePart(symbolToken('(')),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.sampleOn, [
+        singlePart(_keyword('on')),
+        singlePart(expressions.identifierNameParser),
+      ]);
+
+  late final SqlGreenParser _sampleBytes = sqlNode(SqlSyn.sampleBytes, [
+    singlePart(defer<ParseError, SqlGreen>(() => expressions.expression)),
+  ]);
+
+  late final SqlGreenParser _sampleRepeatable =
+      sqlNode(SqlSyn.sampleRepeatable, [
+        singlePart(_keyword('repeatable')),
+        singlePart(symbolToken('(')),
+        singlePart(_sampleInteger),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  /// An unsigned integer: `INTEGER_VALUE`.
+  late final SqlGreenParser _sampleInteger = numberToken().flatMap((green) {
+    final text = significantText(green) ?? '';
+    return RegExp(r'^[0-9]+$').hasMatch(text)
+        ? succeed<ParseError, SqlGreen>(green)
+        : failure<ParseError, SqlGreen>(
+          CustomError('sample integer', Location.zero),
+        ).expect('integer');
+  });
+
+  /// An integer or a decimal with a dot: `integerValue | DECIMAL_VALUE`.
+  late final SqlGreenParser _samplePercentValue = numberToken().flatMap((
+    green,
+  ) {
+    final text = significantText(green) ?? '';
+    final ok = RegExp(r'^(?:[0-9]+|[0-9]+\.[0-9]*|\.[0-9]+)$').hasMatch(text);
+    return ok
+        ? succeed<ParseError, SqlGreen>(green)
+        : failure<ParseError, SqlGreen>(
+          CustomError('sample percentage', Location.zero),
+        ).expect('percentage');
+  });
+
+  /// A `TABLESAMPLE (` after the relation commits to the sample clause, so a
+  /// malformed method fails the relation instead of becoming an alias whose
+  /// column list happens to parse.
+  late final Parser<ParseError, List<SqlGreen>> _samplePart = _sampleFollows
+      .flatMap(
+        (follows) =>
+            follows
+                ? singlePart(sample)
+                : succeed<ParseError, List<SqlGreen>>(const <SqlGreen>[]),
+      );
+
+  late final Parser<ParseError, bool> _sampleFollows =
+      _keyword('tablesample')
+          .zip((_keyword('system') | _keyword('bernoulli')).optional)
+          .thenSkip(symbolToken('('))
+          .lookAhead
+          .map((_) => true) |
+      succeed<ParseError, bool>(false);
+
   /// One or more relations separated by commas.
   late final SqlGreenParser relationList = sqlNode(SqlSyn.relationList, [
     singlePart(relation),
@@ -868,6 +1031,7 @@ final class SqlGrammar {
     singlePart(symbolToken('(')),
     singlePart(defer(() => query)),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    _samplePart,
     optionalPart(tableAliasParser),
   ]);
 
@@ -876,11 +1040,13 @@ final class SqlGrammar {
         singlePart(symbolToken('(')),
         singlePart(defer(() => relation)),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        _samplePart,
         optionalPart(tableAliasParser),
       ]);
 
   late final SqlGreenParser _tablePrimary = sqlNode(SqlSyn.relationPrimary, [
     singlePart(expressions.qualifiedNameParser),
+    _samplePart,
     optionalPart(tableAliasParser),
   ]);
 
@@ -1745,6 +1911,46 @@ String? _validateNearestJoin({
     return 'NEAREST BY count must be between 1 and 100000';
   }
   return null;
+}
+
+const double _sampleEpsilon = 1e-6;
+
+bool _sampleFraction(double fraction) =>
+    fraction >= -_sampleEpsilon && fraction <= 1 + _sampleEpsilon;
+
+bool _hasWord(List<SqlGreen> nodes, String word) {
+  for (final node in nodes) {
+    final token = significantToken(node);
+    if (token != null &&
+        token.kind == SqlTok.keyword &&
+        token.text.toLowerCase() == word) {
+      return true;
+    }
+  }
+  return false;
+}
+
+double? _samplePercentValueOf(SqlGreen method) {
+  final children = _greenChildren(method);
+  final text = firstTextOfKind(children, SqlTok.number);
+  if (text == null) return null;
+  final value = double.tryParse(text);
+  if (value == null) return null;
+  final negative = children.any(
+    (child) => significantToken(child)?.kind == SqlTok.minus,
+  );
+  return negative ? -value : value;
+}
+
+List<int> _sampleIntegers(SqlGreen method) {
+  final numbers = <int>[];
+  for (final child in _greenChildren(method)) {
+    final token = significantToken(child);
+    if (token == null || token.kind != SqlTok.number) continue;
+    final value = int.tryParse(token.text);
+    if (value != null) numbers.add(value);
+  }
+  return numbers;
 }
 
 SqlSyn? _greenKind(SqlGreen green) =>
