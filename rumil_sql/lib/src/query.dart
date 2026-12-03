@@ -63,10 +63,40 @@ final class SqlGrammar {
     ),
   ]);
 
-  /// A query: a query body and the query-level organization.
+  /// A query: an optional CTE prefix, a query body, and the query-level
+  /// organization.
   late final SqlGreenParser query = sqlNode(SqlSyn.query, [
+    optionalPart(ctes),
     singlePart(queryBody),
     singlePart(queryOrganization),
+  ]);
+
+  /// `WITH name [(columns)] AS? (query), ...`
+  ///
+  /// Recursive CTEs are rejected rather than half-parsed.
+  late final SqlGreenParser ctes = sqlNode(SqlSyn.ctes, [
+    singlePart(_keyword('with')),
+    optionalPart(_keyword('recursive')),
+    singlePart(_namedQuery),
+    manyParts(pairParts(symbolToken(','), _namedQuery)),
+  ]).flatMap((green) => _validated(green, _validateCtes(green)));
+
+  /// `name [(columns)] [MAX RECURSION LEVEL n] AS? (query)`
+  late final SqlGreenParser _namedQuery = sqlNode(SqlSyn.namedQuery, [
+    singlePart(expressions.identifierNameParser),
+    optionalPart(columnList),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('max')),
+        singlePart(_keyword('recursion')),
+        singlePart(_keyword('level')),
+        singlePart(numberToken()),
+      ]),
+    ),
+    optionalPart(_keyword('as')),
+    singlePart(symbolToken('(')),
+    singlePart(defer<ParseError, SqlGreen>(() => query)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
   /// The query body: set operations and pipe operators over query primaries.
@@ -1364,6 +1394,36 @@ int _identifierCount(SqlGreen green) {
 
   walk(green);
   return count;
+}
+
+String? _validateCtes(SqlGreen green) {
+  final children = childrenOf(green);
+  if (hasKeyword(children, 'recursive')) {
+    return 'recursive CTEs are not supported';
+  }
+  final seen = <String>{};
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.namedQuery) continue;
+    final namedChildren = childrenOf(child);
+    if (hasKeyword(namedChildren, 'max')) {
+      return 'MAX RECURSION LEVEL requires RECURSIVE';
+    }
+    final name = _cteName(child);
+    if (name == null) return 'invalid CTE name';
+    if (!seen.add(name.toLowerCase())) {
+      return 'duplicate CTE name "$name"';
+    }
+  }
+  return null;
+}
+
+String? _cteName(SqlGreen namedQuery) {
+  final nameNode = firstOfKind(childrenOf(namedQuery), SqlSyn.identifierName);
+  if (nameNode == null) return null;
+  final identifier = firstTextOfKind(childrenOf(nameNode), SqlTok.identifier);
+  if (identifier != null) return decodeIdentifier(identifier);
+  final string = firstTextOfKind(childrenOf(nameNode), SqlTok.string);
+  return string == null ? null : decodeIdentifier(decodeStringLiteral(string));
 }
 
 bool _containsKeyword(SqlGreen green, String word) {

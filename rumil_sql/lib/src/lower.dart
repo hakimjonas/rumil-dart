@@ -102,18 +102,57 @@ SqlQuery? lowerDocument(SqlGreen document, SqlDialect dialect) {
 /// Lower a `query` node: a body plus the query-level organization.
 SqlQuery? lowerQuery(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
-  final bodyNode = children.isEmpty ? null : children.first;
+  SqlGreen? bodyNode;
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == SqlSyn.ctes || kind == SqlSyn.queryOrganization) continue;
+    bodyNode = child;
+    break;
+  }
   final body = bodyNode == null ? null : _lowerQueryBody(bodyNode, dialect);
   if (body == null) return null;
+  final ctesNode = firstOfKind(children, SqlSyn.ctes);
+  final ctes = ctesNode == null ? null : _lowerCtes(ctesNode, dialect);
+  if (ctesNode != null && ctes == null) return null;
+  final fullBody = ctes == null ? body : SqlWith(ctes, body);
   final organization = firstOfKind(children, SqlSyn.queryOrganization);
   final organizationChildren =
       organization == null ? const <SqlGreen>[] : childrenOf(organization);
   return SqlQuery(
-    body: body,
+    body: fullBody,
     dialect: dialect,
     orderBy: _lowerSortKeys(organizationChildren, dialect),
     limit: _lowerLimit(organizationChildren, dialect),
     offset: _lowerOffset(organizationChildren, dialect),
+  );
+}
+
+List<SqlCte>? _lowerCtes(SqlGreen node, SqlDialect dialect) {
+  final ctes = <SqlCte>[];
+  for (final child in childrenOf(node)) {
+    if (syntaxKindOf(child) != SqlSyn.namedQuery) continue;
+    final cte = _lowerCte(child, dialect);
+    if (cte == null) return null;
+    ctes.add(cte);
+  }
+  return ctes.isEmpty ? null : ctes;
+}
+
+SqlCte? _lowerCte(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.identifierName);
+  final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+  if (name == null || query == null) return null;
+  final maxText = firstTextOfKind(children, SqlTok.number);
+  final maxRecursion = maxText == null ? null : int.tryParse(maxText);
+  if (maxText != null && maxRecursion == null) return null;
+  return SqlCte(
+    name,
+    query,
+    columns: _lowerColumnNames(firstOfKind(children, SqlSyn.columnList)),
+    maxRecursionLevel: maxRecursion,
   );
 }
 

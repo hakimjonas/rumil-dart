@@ -45,7 +45,10 @@ void main() {
         if (body is SqlSelect) {
           expect(body.items, isNotEmpty);
         } else {
-          expect(body, anyOf(isA<SqlSetOperation>(), isA<SqlPipe>()));
+          expect(
+            body,
+            anyOf(isA<SqlSetOperation>(), isA<SqlPipe>(), isA<SqlWith>()),
+          );
         }
         expect(
           source.startsWith('-- Source: '),

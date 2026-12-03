@@ -28,6 +28,8 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/comparator.sql` | `binary-literal-compare.sql` |
 | `core/src/test/resources/sql-tests/inputs/conditional-functions.sql` | `case-searched.sql` |
 | `core/src/test/resources/sql-tests/inputs/count.sql` | `count-distinct-args.sql`, `count-distinct-decimal.sql`, `count-distinct-multi.sql`, `count-empty-args.sql` |
+| `core/src/test/resources/sql-tests/inputs/cte-nested.sql` | `cte-column-alias-shadow.sql`, `cte-from-subquery.sql`, `cte-in-subquery.sql`, `cte-nested-definition.sql`, `cte-nested-shadow.sql`, `cte-scalar-subquery.sql` |
+| `core/src/test/resources/sql-tests/inputs/cte.sql` | `cte-exists-shadow.sql`, `cte-scalar-self-reference.sql`, `cte-self-reference.sql` |
 | `core/src/test/resources/sql-tests/inputs/cross-join.sql` | `join-cross.sql`, `join-parenthesized.sql` |
 | `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
 | `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
@@ -86,6 +88,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/struct.sql` | `struct-aliases.sql`, `struct-append-column.sql`, `struct-dereference-alias.sql`, `struct-lca-from-group-by.sql`, `struct-lca-from.sql`, `struct-lca-group-by.sql`, `struct-lca.sql`, `struct-max-group-by.sql`, `struct-prepend-column.sql` |
 | `core/src/test/resources/sql-tests/inputs/string-functions.sql` | `binary-literal-nested.sql`, `position-function.sql`, `substr-from-5.sql`, `substr-from-for.sql`, `substr-from-negative.sql`, `substring-from-5.sql`, `substring-from-for-1.sql`, `substring-from-negative.sql`, `trim-both-x-short.sql`, `trim-both-xyz.sql`, `trim-leading-xy.sql`, `trim-leading-xyz-both.sql`, `trim-leading-xyz.sql`, `trim-trailing-xy.sql`, `trim-trailing-xyz-both.sql`, `trim-trailing-xyz.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-count-bug.sql` | `subquery-exists-select.sql`, `subquery-exists.sql`, `subquery-not-exists.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-cte.sql` | `cte-exists-join.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-in-join-condition.sql` | `subquery-exists-join.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-count-bug.sql` | `subquery-in-expression.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-null-semantics.sql` | `subquery-in-select.sql` |
@@ -115,7 +118,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-388 files, 96 upstream sources.
+398 files, 99 upstream sources.
 
 ## Exclusions
 

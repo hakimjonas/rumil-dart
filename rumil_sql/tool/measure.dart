@@ -77,6 +77,15 @@ int astNodes(Object? value, [Set<Object>? seen]) {
         (value.notNull ? 1 : 0) +
         (value.comment == null ? 0 : 1);
   }
+  if (value is SqlWith) {
+    return 1 + astNodes(value.ctes) + astNodes(value.body);
+  }
+  if (value is SqlCte) {
+    return 1 +
+        value.columns.length +
+        astNodes(value.query) +
+        (value.maxRecursionLevel == null ? 0 : 1);
+  }
   if (value is SqlQuery) {
     return 1 +
         astNodes(value.body) +

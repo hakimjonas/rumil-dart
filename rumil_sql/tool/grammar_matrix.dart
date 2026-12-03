@@ -126,6 +126,8 @@ const Map<String, int> _implementedAlternatives = {
   'errorCapturingNot': 2,
   'valueExpression': 9,
   'shiftOperator': 3,
+  'ctes': 1,
+  'namedQuery': 1,
   'primaryExpression': 24,
   'literalType': 8,
   'constant': 6,
@@ -252,6 +254,8 @@ const Map<String, List<String>> _testKeywords = {
   'errorCapturingNot': ['NOT', '!'],
   'valueExpression': ['+', '||'],
   'shiftOperator': ['<<', '>>'],
+  'ctes': ['WITH'],
+  'namedQuery': ['WITH'],
   'primaryExpression': [
     'CAST',
     'CASE',

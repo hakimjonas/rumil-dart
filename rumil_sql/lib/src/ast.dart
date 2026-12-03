@@ -2002,6 +2002,49 @@ final class SqlOffset {
   String toString() => 'SqlOffset($expression)';
 }
 
+/// One `name [(columns)] AS (query)` definition in a `WITH` prefix.
+final class SqlCte {
+  /// The decoded CTE name.
+  final String name;
+
+  /// The decoded column aliases, or empty.
+  final List<String> columns;
+
+  /// The CTE query.
+  final SqlQuery query;
+
+  /// The optional `MAX RECURSION LEVEL` value.
+  final int? maxRecursionLevel;
+
+  /// Creates a CTE definition.
+  const SqlCte(
+    this.name,
+    this.query, {
+    this.columns = const [],
+    this.maxRecursionLevel,
+  });
+
+  @override
+  String toString() =>
+      'SqlCte($name, columns: $columns, '
+      'maxRecursionLevel: $maxRecursionLevel, $query)';
+}
+
+/// A query with a non-recursive `WITH` prefix.
+final class SqlWith extends SqlQueryBody {
+  /// The CTE definitions, in source order.
+  final List<SqlCte> ctes;
+
+  /// The query body after the prefix.
+  final SqlQueryBody body;
+
+  /// Creates a with query.
+  const SqlWith(this.ctes, this.body);
+
+  @override
+  String toString() => 'SqlWith($ctes, $body)';
+}
+
 /// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.
 final class SqlQuery {
   /// The query body.

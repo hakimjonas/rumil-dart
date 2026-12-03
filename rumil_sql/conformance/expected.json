@@ -13,17 +13,17 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 12009,
-        "partial": 362,
+        "success": 12053,
+        "partial": 318,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
       },
       "with": {
         "total": 272,
-        "success": 0,
-        "partial": 0,
-        "failure": 272,
+        "success": 140,
+        "partial": 3,
+        "failure": 129,
         "skipped": 0,
         "roundTripFailures": 0
       },
@@ -70,9 +70,9 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12009,
-      "partial": 362,
-      "failure": 276,
+      "success": 12193,
+      "partial": 321,
+      "failure": 133,
       "skipped": 0,
       "roundTripFailures": 0
     },
@@ -82,19 +82,19 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 362,
+      "total": 321,
       "top": [
         {
           "boundary": "skipped region",
           "count": 124
         },
         {
-          "boundary": "end of input",
-          "count": 86
+          "boundary": ")",
+          "count": 42
         },
         {
-          "boundary": ")",
-          "count": 39
+          "boundary": "end of input",
+          "count": 42
         },
         {
           "boundary": "using",
@@ -128,7 +128,7 @@
       "other": 24
     },
     "partialReasons": {
-      "total": 362,
+      "total": 321,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -137,14 +137,6 @@
         {
           "label": "selectItem: expression",
           "count": 79
-        },
-        {
-          "label": "relation: )",
-          "count": 39
-        },
-        {
-          "label": "selectItem: )",
-          "count": 34
         },
         {
           "label": "statement: expression",
@@ -159,8 +151,16 @@
           "count": 28
         },
         {
+          "label": "selectItem: )",
+          "count": 18
+        },
+        {
           "label": "functionCall: )",
-          "count": 13
+          "count": 15
+        },
+        {
+          "label": "relation: )",
+          "count": 12
         },
         {
           "label": "groupByClause: expression",
@@ -192,19 +192,19 @@
         }
       ],
       "other": 3,
-      "endOfInputTotal": 86,
+      "endOfInputTotal": 42,
       "endOfInputByConstruct": [
         {
-          "construct": "relation",
-          "count": 39
+          "construct": "selectItem",
+          "count": 18
         },
         {
-          "construct": "selectItem",
-          "count": 34
+          "construct": "relation",
+          "count": 12
         },
         {
           "construct": "functionCall",
-          "count": 9
+          "count": 8
         },
         {
           "construct": "caseExpr",
@@ -225,15 +225,11 @@
       ]
     },
     "partialCauses": {
-      "total": 362,
+      "total": 321,
       "top": [
         {
           "cause": "interval",
           "count": 58
-        },
-        {
-          "cause": "subquery",
-          "count": 53
         },
         {
           "cause": "typed literal",
@@ -260,6 +256,10 @@
           "count": 12
         },
         {
+          "cause": "subquery",
+          "count": 9
+        },
+        {
           "cause": "distribute/sort/cluster by",
           "count": 7
         },
@@ -280,23 +280,19 @@
           "count": 6
         },
         {
-          "cause": "adjacent strings",
-          "count": 5
+          "cause": "parenthesized",
+          "count": 6
         },
         {
-          "cause": "number",
+          "cause": "adjacent strings",
           "count": 5
         }
       ],
-      "other": 80
+      "other": 82
     },
     "endOfInputByCause": {
-      "total": 86,
+      "total": 42,
       "byCause": [
-        {
-          "cause": "subquery",
-          "count": 48
-        },
         {
           "cause": "inline table",
           "count": 8
@@ -304,6 +300,10 @@
         {
           "cause": "identifier d",
           "count": 6
+        },
+        {
+          "cause": "subquery",
+          "count": 4
         },
         {
           "cause": "transform",
@@ -356,11 +356,11 @@
       ]
     },
     "failureCauses": {
-      "total": 276,
+      "total": 133,
       "byKeyword": [
         {
           "keyword": "CTE",
-          "count": 272
+          "count": 129
         },
         {
           "keyword": "select",
@@ -588,21 +588,21 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 12007,
+        "trueAccept": 12051,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 149,
-        "parity": 0.9879527813712807
+        "falseReject": 105,
+        "parity": 0.9915103492884865
       },
       "with": {
         "total": 272,
         "sparkAccepted": 268,
         "sparkRejected": 4,
-        "trueAccept": 0,
+        "trueAccept": 140,
         "trueReject": 4,
         "falseAccept": 0,
-        "falseReject": 268,
-        "parity": 0.014705882352941176
+        "falseReject": 128,
+        "parity": 0.5294117647058824
       },
       "ddl": {
         "total": 2079,
@@ -659,11 +659,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12007,
+      "trueAccept": 12191,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4265,
-      "parity": 0.7422026112185687
+      "falseReject": 4081,
+      "parity": 0.7533244680851063
     },
     "composition": {
       "accepted": {
@@ -920,22 +920,6 @@
         "ours": "reject"
       },
       {
-        "file": "collations-aliases.sql",
-        "index": 20,
-        "class": "with",
-        "statement": "\n\n-- Implicit alias in CTE output\nwith cte as (\n  select concat_ws(' ', utf8_lcase, utf8_lcase) from t1\n)\nselect * from cte",
-        "spark": "Hello, world! Nice day. Hello, world! Nice day.",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-aliases.sql",
-        "index": 23,
-        "class": "select",
-        "statement": "\n\n-- Scalar subquery with CTE with implicit alias\nselect (\n  with cte as (\n    select concat_ws(' ', utf8_lcase, utf8_lcase) from t1\n  )\n  select * from cte limit 1\n)",
-        "spark": "Something else. Nothing here. Something else. Nothing here.",
-        "ours": "reject"
-      },
-      {
         "file": "collations-basic.sql",
         "index": 7,
         "class": "describe",
@@ -1016,67 +1000,83 @@
         "ours": "reject"
       },
       {
-        "file": "cte-nested.sql",
-        "index": 0,
-        "class": "with",
-        "statement": "-- CTE in CTE definition\nWITH t as (\n  WITH t2 AS (SELECT 1)\n  SELECT * FROM t2\n)\nSELECT * FROM t",
-        "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-nested.sql",
+        "file": "cte-recursion.sql",
         "index": 1,
-        "class": "select",
-        "statement": "\n\n-- CTE in subquery\nSELECT max(c) FROM (\n  WITH t(c) AS (SELECT 1)\n  SELECT * FROM t\n)",
-        "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-nested.sql",
-        "index": 2,
-        "class": "select",
-        "statement": "\n\n-- CTE in subquery expression\nSELECT (\n  WITH t AS (SELECT 1)\n  SELECT * FROM t\n)",
-        "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-nested.sql",
-        "index": 3,
-        "class": "select",
-        "statement": "\n\n-- un-referenced CTE in subquery expression: outer reference in CTE relation\nSELECT (\n  WITH unreferenced AS (SELECT id)\n  SELECT 1\n) FROM range(1)",
-        "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-nested.sql",
-        "index": 4,
-        "class": "select",
-        "statement": "\n\n-- un-referenced CTE in subquery expression: outer reference in CTE main query\nSELECT (\n  WITH unreferenced AS (SELECT 1)\n  SELECT id\n) FROM range(1)",
+        "class": "with",
+        "statement": "\n\n-- basic recursion\nWITH RECURSIVE r AS (\n  SELECT 0 AS level\n  UNION ALL\n  SELECT level + 1 FROM r WHERE level < 9\n)\nSELECT * FROM r",
         "spark": "0",
         "ours": "reject"
       },
       {
-        "file": "cte-nested.sql",
-        "index": 5,
-        "class": "select",
-        "statement": "\n\n-- Make sure CTE in subquery is scoped to that subquery rather than global\n-- the 2nd half of the union should fail because the cte is scoped to the first half\nSELECT * FROM\n  (\n   WITH cte AS (SELE…",
-        "spark": "org.apache.spark.sql.catalyst.ExtendedAnalysisException",
+        "file": "cte-recursion.sql",
+        "index": 2,
+        "class": "with",
+        "statement": "\n\n-- basic recursion with subquery column alias\nWITH RECURSIVE r(level) AS (\n  VALUES 0\n  UNION ALL\n  SELECT level + 1 FROM r WHERE level < 9\n)\nSELECT * FROM r",
+        "spark": "0",
         "ours": "reject"
       },
       {
-        "file": "cte-nested.sql",
+        "file": "cte-recursion.sql",
+        "index": 3,
+        "class": "with",
+        "statement": "\n\n-- using string column in recursion\nWITH RECURSIVE r(c) AS (\n  SELECT 'a'\n  UNION ALL\n  SELECT c || char(ascii(substr(c, -1)) + 1) FROM r WHERE LENGTH(c) < 10\n)\nSELECT * FROM r",
+        "spark": "a",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-recursion.sql",
+        "index": 4,
+        "class": "with",
+        "statement": "\n\n-- unlimited recursion fails at spark.sql.cteRecursionLevelLimit level\nWITH RECURSIVE r(level) AS (\n  VALUES 0\n  UNION ALL\n  SELECT level + 1 FROM r\n)\nSELECT * FROM r",
+        "spark": "org.apache.spark.SparkException",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-recursion.sql",
         "index": 6,
         "class": "with",
-        "statement": "\n\n-- CTE in CTE definition shadows outer\nWITH\n  t AS (SELECT 1),\n  t2 AS (\n    WITH t AS (SELECT 2)\n    SELECT * FROM t\n  )\nSELECT * FROM t2",
-        "spark": "2",
+        "statement": "\n\nWITH RECURSIVE t(n) AS (\n    SELECT 1\n    UNION ALL\n    SELECT next FROM t LEFT JOIN ZeroAndOne ON n = current\n)\nSELECT * FROM t",
+        "spark": "org.apache.spark.SparkException",
         "ours": "reject"
       },
       {
-        "file": "cte-nested.sql",
-        "index": 7,
+        "file": "cte-recursion.sql",
+        "index": 8,
         "class": "with",
-        "statement": "\n\n-- CTE in CTE definition shadows outer 2\nWITH\n  t(c) AS (SELECT 1),\n  t2 AS (\n    SELECT (\n      SELECT max(c) FROM (\n        WITH t(c) AS (SELECT 2)\n        SELECT * FROM t\n      )\n    )\n  )\nSELECT…",
-        "spark": "2",
+        "statement": "\n\n-- limited recursion doesn't fail at spark.sql.cteRecursionLevelLimit by setting MAX RECURSION LEVEL\nWITH RECURSIVE r(level) MAX RECURSION LEVEL 35 AS (\n  VALUES 0\n  UNION ALL\n  SELECT level + 1 FRO…",
+        "spark": "0",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-recursion.sql",
+        "index": 10,
+        "class": "with",
+        "statement": "\n\n-- limited recursion fails at spark.sql.cteRecursionLevelLimit level because it is too low\nWITH RECURSIVE r(level) AS (\n  VALUES 0\n  UNION ALL\n  SELECT level + 1 FROM r WHERE level < 150\n)\nSELECT * …",
+        "spark": "org.apache.spark.SparkException",
+        "ours": "reject"
+      },
+      {
+        "file": "describe-query.sql",
+        "index": 10,
+        "class": "describe",
+        "statement": "\nDESCRIBE QUERY WITH s AS (SELECT * from desc_temp1) SELECT * FROM s",
+        "spark": "key                 \tint                 \tcolumn_comment",
+        "ours": "reject"
+      },
+      {
+        "file": "describe-query.sql",
+        "index": 11,
+        "class": "describe",
+        "statement": "\nDESCRIBE SELECT * FROM (FROM desc_temp2 select * select *)",
+        "spark": "key                 \tint",
+        "ours": "reject"
+      },
+      {
+        "file": "describe.sql",
+        "index": 6,
+        "class": "describe",
+        "statement": "\n\nDESCRIBE t",
+        "spark": "a                   \tstring",
         "ours": "reject"
       }
     ],
@@ -1102,61 +1102,61 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 92,
+        "tested": 94,
         "implemented": 3,
         "partial": 15,
-        "missing": 174,
+        "missing": 172,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 82,
+          "tested": 84,
           "implemented": 2,
           "partial": 14,
-          "missing": 48
+          "missing": 46
         },
         "with": {
           "rules": 20,
-          "tested": 8,
+          "tested": 10,
           "implemented": 1,
           "partial": 3,
-          "missing": 8
+          "missing": 6
         },
         "ddl": {
           "rules": 200,
-          "tested": 83,
+          "tested": 85,
           "implemented": 2,
           "partial": 14,
-          "missing": 101
+          "missing": 99
         },
         "dml": {
           "rules": 164,
-          "tested": 82,
+          "tested": 84,
           "implemented": 2,
           "partial": 14,
-          "missing": 66
+          "missing": 64
         },
         "set": {
           "rules": 146,
-          "tested": 82,
+          "tested": 84,
           "implemented": 2,
           "partial": 14,
-          "missing": 48
+          "missing": 46
         },
         "describe": {
           "rules": 150,
-          "tested": 82,
+          "tested": 84,
           "implemented": 2,
           "partial": 14,
-          "missing": 52
+          "missing": 50
         },
         "other": {
           "rules": 250,
-          "tested": 84,
+          "tested": 86,
           "implemented": 3,
           "partial": 15,
-          "missing": 148
+          "missing": 146
         }
       }
     },
@@ -1165,8 +1165,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 295,
-        "implemented": 184,
+        "tested": 296,
+        "implemented": 183,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

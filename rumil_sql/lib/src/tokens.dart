@@ -330,6 +330,12 @@ enum SqlSyn {
   /// `ORDER BY ...` or `SORT BY ...` on a table argument.
   tableArgumentOrderBy,
 
+  /// `WITH name AS (query), ...` before a query.
+  ctes,
+
+  /// One `name [(columns)] AS (query)` CTE definition.
+  namedQuery,
+
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 

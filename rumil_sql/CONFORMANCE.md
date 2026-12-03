@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12007 | 212 | 0 | 149 | 98.80% |
-| with | 272 | 268 | 4 | 0 | 4 | 0 | 268 | 1.47% |
+| select | 12368 | 12156 | 212 | 12051 | 212 | 0 | 105 | 99.15% |
+| with | 272 | 268 | 4 | 140 | 4 | 0 | 128 | 52.94% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 12007 | 272 | 0 | 4265 | 74.22% |
+| total | 16544 | 16272 | 272 | 12191 | 272 | 0 | 4081 | 75.33% |
 
-SELECT acceptance is 12,007 of 12,368 (97.1%) and parity is 98.80%. The query
-class (SELECT and WITH) is 12,007 true accepts and 216 true rejects of 12,640,
-a parity of 96.70%; WITH contributes 4 true rejects and 268 false rejects. The
-overall parity is 74.22% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,051 of 12,368 (97.4%) and parity is 99.15%. The query
+class (SELECT and WITH) is 12,191 true accepts and 216 true rejects of 12,640,
+a parity of 97.05%; WITH contributes 4 true rejects and 128 false rejects. The
+overall parity is 75.33% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1070,28 +1070,30 @@ parser status does not move.
 
 ## False rejects
 
-The parser rejects 4,265 statements that Spark's parser accepts: 149 SELECT,
-268 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
+The parser rejects 4,081 statements that Spark's parser accepts: 105 SELECT,
+128 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `subquery` | 50 | `collations-aliases.sql:23` |
+| `subquery` | 6 | `collations-aliases.sql:23` |
 | `transform` | 20 | `transform.sql:3` |
 | `inline table` | 10 | `identifier-clause.sql:23` |
 | `join` | 10 | `transform.sql:4` |
 | `tablesample` | 8 | `limit.sql:6` |
 | `predicate` | 2 | `selectExcept.sql:35` |
 | other | 49 | |
-| total | 149 | |
+| total | 105 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
-overlap. Subqueries are the largest single cause (50), followed by transform
-(20). The 10 `join` statements are `TRANSFORM ... USING` forms, not nearest
-joins. The `fromClause`, `literal`, `identifier placing`, `struct`, `case`,
-`nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
+overlap. The 128 WITH false rejects are 121 recursive CTEs plus 7 non-recursive
+statements outside the CTE grammar: a multi-INSERT DML body, four dynamic
+`IDENTIFIER(...)` function/table forms, a `FROM`-pipe body, and a `TRANSFORM ...
+USING` body. The 10 `join` statements are `TRANSFORM ... USING` forms, not
+nearest joins. The `fromClause`, `literal`, `identifier placing`, `struct`,
+`case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
 the special string forms, `STRUCT(...)` constructor, simple `CASE`,
 `IGNORE`/`RESPECT NULLS` suffix, shift operators, table-function arguments,
@@ -1161,26 +1163,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 92 |
+| Tested | 94 |
 | Implemented, untested | 3 |
 | Partial | 15 |
-| Missing | 174 |
+| Missing | 172 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 82 | 2 | 14 | 48 | 57.53% |
-| with | 20 | 8 | 1 | 3 | 8 | 45.00% |
-| ddl | 200 | 83 | 2 | 14 | 101 | 42.50% |
-| dml | 164 | 82 | 2 | 14 | 66 | 51.22% |
-| set | 146 | 82 | 2 | 14 | 48 | 57.53% |
-| describe | 150 | 82 | 2 | 14 | 52 | 56.00% |
-| other | 250 | 84 | 3 | 15 | 148 | 34.80% |
+| select | 146 | 84 | 2 | 14 | 46 | 58.90% |
+| with | 20 | 10 | 1 | 3 | 6 | 55.00% |
+| ddl | 200 | 85 | 2 | 14 | 99 | 43.50% |
+| dml | 164 | 84 | 2 | 14 | 64 | 52.44% |
+| set | 146 | 84 | 2 | 14 | 46 | 58.90% |
+| describe | 150 | 84 | 2 | 14 | 50 | 57.33% |
+| other | 250 | 86 | 3 | 15 | 146 | 35.60% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 48 missing rules, mostly lateral views, hints, and
+overlap. The select row has 46 missing rules, mostly lateral views, hints, and
 the expression forms listed under the false rejects. The DDL
-row has 101 missing rules; DML 66; other 148.
+row has 99 missing rules; DML 64; other 146.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -1192,7 +1194,8 @@ tested after adding select-item alias lists, and increment 23 moved
 `nearestByClause` from missing to tested after adding the nearest join, and
 increment 28 moved `shiftOperator` from missing to 3 of 3 tested, and increment
 29 moved `functionTableSubqueryArgument`, `tableArgumentPartitioning`, and
-`functionTableArgument` to tested. The hand
+`functionTableArgument` to tested, and increment 30 moved `ctes` and
+`namedQuery` from missing to tested. The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
 and `strictIdentifier` is 4 of 5. `primaryExpression` is 24 of 30,
@@ -1272,8 +1275,8 @@ instead of tested.
 | `variable` | 2 | 0 | missing | ddl, other |
 | `describeFuncName` | 7 | 0 | missing | other |
 | `describeColName` | 1 | 0 | missing | other |
-| `ctes` | 1 | 0 | missing | ddl, describe, dml, other, select, set, with |
-| `namedQuery` | 1 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `ctes` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
+| `namedQuery` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `tableProvider` | 1 | 0 | missing | ddl, dml, other |
 | `createTableClauses` | 1 | 0 | missing | other |
 | `propertyList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
@@ -1502,8 +1505,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 295 |
-| Implemented, untested | 184 |
+| Tested | 296 |
+| Implemented, untested | 183 |
 | Partial | 2 |
 | Missing | 4 |
 
@@ -1526,9 +1529,10 @@ cast tests, increment 23 moved `APPROX`, `DETERMINISTIC`, `DISTANCE`,
 increment 24 moved `OPTION`, `OPTIONS`, `OVERLAY`, and `PLACING` from the
 special-function corpus, and increment 28 moved `SHIFT_LEFT`, `SHIFT_RIGHT`,
 and `SHIFT_RIGHT_UNSIGNED` from the shift tests, and increment 29 moved `SINGLE`
-from the table-argument tests.
+from the table-argument tests, and increment 30 moved `RECURSION` from the CTE
+tests.
 
-**tested** (295)
+**tested** (296)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -1551,7 +1555,8 @@ NEQ,
 NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN,
 OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, PARTITION, PATH,
 PERCENT, PERCENTLIT, PIPE, PLACING,
-PIVOT, PLUS, POSITION, PRECEDING, QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER, RECURSIVE,
+PIVOT, PLUS, POSITION, PRECEDING, QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER,
+RECURSION, RECURSIVE,
 REFERENCES, REPEAT, REPLACE, RESPECT, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
 ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SET, SETMINUS, SETS,
 SIMILARITY,
@@ -1564,7 +1569,7 @@ VARIANT, VERSION, VIEW, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WI
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (184)
+**implemented** (183)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -1585,7 +1590,7 @@ LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, MSCK
 NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NORELY,
 OUTPUTFORMAT, OVERLAPS, OVERWRITE, PARTITIONED, PARTITIONS, PRIMARY,
 PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, READS, REAL,
-RECORDREADER, RECORDWRITER, RECURSION, REDUCE, REFRESH, RELY, RENAME, REPAIR,
+RECORDREADER, RECORDWRITER, REDUCE, REFRESH, RELY, RENAME, REPAIR,
 REPEATABLE, RESET, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
 SCHEMAS, SECURITY, SERDE, SERDEPROPERTIES, SESSION_USER, SHORT,
 SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, STORED,
@@ -1625,21 +1630,21 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 98.80%, 0 false accepts, 149 false rejects | FAIL |
-| WITH parity | 100%, zero false accepts and rejects | 1.47%, 0 false accepts, 268 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.15%, 0 false accepts, 105 false rejects | FAIL |
+| WITH parity | 100%, zero false accepts and rejects | 52.94%, 0 false accepts, 128 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 3.39%, 0 false accepts, 485 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 57.53% | FAIL |
-| Grammar coverage, with | 100% of 20 rules | 45.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 42.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 51.22% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 57.53% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 56.00% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 34.80% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 58.90% | FAIL |
+| Grammar coverage, with | 100% of 20 rules | 55.00% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 43.50% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 52.44% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 58.90% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 57.33% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 35.60% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -1710,7 +1715,7 @@ the pipe `ORDER BY`/`LIMIT`/`OFFSET` organization.
 Not implemented:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
-- CTEs. Set operations are implemented; the CTE prefix and `legacy_setops_precedence_enabled` are out.
+- Recursive CTEs and `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The non-recursive query CTE prefix is implemented; `legacy_setops_precedence_enabled` is out.
 - `LATERAL VIEW`, `TABLESAMPLE`, and `QUALIFY`.
 - `fromStatement`, query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`.
 - Stream/changelog/temporal/sample/watermark/options clauses.
@@ -2123,6 +2128,24 @@ bring the corpus to 388 files and 96 upstream sources.
 1, and `functionTableArgument` is 2 of 2 tested: the parser status is 92 tested,
 3 implemented, 15 partial, 174 missing, and 1 out-of-scope rule. The lexer moved
 to 295 tested and 184 implemented. The statement SHA-256 did not change. False
+accepts remain 0.
+
+Increment 30 added the non-recursive `WITH` prefix as `SqlWith` and `SqlCte`.
+The prefix applies at the top level and inside subqueries; `SqlSubquery`,
+`SqlScalarSubquery`, `SqlInSubquery`, and `SqlExists` keep their current fields.
+The WITH class moved from 0 true accepts / 268 false rejects to 140 / 128; the
+128 are 121 recursive CTEs plus 7 non-recursive statements outside the CTE
+grammar (multi-INSERT DML, four dynamic `IDENTIFIER(...)` forms, a `FROM`-pipe
+body, and `TRANSFORM ... USING`). The 4 true rejects stay rejected, and
+`WITH RECURSIVE`, `MAX RECURSION LEVEL` without RECURSIVE, duplicate CTE names,
+empty alias lists, and `WITH ... INSERT` reject. The `subquery` first cause fell
+from 50 to 6. SELECT true accepts moved from 12,007 to 12,051 and SELECT false
+rejects from 149 to 105; overall true accepts moved to 12,191 and false rejects
+to 4,081. SELECT parity is 99.15%, query parity 97.05%, and overall parity
+75.33%. The 10 new corpus files bring the corpus to 398 files and 99 upstream
+sources. `ctes` and `namedQuery` are tested: the parser status is 94 tested, 3
+implemented, 15 partial, 172 missing, and 1 out-of-scope rule. The lexer moved
+to 296 tested and 183 implemented. The statement SHA-256 did not change. False
 accepts remain 0.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
