@@ -125,7 +125,7 @@ const Map<String, int> _implementedAlternatives = {
   'predicate': 9,
   'errorCapturingNot': 2,
   'valueExpression': 9,
-  'primaryExpression': 22,
+  'primaryExpression': 24,
   'literalType': 8,
   'constant': 6,
   'comparisonOperator': 8,

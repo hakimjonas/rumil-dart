@@ -970,11 +970,26 @@ final class SqlExpressions {
 
   late final SqlGreenParser _caseExpression = sqlNode(SqlSyn.caseExpr, [
     singlePart(_keyword('case')),
+    optionalPart(_caseValue),
     singlePart(_whenClause),
     manyParts(singlePart(_whenClause)),
     optionalPart(_elseClause),
     singlePart(_keyword('end')),
   ]);
+
+  /// The simple case's value, only when the next word is not `WHEN`.
+  late final SqlGreenParser _caseValue = _whenAhead.flatMap(
+    (isWhen) =>
+        isWhen
+            ? failure<ParseError, SqlGreen>(
+              CustomError('case value', Location.zero),
+            )
+            : defer<ParseError, SqlGreen>(() => expression),
+  );
+
+  late final Parser<ParseError, bool> _whenAhead =
+      (triviaRun.thenSkip(_keyword('when')).lookAhead.map((_) => true)) |
+      succeed<ParseError, bool>(false);
 
   late final SqlGreenParser _whenClause = sqlNode(SqlSyn.whenClause, [
     singlePart(_keyword('when')),

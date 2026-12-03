@@ -876,11 +876,17 @@ final class SqlCase extends SqlExpression {
   /// The ELSE result, or null when there is no ELSE.
   final SqlExpression? otherwise;
 
+  /// The simple case's value, or null for the searched form.
+  final SqlExpression? caseValue;
+
   /// Creates a CASE expression.
-  const SqlCase(this.branches, [this.otherwise]);
+  const SqlCase(this.branches, [this.otherwise, this.caseValue]);
 
   @override
-  String toString() => 'SqlCase($branches, else: $otherwise)';
+  String toString() =>
+      caseValue == null
+          ? 'SqlCase($branches, else: $otherwise)'
+          : 'SqlCase($caseValue, $branches, else: $otherwise)';
 }
 
 /// One `WHEN condition THEN result` branch.

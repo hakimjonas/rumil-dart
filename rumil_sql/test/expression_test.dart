@@ -166,6 +166,50 @@ void main() {
       final node = expression('CASE WHEN a THEN 1 END') as SqlCase;
       expect(node.branches, hasLength(1));
       expect(node.otherwise, isNull);
+      expect(node.caseValue, isNull);
+    });
+
+    test('a simple case carries its value', () {
+      final node = expression('CASE b WHEN c THEN 1 ELSE 0 END') as SqlCase;
+      expect((node.caseValue as SqlColumn).name.joined, 'b');
+      expect(node.branches, hasLength(1));
+      expect((node.branches.single.condition as SqlColumn).name.joined, 'c');
+      expect(node.otherwise, isA<SqlNumber>());
+    });
+
+    test('a literal value and a literal match', () {
+      final number = expression('CASE 1 WHEN 0 THEN 1 END') as SqlCase;
+      expect((number.caseValue as SqlNumber).raw, '1');
+      final string =
+          expression("CASE 'a' WHEN 'a' THEN 1 ELSE 2 END") as SqlCase;
+      expect((string.caseValue as SqlString).value, 'a');
+    });
+
+    test('a nested simple case', () {
+      final node =
+          expression(
+                "CASE (CASE x WHEN 'a' THEN 1 ELSE 2 END) "
+                'WHEN 1 THEN 3 END',
+              )
+              as SqlCase;
+      expect(node.caseValue, isA<SqlCase>());
+    });
+
+    test('the searched form has no value and the simple form does', () {
+      final searched = expression('CASE WHEN b = c THEN 1 END') as SqlCase;
+      expect(searched.caseValue, isNull);
+      final simple = expression('CASE b WHEN c THEN 1 END') as SqlCase;
+      expect(simple.caseValue, isNotNull);
+    });
+
+    test('simple cases round-trip', () {
+      for (final source in [
+        'SELECT CASE b WHEN c THEN 1 ELSE 0 END',
+        'SELECT CASE 1 WHEN 0 THEN 1 END',
+        "SELECT CASE 'a' WHEN 'a' THEN 1 ELSE 2 END",
+      ]) {
+        expect(GreenNodeOps.toSource(parseOk(source).green), source);
+      }
     });
   });
 

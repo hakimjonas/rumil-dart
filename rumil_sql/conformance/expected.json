@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 11964,
-        "partial": 407,
+        "success": 11973,
+        "partial": 398,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 11964,
-      "partial": 407,
+      "success": 11973,
+      "partial": 398,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,7 +82,7 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 407,
+      "total": 398,
       "top": [
         {
           "boundary": "skipped region",
@@ -90,11 +90,11 @@
         },
         {
           "boundary": "end of input",
-          "count": 106
+          "count": 104
         },
         {
           "boundary": ")",
-          "count": 40
+          "count": 39
         },
         {
           "boundary": ",",
@@ -121,18 +121,18 @@
           "count": 6
         },
         {
-          "boundary": "when",
-          "count": 6
+          "boundary": "from",
+          "count": 5
         }
       ],
-      "other": 29
+      "other": 24
     },
     "partialReasons": {
-      "total": 407,
+      "total": 398,
       "top": [
         {
           "label": "selectItem: expression",
-          "count": 104
+          "count": 97
         },
         {
           "label": "selectItem: alias/end",
@@ -144,7 +144,7 @@
         },
         {
           "label": "selectItem: )",
-          "count": 36
+          "count": 34
         },
         {
           "label": "statement: expression",
@@ -192,7 +192,7 @@
         }
       ],
       "other": 3,
-      "endOfInputTotal": 106,
+      "endOfInputTotal": 104,
       "endOfInputByConstruct": [
         {
           "construct": "relation",
@@ -200,7 +200,7 @@
         },
         {
           "construct": "selectItem",
-          "count": 36
+          "count": 34
         },
         {
           "construct": "functionCall",
@@ -225,7 +225,7 @@
       ]
     },
     "partialCauses": {
-      "total": 407,
+      "total": 398,
       "top": [
         {
           "cause": "interval",
@@ -264,10 +264,6 @@
           "count": 12
         },
         {
-          "cause": "case",
-          "count": 11
-        },
-        {
           "cause": "identifier partition",
           "count": 10
         },
@@ -286,12 +282,16 @@
         {
           "cause": "predicate",
           "count": 7
+        },
+        {
+          "cause": "qualify",
+          "count": 7
         }
       ],
-      "other": 103
+      "other": 98
     },
     "endOfInputByCause": {
-      "total": 106,
+      "total": 104,
       "byCause": [
         {
           "cause": "subquery",
@@ -318,10 +318,6 @@
           "count": 4
         },
         {
-          "cause": "case",
-          "count": 3
-        },
-        {
           "cause": "identifier format",
           "count": 3
         },
@@ -344,6 +340,10 @@
         {
           "cause": "unclosed selectItem",
           "count": 2
+        },
+        {
+          "cause": "case",
+          "count": 1
         },
         {
           "cause": "identifier by",
@@ -600,11 +600,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 11962,
+        "trueAccept": 11971,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 194,
-        "parity": 0.9843143596377749
+        "falseReject": 185,
+        "parity": 0.985042043984476
       },
       "with": {
         "total": 272,
@@ -671,11 +671,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 11962,
+      "trueAccept": 11971,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4310,
-      "parity": 0.7394825918762089
+      "falseReject": 4301,
+      "parity": 0.7400265957446809
     },
     "composition": {
       "accepted": {

@@ -1240,7 +1240,8 @@ SqlExpression? _lowerCase(List<SqlGreen> children, SqlDialect dialect) {
       elseClause == null
           ? null
           : _lowerFirstExpression(childrenOf(elseClause), dialect);
-  return SqlCase(branches, otherwise);
+  final caseValue = _lowerFirstExpression(children, dialect);
+  return SqlCase(branches, otherwise, caseValue);
 }
 
 SqlExpression? _lowerCast(List<SqlGreen> children, SqlDialect dialect) {

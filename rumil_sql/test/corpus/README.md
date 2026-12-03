@@ -65,7 +65,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/mode.sql` | `mode-named-window.sql`, `mode-within.sql` |
 | `core/src/test/resources/sql-tests/inputs/named-function-arguments.sql` | `named-arguments-mask.sql` |
 | `core/src/test/resources/sql-tests/inputs/natural-join.sql` | `join-natural.sql` |
-| `core/src/test/resources/sql-tests/inputs/null-handling.sql` | `aggregates-multi.sql`, `case-mixed.sql`, `case-not-and.sql`, `distinct-select.sql`, `where-or.sql` |
+| `core/src/test/resources/sql-tests/inputs/null-handling.sql` | `aggregates-multi.sql`, `case-mixed.sql`, `case-not-and.sql`, `distinct-select.sql`, `simple-case-null-1.sql`, `simple-case-null-2.sql`, `where-or.sql` |
 | `core/src/test/resources/sql-tests/inputs/operators.sql` | `division-by-null.sql`, `division.sql`, `unary-and-precedence.sql`, `unary-nested-minus.sql` |
 | `core/src/test/resources/sql-tests/inputs/order-by-alias.sql` | `order-by-alias-case.sql`, `order-by-backticked.sql` |
 | `core/src/test/resources/sql-tests/inputs/order-by-nulls-ordering.sql` | `order-by-nulls-last.sql`, `window-nulls-frame.sql` |
@@ -74,7 +74,8 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/pipe-operators.sql` | `dereference-paren-pipe.sql`, `pipe-aggregate.sql`, `pipe-alias.sql`, `pipe-join.sql`, `pipe-mixed.sql`, `pipe-order-limit.sql`, `pipe-pivot.sql`, `pipe-select.sql`, `pipe-set-drop.sql`, `pipe-set-operation.sql`, `pipe-unpivot-include-nulls.sql`, `pipe-unpivot.sql`, `pipe-where-extend.sql`, `window-pipe.sql` |
 | `core/src/test/resources/sql-tests/inputs/pivot.sql` | `pivot-aggregates.sql`, `pivot-basic.sql`, `pivot-struct-values.sql`, `pivot-tuple.sql`, `pivot-value-aliases.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/boolean.sql` | `predicate-is-not-false.sql`, `predicate-is-true.sql` |
-| `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql`, `predicate-having-distinct.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/case.sql` | `simple-case-divide.sql`, `simple-case-nested.sql`, `simple-case-string.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql`, `predicate-having-distinct.sql`, `simple-case-grouping.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/select_distinct.sql` | `predicate-is-distinct.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/strings.sql` | `overlay-basic.sql`, `overlay-for-four.sql`, `overlay-for-zero.sql`, `overlay-yabadoo.sql`, `position-4.sql`, `position-5.sql`, `substring-from-for.sql`, `substring-from.sql`, `trim-binary.sql`, `trim-both-x.sql`, `trim-both.sql`, `trim-leading.sql`, `trim-trailing.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part1.sql` | `window-named-definition.sql`, `window-over-name.sql` |
@@ -103,6 +104,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/mapZipWith.sql` | `map-zip-with-three-params.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/stringCastAndExpressions.sql` | `complex-cast-array.sql`, `complex-cast-map.sql`, `complex-cast-struct.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/windowFrameCoercion.sql` | `window-type-coercion.sql` |
+| `core/src/test/resources/sql-tests/inputs/udf/postgreSQL/udf-case.sql` | `simple-case-udf-divide.sql`, `simple-case-udf-nested.sql`, `simple-case-udf-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/udf-pivot.sql` | `pivot-udf.sql` |
 | `core/src/test/resources/sql-tests/inputs/udtf/udtf.sql` | `named-arguments-udtf-duplicate.sql` |
 | `core/src/test/resources/sql-tests/inputs/union.sql` | `setop-organization.sql`, `setop-parentheses.sql`, `setop-union.sql` |
@@ -113,7 +115,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-range-between.sql`, `window-rows-single.sql` |
 
-351 files, 94 upstream sources.
+360 files, 96 upstream sources.
 
 ## Exclusions
 

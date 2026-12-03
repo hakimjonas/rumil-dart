@@ -268,7 +268,10 @@ int astNodes(Object? value, [Set<Object>? seen]) {
   }
   if (value is SqlScalarSubquery) return 1 + astNodes(value.query);
   if (value is SqlCase) {
-    return 1 + astNodes(value.branches) + astNodes(value.otherwise);
+    return 1 +
+        astNodes(value.caseValue) +
+        astNodes(value.branches) +
+        astNodes(value.otherwise);
   }
   if (value is SqlCast) {
     return 1 + astNodes(value.operand) + astNodes(value.type);
