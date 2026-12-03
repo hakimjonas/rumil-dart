@@ -2030,7 +2030,7 @@ final class SqlCte {
       'maxRecursionLevel: $maxRecursionLevel, $query)';
 }
 
-/// A query with a non-recursive `WITH` prefix.
+/// A query with a `WITH` prefix.
 final class SqlWith extends SqlQueryBody {
   /// The CTE definitions, in source order.
   final List<SqlCte> ctes;
@@ -2038,11 +2038,17 @@ final class SqlWith extends SqlQueryBody {
   /// The query body after the prefix.
   final SqlQueryBody body;
 
+  /// Whether the prefix is `WITH RECURSIVE`.
+  final bool recursive;
+
   /// Creates a with query.
-  const SqlWith(this.ctes, this.body);
+  const SqlWith(this.ctes, this.body, {this.recursive = false});
 
   @override
-  String toString() => 'SqlWith($ctes, $body)';
+  String toString() =>
+      recursive
+          ? 'SqlWith(recursive: true, $ctes, $body)'
+          : 'SqlWith($ctes, $body)';
 }
 
 /// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.

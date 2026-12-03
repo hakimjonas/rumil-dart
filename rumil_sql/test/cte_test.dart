@@ -82,6 +82,9 @@ void main() {
         'WITH a AS (SELECT 1), b AS (SELECT 2) SELECT * FROM a, b',
         'WITH t (x, y) AS (SELECT 1, 2) SELECT * FROM t',
         'WITH t (x) (SELECT 1) SELECT * FROM t',
+        'WITH RECURSIVE t AS (SELECT 1) SELECT * FROM t',
+        'WITH RECURSIVE t(level) MAX RECURSION LEVEL 35 AS '
+            '(SELECT 1) SELECT * FROM t',
       ]) {
         expect(GreenNodeOps.toSource(parseOk(source).green), source);
       }
@@ -89,8 +92,47 @@ void main() {
   });
 
   group('recursion and out-of-scope forms', () {
-    test('WITH RECURSIVE rejects', () {
-      expectRejected('WITH RECURSIVE t AS (SELECT 1) SELECT * FROM t');
+    test('WITH RECURSIVE carries the flag', () {
+      final withQuery = withOf(
+        'WITH RECURSIVE t AS (SELECT 1) SELECT * FROM t',
+      );
+      expect(withQuery.recursive, isTrue);
+    });
+
+    test('MAX RECURSION LEVEL with RECURSIVE', () {
+      final cte =
+          withOf(
+            'WITH RECURSIVE t(level) MAX RECURSION LEVEL 35 AS '
+            '(SELECT 1) SELECT * FROM t',
+          ).ctes.single;
+      expect(cte.maxRecursionLevel, 35);
+      expect(cte.columns, ['level']);
+    });
+
+    test('multiple recursive CTEs', () {
+      final withQuery = withOf(
+        'WITH RECURSIVE a AS (SELECT 1), b AS (SELECT 2) '
+        'SELECT * FROM a, b',
+      );
+      expect(withQuery.recursive, isTrue);
+      expect(withQuery.ctes.map((cte) => cte.name), ['a', 'b']);
+    });
+
+    test('a recursive CTE in a subquery', () {
+      final scalar =
+          onlyExpression(
+                'SELECT (WITH RECURSIVE r AS (SELECT 1) SELECT * FROM r)',
+              )
+              as SqlScalarSubquery;
+      final withQuery = scalar.query.body as SqlWith;
+      expect(withQuery.recursive, isTrue);
+    });
+
+    test('a non-recursive CTE keeps the old toString', () {
+      final withQuery = withOf('WITH t AS (SELECT 1) SELECT * FROM t');
+      expect(withQuery.recursive, isFalse);
+      expect(withQuery.toString(), startsWith('SqlWith([SqlCte('));
+      expect(withQuery.toString(), isNot(contains('recursive: true')));
     });
 
     test('MAX RECURSION LEVEL without RECURSIVE rejects', () {

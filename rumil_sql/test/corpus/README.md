@@ -29,6 +29,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/conditional-functions.sql` | `case-searched.sql` |
 | `core/src/test/resources/sql-tests/inputs/count.sql` | `count-distinct-args.sql`, `count-distinct-decimal.sql`, `count-distinct-multi.sql`, `count-empty-args.sql` |
 | `core/src/test/resources/sql-tests/inputs/cte-nested.sql` | `cte-column-alias-shadow.sql`, `cte-from-subquery.sql`, `cte-in-subquery.sql`, `cte-nested-definition.sql`, `cte-nested-shadow.sql`, `cte-scalar-subquery.sql` |
+| `core/src/test/resources/sql-tests/inputs/cte-recursion.sql` | `cte-recursive-basic.sql`, `cte-recursive-column-alias.sql`, `cte-recursive-limit-all.sql`, `cte-recursive-max-level-no-columns.sql`, `cte-recursive-max-level.sql`, `cte-recursive-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/cte.sql` | `cte-exists-shadow.sql`, `cte-scalar-self-reference.sql`, `cte-self-reference.sql` |
 | `core/src/test/resources/sql-tests/inputs/cross-join.sql` | `join-cross.sql`, `join-parenthesized.sql` |
 | `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
@@ -118,7 +119,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-398 files, 99 upstream sources.
+404 files, 100 upstream sources.
 
 ## Exclusions
 

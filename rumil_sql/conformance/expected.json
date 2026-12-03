@@ -13,17 +13,17 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 12053,
-        "partial": 318,
+        "success": 12054,
+        "partial": 317,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
       },
       "with": {
         "total": 272,
-        "success": 140,
+        "success": 260,
         "partial": 3,
-        "failure": 129,
+        "failure": 9,
         "skipped": 0,
         "roundTripFailures": 0
       },
@@ -70,9 +70,9 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12193,
-      "partial": 321,
-      "failure": 133,
+      "success": 12314,
+      "partial": 320,
+      "failure": 13,
       "skipped": 0,
       "roundTripFailures": 0
     },
@@ -82,7 +82,7 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 321,
+      "total": 320,
       "top": [
         {
           "boundary": "skipped region",
@@ -94,7 +94,7 @@
         },
         {
           "boundary": "end of input",
-          "count": 42
+          "count": 41
         },
         {
           "boundary": "using",
@@ -128,7 +128,7 @@
       "other": 24
     },
     "partialReasons": {
-      "total": 321,
+      "total": 320,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -160,7 +160,7 @@
         },
         {
           "label": "relation: )",
-          "count": 12
+          "count": 11
         },
         {
           "label": "groupByClause: expression",
@@ -192,7 +192,7 @@
         }
       ],
       "other": 3,
-      "endOfInputTotal": 42,
+      "endOfInputTotal": 41,
       "endOfInputByConstruct": [
         {
           "construct": "selectItem",
@@ -200,7 +200,7 @@
         },
         {
           "construct": "relation",
-          "count": 12
+          "count": 11
         },
         {
           "construct": "functionCall",
@@ -225,7 +225,7 @@
       ]
     },
     "partialCauses": {
-      "total": 321,
+      "total": 320,
       "top": [
         {
           "cause": "interval",
@@ -257,7 +257,7 @@
         },
         {
           "cause": "subquery",
-          "count": 9
+          "count": 8
         },
         {
           "cause": "distribute/sort/cluster by",
@@ -291,7 +291,7 @@
       "other": 82
     },
     "endOfInputByCause": {
-      "total": 42,
+      "total": 41,
       "byCause": [
         {
           "cause": "inline table",
@@ -300,10 +300,6 @@
         {
           "cause": "identifier d",
           "count": 6
-        },
-        {
-          "cause": "subquery",
-          "count": 4
         },
         {
           "cause": "transform",
@@ -315,6 +311,10 @@
         },
         {
           "cause": "lambda",
+          "count": 3
+        },
+        {
+          "cause": "subquery",
           "count": 3
         },
         {
@@ -356,11 +356,11 @@
       ]
     },
     "failureCauses": {
-      "total": 133,
+      "total": 13,
       "byKeyword": [
         {
           "keyword": "CTE",
-          "count": 129
+          "count": 9
         },
         {
           "keyword": "select",
@@ -588,21 +588,21 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 12051,
+        "trueAccept": 12052,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 105,
-        "parity": 0.9915103492884865
+        "falseReject": 104,
+        "parity": 0.9915912031047865
       },
       "with": {
         "total": 272,
         "sparkAccepted": 268,
         "sparkRejected": 4,
-        "trueAccept": 140,
+        "trueAccept": 260,
         "trueReject": 4,
         "falseAccept": 0,
-        "falseReject": 128,
-        "parity": 0.5294117647058824
+        "falseReject": 8,
+        "parity": 0.9705882352941176
       },
       "ddl": {
         "total": 2079,
@@ -659,11 +659,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12191,
+      "trueAccept": 12312,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4081,
-      "parity": 0.7533244680851063
+      "falseReject": 3960,
+      "parity": 0.7606382978723404
     },
     "composition": {
       "accepted": {
@@ -1001,58 +1001,10 @@
       },
       {
         "file": "cte-recursion.sql",
-        "index": 1,
+        "index": 52,
         "class": "with",
-        "statement": "\n\n-- basic recursion\nWITH RECURSIVE r AS (\n  SELECT 0 AS level\n  UNION ALL\n  SELECT level + 1 FROM r WHERE level < 9\n)\nSELECT * FROM r",
-        "spark": "0",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-recursion.sql",
-        "index": 2,
-        "class": "with",
-        "statement": "\n\n-- basic recursion with subquery column alias\nWITH RECURSIVE r(level) AS (\n  VALUES 0\n  UNION ALL\n  SELECT level + 1 FROM r WHERE level < 9\n)\nSELECT * FROM r",
-        "spark": "0",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-recursion.sql",
-        "index": 3,
-        "class": "with",
-        "statement": "\n\n-- using string column in recursion\nWITH RECURSIVE r(c) AS (\n  SELECT 'a'\n  UNION ALL\n  SELECT c || char(ascii(substr(c, -1)) + 1) FROM r WHERE LENGTH(c) < 10\n)\nSELECT * FROM r",
-        "spark": "a",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-recursion.sql",
-        "index": 4,
-        "class": "with",
-        "statement": "\n\n-- unlimited recursion fails at spark.sql.cteRecursionLevelLimit level\nWITH RECURSIVE r(level) AS (\n  VALUES 0\n  UNION ALL\n  SELECT level + 1 FROM r\n)\nSELECT * FROM r",
-        "spark": "org.apache.spark.SparkException",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-recursion.sql",
-        "index": 6,
-        "class": "with",
-        "statement": "\n\nWITH RECURSIVE t(n) AS (\n    SELECT 1\n    UNION ALL\n    SELECT next FROM t LEFT JOIN ZeroAndOne ON n = current\n)\nSELECT * FROM t",
-        "spark": "org.apache.spark.SparkException",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-recursion.sql",
-        "index": 8,
-        "class": "with",
-        "statement": "\n\n-- limited recursion doesn't fail at spark.sql.cteRecursionLevelLimit by setting MAX RECURSION LEVEL\nWITH RECURSIVE r(level) MAX RECURSION LEVEL 35 AS (\n  VALUES 0\n  UNION ALL\n  SELECT level + 1 FRO…",
-        "spark": "0",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-recursion.sql",
-        "index": 10,
-        "class": "with",
-        "statement": "\n\n-- limited recursion fails at spark.sql.cteRecursionLevelLimit level because it is too low\nWITH RECURSIVE r(level) AS (\n  VALUES 0\n  UNION ALL\n  SELECT level + 1 FROM r WHERE level < 150\n)\nSELECT * …",
-        "spark": "org.apache.spark.SparkException",
+        "statement": "\n\nWITH RECURSIVE r(level) AS (\n    VALUES (0)\n    UNION ALL\n    SELECT level + 1 FROM r WHERE level < 9\n)\nFROM r\nINSERT INTO rt2 SELECT *\nINSERT INTO rt2 SELECT *",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -1077,6 +1029,54 @@
         "class": "describe",
         "statement": "\n\nDESCRIBE t",
         "spark": "a                   \tstring",
+        "ours": "reject"
+      },
+      {
+        "file": "group-by-all.sql",
+        "index": 3,
+        "class": "select",
+        "statement": "\n\n-- a column named \"all\" would still work\nselect all, city, count(*) from (select country as all, city, id from data) group by all, city",
+        "spark": "China\tHangzhou\t1",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 1,
+        "class": "select",
+        "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
+        "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 22,
+        "class": "select",
+        "statement": "\n\n-- Function reference\nSELECT IDENTIFIER('COAL' || 'ESCE')(NULL, 1)",
+        "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 23,
+        "class": "select",
+        "statement": "\nSELECT IDENTIFIER('abs')(c1) FROM VALUES(-1) AS T(c1)",
+        "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 24,
+        "class": "select",
+        "statement": "\nSELECT * FROM IDENTIFIER('ra' || 'nge')(0, 1)",
+        "spark": "0",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 88,
+        "class": "select",
+        "statement": "\nSELECT `IDENTIFIER`('abs')(c1) FROM VALUES(-1) AS T(c1)",
+        "spark": "org.apache.spark.sql.AnalysisException",
         "ours": "reject"
       }
     ],

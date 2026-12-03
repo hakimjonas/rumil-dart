@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12051 | 212 | 0 | 105 | 99.15% |
-| with | 272 | 268 | 4 | 140 | 4 | 0 | 128 | 52.94% |
+| select | 12368 | 12156 | 212 | 12052 | 212 | 0 | 104 | 99.16% |
+| with | 272 | 268 | 4 | 260 | 4 | 0 | 8 | 97.06% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 12191 | 272 | 0 | 4081 | 75.33% |
+| total | 16544 | 16272 | 272 | 12312 | 272 | 0 | 3960 | 76.06% |
 
-SELECT acceptance is 12,051 of 12,368 (97.4%) and parity is 99.15%. The query
-class (SELECT and WITH) is 12,191 true accepts and 216 true rejects of 12,640,
-a parity of 97.05%; WITH contributes 4 true rejects and 128 false rejects. The
-overall parity is 75.33% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,052 of 12,368 (97.4%) and parity is 99.16%. The query
+class (SELECT and WITH) is 12,312 true accepts and 216 true rejects of 12,640,
+a parity of 99.11%; WITH contributes 4 true rejects and 8 false rejects. The
+overall parity is 76.06% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1070,29 +1070,28 @@ parser status does not move.
 
 ## False rejects
 
-The parser rejects 4,081 statements that Spark's parser accepts: 105 SELECT,
-128 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
+The parser rejects 3,960 statements that Spark's parser accepts: 104 SELECT,
+8 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `subquery` | 6 | `collations-aliases.sql:23` |
 | `transform` | 20 | `transform.sql:3` |
 | `inline table` | 10 | `identifier-clause.sql:23` |
 | `join` | 10 | `transform.sql:4` |
 | `tablesample` | 8 | `limit.sql:6` |
+| `subquery` | 5 | `collations-aliases.sql:23` |
 | `predicate` | 2 | `selectExcept.sql:35` |
 | other | 49 | |
-| total | 105 | |
+| total | 104 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
-overlap. The 128 WITH false rejects are 121 recursive CTEs plus 7 non-recursive
-statements outside the CTE grammar: a multi-INSERT DML body, four dynamic
-`IDENTIFIER(...)` function/table forms, a `FROM`-pipe body, and a `TRANSFORM ...
-USING` body. The 10 `join` statements are `TRANSFORM ... USING` forms, not
-nearest joins. The `fromClause`, `literal`, `identifier placing`, `struct`,
+overlap. The 8 WITH false rejects are outside the CTE query grammar: two
+multi-INSERT DML bodies, four dynamic `IDENTIFIER(...)` forms, a `FROM`-pipe
+body, and a `TRANSFORM ... USING` body. The 10 `join` statements are
+`TRANSFORM ... USING` forms, not nearest joins. The `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
 the special string forms, `STRUCT(...)` constructor, simple `CASE`,
@@ -1630,8 +1629,8 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.15%, 0 false accepts, 105 false rejects | FAIL |
-| WITH parity | 100%, zero false accepts and rejects | 52.94%, 0 false accepts, 128 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.16%, 0 false accepts, 104 false rejects | FAIL |
+| WITH parity | 100%, zero false accepts and rejects | 97.06%, 0 false accepts, 8 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
@@ -1715,7 +1714,7 @@ the pipe `ORDER BY`/`LIMIT`/`OFFSET` organization.
 Not implemented:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
-- Recursive CTEs and `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The non-recursive query CTE prefix is implemented; `legacy_setops_precedence_enabled` is out.
+- `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
 - `LATERAL VIEW`, `TABLESAMPLE`, and `QUALIFY`.
 - `fromStatement`, query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`.
 - Stream/changelog/temporal/sample/watermark/options clauses.
@@ -2147,6 +2146,23 @@ sources. `ctes` and `namedQuery` are tested: the parser status is 94 tested, 3
 implemented, 15 partial, 172 missing, and 1 out-of-scope rule. The lexer moved
 to 296 tested and 183 implemented. The statement SHA-256 did not change. False
 accepts remain 0.
+
+Increment 31 added `WITH RECURSIVE` and `MAX RECURSION LEVEL n` to the CTE
+prefix. `SqlWith.recursive` and `SqlCte.maxRecursionLevel` carry the two written
+forms; a non-recursive CTE keeps its old AST and `toString`. `MAX RECURSION
+LEVEL` still requires `RECURSIVE`, and the empty alias list and duplicate-name
+cases stay rejected. WITH true accepts moved from 140 to 260 and false rejects
+from 128 to 8; the 4 true rejects stay. The `subquery` first cause fell from 6
+to 5. SELECT true accepts moved from 12,051 to 12,052 and SELECT false rejects
+from 105 to 104; overall true accepts moved to 12,312 and false rejects to 3,960.
+SELECT parity is 99.16%, WITH parity 97.06%, query parity 99.11%, and overall
+parity 76.06%. The 8 remaining WITH false rejects are outside the CTE query
+grammar: two multi-INSERT DML bodies, four dynamic `IDENTIFIER(...)` forms, a
+`FROM`-pipe body, and a `TRANSFORM ... USING` body. The 6 new corpus files bring
+the corpus to 404 files and 100 upstream sources. `ctes` and `namedQuery` stay
+tested; the parser status is unchanged at 94 tested, 3 implemented, 15 partial,
+172 missing, and 1 out-of-scope rule. The lexer is unchanged at 296 tested and
+183 implemented. The statement SHA-256 did not change. False accepts remain 0.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

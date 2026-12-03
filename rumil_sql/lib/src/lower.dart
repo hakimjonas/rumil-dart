@@ -114,7 +114,8 @@ SqlQuery? lowerQuery(SqlGreen node, SqlDialect dialect) {
   final ctesNode = firstOfKind(children, SqlSyn.ctes);
   final ctes = ctesNode == null ? null : _lowerCtes(ctesNode, dialect);
   if (ctesNode != null && ctes == null) return null;
-  final fullBody = ctes == null ? body : SqlWith(ctes, body);
+  final fullBody =
+      ctes == null ? body : SqlWith(ctes.ctes, body, recursive: ctes.recursive);
   final organization = firstOfKind(children, SqlSyn.queryOrganization);
   final organizationChildren =
       organization == null ? const <SqlGreen>[] : childrenOf(organization);
@@ -127,7 +128,10 @@ SqlQuery? lowerQuery(SqlGreen node, SqlDialect dialect) {
   );
 }
 
-List<SqlCte>? _lowerCtes(SqlGreen node, SqlDialect dialect) {
+({List<SqlCte> ctes, bool recursive})? _lowerCtes(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
   final ctes = <SqlCte>[];
   for (final child in childrenOf(node)) {
     if (syntaxKindOf(child) != SqlSyn.namedQuery) continue;
@@ -135,7 +139,8 @@ List<SqlCte>? _lowerCtes(SqlGreen node, SqlDialect dialect) {
     if (cte == null) return null;
     ctes.add(cte);
   }
-  return ctes.isEmpty ? null : ctes;
+  if (ctes.isEmpty) return null;
+  return (ctes: ctes, recursive: hasKeyword(childrenOf(node), 'recursive'));
 }
 
 SqlCte? _lowerCte(SqlGreen node, SqlDialect dialect) {

@@ -1398,14 +1398,12 @@ int _identifierCount(SqlGreen green) {
 
 String? _validateCtes(SqlGreen green) {
   final children = childrenOf(green);
-  if (hasKeyword(children, 'recursive')) {
-    return 'recursive CTEs are not supported';
-  }
+  final recursive = hasKeyword(children, 'recursive');
   final seen = <String>{};
   for (final child in children) {
     if (syntaxKindOf(child) != SqlSyn.namedQuery) continue;
     final namedChildren = childrenOf(child);
-    if (hasKeyword(namedChildren, 'max')) {
+    if (hasKeyword(namedChildren, 'max') && !recursive) {
       return 'MAX RECURSION LEVEL requires RECURSIVE';
     }
     final name = _cteName(child);
