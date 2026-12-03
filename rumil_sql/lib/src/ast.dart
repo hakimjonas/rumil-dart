@@ -2562,6 +2562,38 @@ final class SqlDelimitedRowFormat extends SqlRowFormat {
       'null: $nullDefinedAs)';
 }
 
+/// One `LATERAL VIEW [OUTER] generator(...) tableAlias [AS column, ...]`.
+///
+/// The generator is the written function call. `tableAlias` is the required
+/// table name after the closing parenthesis; `columns` are the optional output
+/// column aliases, in source order.
+final class SqlLateralView {
+  /// Whether `OUTER` was written.
+  final bool outer;
+
+  /// The generator expression, a [SqlFunctionCall].
+  final SqlExpression generator;
+
+  /// The decoded table alias.
+  final String tableAlias;
+
+  /// The decoded column aliases, in source order. Empty when absent.
+  final List<String> columns;
+
+  /// Creates a lateral view.
+  const SqlLateralView({
+    required this.outer,
+    required this.generator,
+    required this.tableAlias,
+    this.columns = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlLateralView(outer: $outer, generator: $generator, '
+      'tableAlias: $tableAlias, columns: $columns)';
+}
+
 /// A `SELECT TRANSFORM (...)`, `MAP ...`, or `REDUCE ...` query body.
 final class SqlTransform extends SqlQueryBody {
   /// The script-transform kind.
@@ -2603,6 +2635,9 @@ final class SqlTransform extends SqlQueryBody {
   /// The named windows, in source order.
   final List<SqlNamedWindow> windows;
 
+  /// The lateral views, in source order.
+  final List<SqlLateralView> lateralViews;
+
   /// Creates a transform body.
   const SqlTransform({
     required this.kind,
@@ -2618,6 +2653,7 @@ final class SqlTransform extends SqlQueryBody {
     this.groupBy = const [],
     this.having,
     this.windows = const [],
+    this.lateralViews = const [],
   });
 
   @override
@@ -2626,7 +2662,8 @@ final class SqlTransform extends SqlQueryBody {
       'inputRowFormat: $inputRowFormat, recordWriter: $recordWriter, '
       'script: $script, output: $output, outputRowFormat: $outputRowFormat, '
       'recordReader: $recordReader, from: $from, where: $where, '
-      'groupBy: $groupBy, having: $having, windows: $windows)';
+      'groupBy: $groupBy, having: $having, windows: $windows'
+      '${lateralViews.isEmpty ? '' : ', lateralViews: $lateralViews'})';
 }
 
 /// A SELECT query body.
@@ -2652,6 +2689,9 @@ final class SqlSelect extends SqlQueryBody {
   /// The named windows, in source order.
   final List<SqlNamedWindow> windows;
 
+  /// The lateral views, in source order.
+  final List<SqlLateralView> lateralViews;
+
   /// Creates a SELECT body.
   const SqlSelect({
     this.quantifier = SqlQuantifier.none,
@@ -2661,11 +2701,13 @@ final class SqlSelect extends SqlQueryBody {
     this.groupBy = const [],
     this.having,
     this.windows = const [],
+    this.lateralViews = const [],
   });
 
   @override
   String toString() =>
       'SqlSelect(quantifier: $quantifier, items: $items, '
       'from: $from, where: $where, groupBy: $groupBy, having: $having, '
-      'windows: $windows)';
+      'windows: $windows'
+      '${lateralViews.isEmpty ? '' : ', lateralViews: $lateralViews'})';
 }

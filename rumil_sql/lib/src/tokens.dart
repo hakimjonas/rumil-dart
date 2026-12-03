@@ -207,6 +207,9 @@ enum SqlSyn {
   /// A TRANSFORM, MAP, or REDUCE query body.
   transform,
 
+  /// `LATERAL VIEW [OUTER] generator(...) alias [AS columns]`.
+  lateralView,
+
   /// The transform clause: kind, expressions, formats, script, and output.
   transformClause,
 

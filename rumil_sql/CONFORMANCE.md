@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12083 | 212 | 0 | 73 | 99.41% |
+| select | 12368 | 12156 | 212 | 12089 | 212 | 0 | 67 | 99.46% |
 | with | 272 | 268 | 4 | 261 | 4 | 0 | 7 | 97.43% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 3 | 17 | 0 | 482 | 3.98% |
-| total | 16544 | 16272 | 272 | 12347 | 272 | 0 | 3925 | 76.28% |
+| total | 16544 | 16272 | 272 | 12353 | 272 | 0 | 3919 | 76.31% |
 
-SELECT acceptance is 12,083 of 12,368 (97.7%) and parity is 99.41%. The query
-class (SELECT and WITH) is 12,344 true accepts and 216 true rejects of 12,640,
-a parity of 99.37%; WITH contributes 4 true rejects and 7 false rejects. The
-overall parity is 76.28% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,089 of 12,368 (97.7%) and parity is 99.46%. The query
+class (SELECT and WITH) is 12,350 true accepts and 216 true rejects of 12,640,
+a parity of 99.41%; WITH contributes 4 true rejects and 7 false rejects. The
+overall parity is 76.31% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -707,11 +707,12 @@ Delta: the `subscript` first cause fell from 76 to 17. Those 17 are
 `variant-field-extractions.sql` statements: the parse failed at the `:` in front of
 the bracket and the labeller named the bracket, so no accepted SELECT statement
 fails at a subscript itself. Increment 16 adds the colon path, so that cause is
-now 0. Eight accepted statements with a bracket outside a string literal,
-comment, or quoted identifier remain rejected: one SELECT (`LATERAL VIEW`,
-`sql-udf.sql:293`), 4 DDL (`sql-udf.sql:167`, `:208`, `:210`, `:329`, all
-`ARRAY<...>`/`MAP<...>` type syntax), 2 WITH (`postgreSQL/with.sql:38-39`, CTE
-plus `array<Int>`), and 1 other (`explain.sql:20`, the EXPLAIN command). Six
+now 0. Seven accepted statements with a bracket outside a string literal,
+comment, or quoted identifier remain rejected: 4 DDL (`sql-udf.sql:167`, `:208`,
+`:210`, `:329`, all `ARRAY<...>`/`MAP<...>` type syntax), 2 WITH
+(`postgreSQL/with.sql:38-39`, CTE plus `array<Int>`), and 1 other
+(`explain.sql:20`, the EXPLAIN command). The `sql-udf.sql:293` SELECT parsed
+when lateral views landed in increment 33. Six
 further SELECT statements contain a `[` only inside a string literal and are
 blocked by unrelated features; they are not part of this count. At increment 13
 SELECT true accepts moved from 11,290 to 11,364 and SELECT false rejects from
@@ -777,9 +778,8 @@ the same kind, matching the grammar's `pivotClause unpivotClause?` /
 `unpivotClause pivotClause?` alternatives, which exist to report
 `unpivotWithPivotInFromClauseNotAllowedError`. The relation-extension path
 allows both clauses in sequence, matching `withRelationExtensions`. The
-from-clause-level pivot/unpivot pair is unreachable because `LATERAL VIEW` is
-out of scope: without it, the relation extension consumes every clause before
-`fromClause` sees one.
+from-clause-level pivot/unpivot pair is unreachable because the relation
+extension consumes every clause before `fromClause` sees one.
 
 AST additions:
 
@@ -1133,14 +1133,48 @@ Thirty-one accepted SELECT statements in `transform.sql` parse, plus the three
 SELECT false rejects from 104 to 73; WITH moved from 260/8 to 261/7; overall
 true accepts moved from 12,312 to 12,347 and false rejects from 3,960 to 3,925.
 SELECT parity is 99.41%, query parity 99.37%, and overall parity 76.28%. One
-statement in the target set, `transform.sql:34`, still rejects because it
-contains `LATERAL VIEW`, which stays out of scope; `transform.sql:21` is the
+statement in the target set, `transform.sql:34`, also needs `LATERAL VIEW`; it
+parsed when lateral views landed in increment 33. `transform.sql:21` is the
 Spark rejection for `LINES TERMINATED BY '@'` and stays a rejection. False
 accepts stay 0 and the statement SHA-256 is unchanged.
 
+## Lateral views
+
+`lateralView` is a clause after the FROM relations in a SELECT body and after
+the FROM relations in a transform body:
+
+```text
+lateralView := LATERAL VIEW (OUTER)? qualifiedName '(' (expression (',' expression)*)? ')'
+               tableAlias (AS? column (',' column)*)?
+```
+
+The generator is the written qualified function call with expression
+arguments; the argument list may be empty. The table alias is required. The
+`AS` and the column aliases are optional. The table and column names use the
+identifier-lite form, so `IDENTIFIER('tbl')` and `IDENTIFIER('col')` resolve to
+one part. `LATERAL VIEW` is not a join: the existing `LATERAL` join and
+`SqlLateralRelation` paths are unchanged.
+
+The AST adds `SqlLateralView(outer, generator, tableAlias, columns)` and a
+`lateralViews` list on `SqlSelect` and `SqlTransform`. The generator is a
+`SqlFunctionCall`; the analyzer resolves the generator and the column types.
+The `sql-udf.sql:293` statement is `... EXPLODE(...) AS t`. The grammar makes
+`AS` the required table name and `t` a column alias, so the parser records that
+shape rather than inventing a name. `transform.sql:34`, the two-lateral-view
+transform, now parses.
+
+Deltas: the `lateral view` first cause fell from 6 to 0. The six accepted
+statements parse: two in `identifier-clause.sql`, one in
+`postgreSQL/aggregates_part2.sql`, one in `sql-udf.sql`, one in
+`transform.sql`, and one in `udf/postgreSQL/udf-aggregates_part2.sql`.
+SELECT true accepts moved from 12,083 to 12,089 and false rejects from 73 to
+67; overall true accepts moved from 12,347 to 12,353 and false rejects from
+3,925 to 3,919. SELECT parity is 99.46%, query parity 99.41%, and overall
+parity 76.31%. False accepts stay 0 and the statement SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,925 statements that Spark's parser accepts: 73 SELECT,
+The parser rejects 3,919 statements that Spark's parser accepts: 67 SELECT,
 7 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 482 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1151,16 +1185,16 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | `tablesample` | 8 | `limit.sql:6` |
 | `subquery` | 5 | `order-by-all.sql:17` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| other | 48 | |
-| total | 73 | |
+| other | 42 | |
+| total | 67 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. The 7 WITH false rejects are outside the CTE query grammar: two
 multi-INSERT DML bodies, four dynamic `IDENTIFIER(...)` forms, and a `FROM`-pipe
 body. The `TRANSFORM ... USING` body now parses, so the eighth statement left
-this list. `transform` and `join` are 0 as first causes; the remaining
-`transform.sql:34` is labelled `lateral view`. The `fromClause`, `literal`, `identifier placing`, `struct`,
+this list. `transform`, `join`, and `lateral view` are 0 as first causes. The
+`fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
 the special string forms, `STRUCT(...)` constructor, simple `CASE`,
@@ -1171,7 +1205,8 @@ statements are the `IN (*)` forms. `symbol :`, `EXTRACT`, `typed literal`,
 `subscript`, and the semi-structured path are 0 as first causes. Window frames,
 windows, `FILTER`, `WITHIN GROUP`, hex/binary literals, grouping sets,
 `COLLATE`, star `EXCEPT`, pipe operators, named arguments, subscripts, `PIVOT`,
-`UNPIVOT`, the row constructor, and the predicate rule are 0 as first causes.
+`UNPIVOT`, the row constructor, the predicate rule, and the transform clause
+are 0 as first causes.
 
 The false-reject samples are in `conformance/out/oracle.json` (50 samples, up to
 8 per class) and every per-statement label is in
@@ -1231,26 +1266,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 106 |
+| Tested | 107 |
 | Implemented, untested | 3 |
 | Partial | 15 |
-| Missing | 160 |
+| Missing | 159 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 96 | 2 | 14 | 34 | 67.12% |
+| select | 146 | 97 | 2 | 14 | 33 | 67.81% |
 | with | 20 | 11 | 1 | 4 | 4 | 60.00% |
-| ddl | 200 | 97 | 2 | 14 | 87 | 49.50% |
-| dml | 164 | 96 | 2 | 14 | 52 | 59.76% |
-| set | 146 | 96 | 2 | 14 | 34 | 67.12% |
-| describe | 150 | 96 | 2 | 14 | 38 | 65.33% |
-| other | 250 | 98 | 3 | 15 | 134 | 40.40% |
+| ddl | 200 | 98 | 2 | 14 | 86 | 50.00% |
+| dml | 164 | 97 | 2 | 14 | 51 | 60.37% |
+| set | 146 | 97 | 2 | 14 | 33 | 67.81% |
+| describe | 150 | 97 | 2 | 14 | 37 | 66.00% |
+| other | 250 | 99 | 3 | 15 | 133 | 40.80% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 34 missing rules, mostly lateral views, hints, and
-the expression forms listed under the false rejects. The DDL
-row has 87 missing rules; DML 52; other 134.
+overlap. The select row has 33 missing rules, mostly hints and the expression forms
+listed under the false rejects. The DDL row has 86 missing rules; DML 51;
+other 133.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -1412,7 +1447,7 @@ instead of tested.
 | `unpivotColumnAndAlias` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `unpivotColumn` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `unpivotAlias` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `lateralView` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `lateralView` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `watermarkClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `setQuantifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `relation` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
@@ -1573,8 +1608,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 308 |
-| Implemented, untested | 171 |
+| Tested | 310 |
+| Implemented, untested | 169 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -1600,11 +1635,13 @@ and `SHIFT_RIGHT_UNSIGNED` from the shift tests, increment 29 moved `SINGLE`
 from the table-argument tests, increment 30 moved `RECURSION` from the CTE
 tests, and increment 32 moved `COLLECTION`, `DELIMITED`, `ESCAPED`, `FORMAT`,
 `LINES`, `PROPERTIES`, `RECORDREADER`, `RECORDWRITER`, `REDUCE`, `SERDE`,
-`SERDEPROPERTIES`, and `TERMINATED` from the transform and row-format tests. The
-missing list is corrected to `QUESTION`; increment 28 had already moved the
+`SERDEPROPERTIES`, and `TERMINATED` from the transform and row-format tests.
+Increment 33 moved `UNIQUE` and `VIEWS` because the new lateral-view test source
+contains `unique2` and `lateralViews`; the exact-substring rule promotes them.
+The missing list is corrected to `QUESTION`; increment 28 had already moved the
 three shift tokens to tested.
 
-**tested** (308)
+**tested** (310)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -1636,12 +1673,12 @@ SIMILARITY, SOME, SORT, SORTED,
 SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
 STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
 TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRY_CAST, TYPE, UNBOUNDED,
-UNION, UNKNOWN, UNPIVOT, UNRECOGNIZED, UPDATE, USE, USER, USING, VALUE, VALUES, VAR, VARCHAR,
-VARIANT, VERSION, VIEW, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT,
+UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UPDATE, USE, USER, USING, VALUE, VALUES, VAR, VARCHAR,
+VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT,
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (171)
+**implemented** (169)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -1669,7 +1706,7 @@ SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, ST
 STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM, SYSTEM_PATH, SYSTEM_TIME,
 SYSTEM_VERSION, TABLESAMPLE, TARGET, TBLPROPERTIES, TIMEDIFF, TIMESTAMPADD,
 TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, TRUNCATE,
-UNARCHIVE, UNCACHE, UNIQUE, UNLOCK, UNSET, UNTIL, VARIABLE, VIEWS,
+UNARCHIVE, UNCACHE, UNLOCK, UNSET, UNTIL, VARIABLE,
 WATERMARK, WHILE
 ```
 
@@ -1702,7 +1739,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.41%, 0 false accepts, 73 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.46%, 0 false accepts, 67 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 97.43%, 0 false accepts, 7 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -1710,13 +1747,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 3.98%, 0 false accepts, 482 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 67.12% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 67.81% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 49.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 59.76% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 67.12% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 65.33% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 40.40% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 50.00% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 60.37% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 67.81% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 66.00% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 40.80% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -1749,8 +1786,8 @@ cases are the fourth check. The full language is the finish line.
    - Set operations, `COLLATE`, star `EXCEPT`, pipe operators, grouping
      analytics, lambdas and named arguments, subscripts and field dereference,
      row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, the
-     semi-structured path, `EXTRACT`, the complex type grammar, and the
-     transform clause are closed.
+     semi-structured path, `EXTRACT`, the complex type grammar, the transform
+     clause, and lateral views are closed.
    - Implement the next causes in order: inline table (10), tablesample (8),
      subqueries (5), and the `IN (*)` predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
@@ -1765,7 +1802,7 @@ validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 `UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
-complex type grammar, and the transform clause are complete.
+complex type grammar, the transform clause, and lateral views are complete.
 
 ## Known gaps
 
@@ -1784,7 +1821,8 @@ semi-structured extraction (`base:path` with the JSON-like path), complex types
 (`ARRAY`, `MAP`, `STRUCT` with nested fields, `GEOGRAPHY`/`GEOMETRY`), `EXTRACT`,
 transform clauses (`SELECT TRANSFORM (...)`, `MAP`, `REDUCE`, with the
 delimited and SERDE row-format grammar, the output list, and the record
-reader/writer strings), parentheses, `TABLE`, `VALUES`, query-level
+reader/writer strings), lateral views (`LATERAL VIEW [OUTER] generator(...)
+alias [AS columns]`), parentheses, `TABLE`, `VALUES`, query-level
 `ORDER BY`/`LIMIT`/`OFFSET`, and the pipe `ORDER BY`/`LIMIT`/`OFFSET`
 organization.
 
@@ -1792,10 +1830,11 @@ Not implemented:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
 - `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
-- `LATERAL VIEW`, `TABLESAMPLE`, and `QUALIFY`. A transform body cannot carry
-  `LATERAL VIEW`, so `transform.sql:34` remains a false reject.
+- `TABLESAMPLE` and `QUALIFY`.
 - `fromStatement`, query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`. A
-  transform body after a top-level `FROM` clause is therefore unreachable.
+  transform body after a top-level `FROM` clause is therefore unreachable; the
+  `from t lateral view ...` statement in `pipe-operators.sql` is skipped by the
+  L0 walk and is not a labelled target.
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - Adjacent string literals and the `ARRAY`/`MAP` constructors. The complex
   *types* (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
@@ -1807,9 +1846,10 @@ Not implemented:
 - Pipe right sides that need `TABLESAMPLE`,
   `CLUSTER`/`DISTRIBUTE`/`SORT BY`, `fromStatement`, or a CTE, and the pipe
   `ORDER BY` combined with `LIMIT` or `OFFSET`.
-- The from-clause-level `pivotClause? unpivotClause?` pair after `LATERAL VIEW`.
-  `LATERAL VIEW` is out of scope, and without it the relation extension consumes
-  the clauses first, so the from-clause-level both-clause check is unreachable.
+- The from-clause-level `pivotClause? unpivotClause?` pair after a `LATERAL
+  VIEW`. The relation extension consumes pivot and unpivot clauses before the
+  from-clause level sees them, so the from-clause-level both-clause check stays
+  unreachable.
 - `spark.sql.parser.singleCharacterPipeOperator.enabled=false` and
   `spark.sql.legacy.bangEqualsNot=true`. The two pipe statements and the five
   infix-`!` statements are excluded from the labelled corpus (denominator
@@ -2252,13 +2292,13 @@ checks run at parse time: no `DISTINCT`/`ALL`, no SERDE format, and a
 newline-only `LINES TERMINATED BY`. `transform` fell from 20 to 0 and `join`
 from 10 to 0; 31 accepted SELECT statements in `transform.sql` parse, plus three
 `other` statements and the `WITH` body, 35 in all. The 30-statement target
-included `transform.sql:34`, which still rejects because it uses `LATERAL VIEW`;
-the 31 is the target minus that statement plus the two `identifier format`
-statements. SELECT true accepts moved from 12,052 to 12,083 and false rejects
+included `transform.sql:34`, which still rejected because it uses `LATERAL
+VIEW` (closed in increment 33); the 31 is the target minus that statement plus
+the two `identifier format` statements. SELECT true accepts moved from 12,052 to 12,083 and false rejects
 from 104 to 73; WITH moved from 260/8 to 261/7; overall true accepts moved from
 12,312 to 12,347 and false rejects from 3,960 to 3,925. SELECT parity is 99.41%,
 query parity 99.37%, and overall parity 76.28%. The 35 new corpus files bring
-the corpus to 439 files and 100 upstream sources. `querySpecification` moved to
+the corpus to 439 files and 101 upstream sources. `querySpecification` moved to
 tested and `transformClause`, `rowFormat`, `colType`, `colTypeList`,
 `propertyList`, `property`, `propertyKey`, `propertyKeyOrStringLit`,
 `propertyKeyOrStringLitNoCoalesce`, `propertyValue`, and
@@ -2267,9 +2307,32 @@ is partial. The parser status is 106 tested, 3 implemented, 15 partial, 160
 missing, and 1 out-of-scope rule. The lexer moved to 308 tested and 171
 implemented; its missing list is corrected to `QUESTION` (increment 28 had
 already moved the three shift tokens). The statement SHA-256 did not change.
-False accepts remain 0. Gate rows: 22 FAIL / 14 PASS, the same as the
-increment-31 head; the charter's 21 FAIL count was one short of the pinned gate
-output.
+False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS; the
+final `GATE FAIL` line is not a check row.
+
+Increment 33 added the lateral view clause: `LATERAL VIEW [OUTER]
+generator(arg, ...) tableAlias [AS column, ...]` after the FROM relations in a
+SELECT body and in a transform body. The generator is the written qualified
+function call, the table alias is required, and the column aliases are optional;
+the table and column names use the identifier-lite form. The AST adds
+`SqlLateralView` and a `lateralViews` list on `SqlSelect` and `SqlTransform`;
+`LATERAL VIEW` is not a join, and the existing `LATERAL` join and
+`SqlLateralRelation` paths are unchanged. The six accepted statements parse:
+`identifier-clause.sql:215` and `:216`, `postgreSQL/aggregates_part2.sql:27`,
+`sql-udf.sql:293`, `transform.sql:34`, and
+`udf/postgreSQL/udf-aggregates_part2.sql:23`. `transform.sql:34` is the
+two-lateral-view transform. The `lateral view` first cause fell from 6 to 0.
+SELECT true accepts moved from 12,083 to 12,089 and false rejects from 73 to
+67; WITH is unchanged at 261/7; overall true accepts moved from 12,347 to
+12,353 and false rejects from 3,925 to 3,919. SELECT parity is 99.46%, query
+parity 99.41%, and overall parity 76.31%. The six new corpus files bring the
+corpus to 445 files and 104 upstream sources. `lateralView` moved from missing
+to tested: the parser status is 107 tested, 3 implemented, 15 partial, 159
+missing, and 1 out-of-scope rule; select coverage is 67.81% and overall coverage
+is 40.80% for `other`. The lexer moved to 310 tested and 169 implemented;
+`UNIQUE` and `VIEWS` moved because the new test source contains `unique2` and
+`lateralViews`. The statement SHA-256 did not change. False accepts remain 0.
+The gate has 21 FAIL check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

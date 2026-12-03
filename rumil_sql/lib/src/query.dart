@@ -425,6 +425,7 @@ final class SqlGrammar {
   late final SqlGreenParser transformQuery = sqlNode(SqlSyn.transform, [
     singlePart(transformClause),
     optionalPart(fromClause),
+    manyParts(singlePart(lateralView)),
     optionalPart(whereClause),
     optionalPart(groupByClause),
     optionalPart(havingClause),
@@ -674,6 +675,7 @@ final class SqlGrammar {
   late final SqlGreenParser selectBody = sqlNode(SqlSyn.statement, [
     singlePart(selectClause),
     optionalPart(fromClause),
+    manyParts(singlePart(lateralView)),
     optionalPart(whereClause),
     optionalPart(groupByClause),
     optionalPart(havingClause),
@@ -791,6 +793,39 @@ final class SqlGrammar {
   late final SqlGreenParser fromClause = sqlNode(SqlSyn.fromClause, [
     singlePart(_keyword('from')),
     singlePart(relationList),
+  ]);
+
+  /// `LATERAL VIEW [OUTER] generator(arg, ...) tableAlias [AS col, ...]`.
+  ///
+  /// The generator is the written `qualifiedName ( expression, ... )`. The
+  /// table name is required; the `AS` and the column aliases are optional.
+  late final SqlGreenParser lateralView = sqlNode(SqlSyn.lateralView, [
+    singlePart(_keyword('lateral')),
+    singlePart(_keyword('view')),
+    optionalPart(_keyword('outer')),
+    singlePart(_lateralGenerator),
+    singlePart(expressions.identifierNameParser),
+    optionalListPart(
+      greenSeq([
+        optionalPart(_keyword('as')),
+        singlePart(expressions.identifierNameParser),
+        manyParts(
+          pairParts(symbolToken(','), expressions.identifierNameParser),
+        ),
+      ]),
+    ),
+  ]);
+
+  /// `qualifiedName '(' expression, ... ')'`, lowered as a function call.
+  late final SqlGreenParser _lateralGenerator = sqlNode(SqlSyn.functionCall, [
+    singlePart(expressions.qualifiedNameParser),
+    singlePart(symbolToken('(')),
+    optionalPart(
+      sqlNode(SqlSyn.functionArgs, [
+        optionalListPart(expressions.expressionListParser),
+      ]),
+    ),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
   /// One or more relations separated by commas.

@@ -453,6 +453,44 @@ SqlTransform? _lowerTransformBody(SqlGreen node, SqlDialect dialect) {
     groupBy: _lowerGroupBy(clauses, dialect),
     having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
     windows: _lowerNamedWindows(clauses, dialect),
+    lateralViews: _lowerLateralViews(clauses, dialect),
+  );
+}
+
+/// Lower the `LATERAL VIEW` clauses, in source order.
+List<SqlLateralView> _lowerLateralViews(
+  List<SqlGreen> clauses,
+  SqlDialect dialect,
+) {
+  final views = <SqlLateralView>[];
+  for (final clause in clauses) {
+    if (syntaxKindOf(clause) != SqlSyn.lateralView) continue;
+    final view = _lowerLateralView(clause, dialect);
+    if (view == null) return const [];
+    views.add(view);
+  }
+  return views;
+}
+
+SqlLateralView? _lowerLateralView(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final generatorNode = firstOfKind(children, SqlSyn.functionCall);
+  final generator =
+      generatorNode == null ? null : lowerExpression(generatorNode, dialect);
+  if (generator == null) return null;
+  final names = <String>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+    final name = _lowerIdentifierName(child);
+    if (name == null) return null;
+    names.add(name);
+  }
+  if (names.isEmpty) return null;
+  return SqlLateralView(
+    outer: hasKeyword(children, 'outer'),
+    generator: generator,
+    tableAlias: names.first,
+    columns: names.skip(1).toList(growable: false),
   );
 }
 
@@ -684,6 +722,7 @@ SqlSelect? _lowerSelectBody(SqlGreen statement, SqlDialect dialect) {
     groupBy: _lowerGroupBy(clauses, dialect),
     having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
     windows: _lowerNamedWindows(clauses, dialect),
+    lateralViews: _lowerLateralViews(clauses, dialect),
   );
 }
 
