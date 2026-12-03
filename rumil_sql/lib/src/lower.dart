@@ -1600,6 +1600,7 @@ SqlExpression? _lowerFunctionCall(List<SqlGreen> children, SqlDialect dialect) {
   }
   final withinGroup = firstOfKind(children, SqlSyn.withinGroupClause);
   final filterClause = firstOfKind(children, SqlSyn.filterClause);
+  final nullsClause = firstOfKind(children, SqlSyn.nullsSuffix);
   final window = firstOfKind(children, SqlSyn.windowSpec);
   return SqlFunctionCall(
     name,
@@ -1612,6 +1613,12 @@ SqlExpression? _lowerFunctionCall(List<SqlGreen> children, SqlDialect dialect) {
         filterClause == null
             ? null
             : _lowerFirstExpression(childrenOf(filterClause), dialect),
+    nulls:
+        nullsClause == null
+            ? SqlNullsOption.none
+            : hasKeyword(childrenOf(nullsClause), 'ignore')
+            ? SqlNullsOption.ignore
+            : SqlNullsOption.respect,
     window: window == null ? null : _lowerWindow(window, dialect),
   );
 }

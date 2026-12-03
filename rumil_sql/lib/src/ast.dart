@@ -1139,7 +1139,19 @@ final class SqlNamedArgument extends SqlExpression {
   String toString() => 'SqlNamedArgument($name => $value)';
 }
 
-/// A function call, with an optional window specification.
+/// The `IGNORE NULLS`/`RESPECT NULLS` option on a function call.
+enum SqlNullsOption {
+  /// No option was written.
+  none,
+
+  /// `IGNORE NULLS`.
+  ignore,
+
+  /// `RESPECT NULLS`.
+  respect,
+}
+
+/// A function call, with optional suffixes and a window specification.
 final class SqlFunctionCall extends SqlExpression {
   /// The function name.
   final SqlName name;
@@ -1159,6 +1171,9 @@ final class SqlFunctionCall extends SqlExpression {
   /// The `FILTER (WHERE ...)` condition, or null.
   final SqlExpression? filter;
 
+  /// The `IGNORE NULLS`/`RESPECT NULLS` option.
+  final SqlNullsOption nulls;
+
   /// The `OVER` specification, or null.
   final SqlWindowSpec? window;
 
@@ -1170,6 +1185,7 @@ final class SqlFunctionCall extends SqlExpression {
     this.arguments = const [],
     this.withinGroup,
     this.filter,
+    this.nulls = SqlNullsOption.none,
     this.window,
   });
 
@@ -1180,6 +1196,8 @@ final class SqlFunctionCall extends SqlExpression {
       buffer.write(' WITHIN GROUP (ORDER BY ${withinGroup!.join(', ')})');
     }
     if (filter != null) buffer.write(' FILTER (WHERE $filter)');
+    if (nulls == SqlNullsOption.ignore) buffer.write(' IGNORE NULLS');
+    if (nulls == SqlNullsOption.respect) buffer.write(' RESPECT NULLS');
     if (window != null) buffer.write(' OVER $window');
     return buffer.toString();
   }

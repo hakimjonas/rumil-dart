@@ -306,6 +306,9 @@ enum SqlSyn {
   /// One `STRUCT(...)` argument.
   structArgument,
 
+  /// `IGNORE NULLS` or `RESPECT NULLS` on a function call.
+  nullsSuffix,
+
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 

@@ -303,6 +303,7 @@ int astNodes(Object? value, [Set<Object>? seen]) {
         astNodes(value.arguments) +
         astNodes(value.withinGroup) +
         astNodes(value.filter) +
+        (value.nulls == SqlNullsOption.none ? 0 : 1) +
         astNodes(value.window);
   }
   if (value is SqlLambda) {

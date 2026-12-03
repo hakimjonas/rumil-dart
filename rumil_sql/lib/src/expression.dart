@@ -1267,6 +1267,7 @@ final class SqlExpressions {
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
     optionalPart(withinGroupSuffixParser),
     optionalPart(filterSuffixParser),
+    optionalPart(nullsSuffixParser),
     optionalPart(windowSpecParser),
   ]).flatMap((call) => _validated(call, _validateFunctionCall(call)));
 
@@ -1281,6 +1282,12 @@ final class SqlExpressions {
         sortKeyListParser,
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]);
+
+  /// `IGNORE NULLS` or `RESPECT NULLS`.
+  late final SqlGreenParser nullsSuffixParser = sqlNode(SqlSyn.nullsSuffix, [
+    singlePart(_keyword('ignore') | _keyword('respect')),
+    singlePart(_keyword('nulls')),
+  ]);
 
   /// `FILTER (WHERE condition)`.
   late final SqlGreenParser filterSuffixParser = sqlNode(SqlSyn.filterClause, [

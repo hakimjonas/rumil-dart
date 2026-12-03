@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 11971 | 212 | 0 | 185 | 98.50% |
+| select | 12368 | 12156 | 212 | 11980 | 212 | 0 | 176 | 98.58% |
 | with | 272 | 268 | 4 | 0 | 4 | 0 | 268 | 1.47% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 11971 | 272 | 0 | 4301 | 74.00% |
+| total | 16544 | 16272 | 272 | 11980 | 272 | 0 | 4292 | 74.06% |
 
-SELECT acceptance is 11,971 of 12,368 (96.8%) and parity is 98.50%. The query
-class (SELECT and WITH) is 11,971 true accepts and 216 true rejects of 12,640,
-a parity of 96.42%; WITH contributes 4 true rejects and 268 false rejects. The
-overall parity is 74.00% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 11,980 of 12,368 (96.9%) and parity is 98.58%. The query
+class (SELECT and WITH) is 11,980 true accepts and 216 true rejects of 12,640,
+a parity of 96.49%; WITH contributes 4 true rejects and 268 false rejects. The
+overall parity is 74.06% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -559,8 +559,8 @@ Delta: the `window frame` cause fell from 82 to 0 and `window` from 50 to 0.
 SELECT true accepts moved from 11,009 to 11,197 and SELECT false rejects from
 1,152 to 964. The increment-10 residue cleared: the 10 `WITHIN GROUP` and 5
 `FILTER` statements blocked by frames or named windows now parse. The remaining
-9 `nulls ordering` statements are the `IGNORE NULLS` window forms, which stay
-out of scope.
+9 `nulls ordering` statements were the `IGNORE NULLS` window forms; increment 27
+adds the suffix and they parse.
 
 ## Lambdas and named arguments
 
@@ -1070,7 +1070,7 @@ parser status does not move.
 
 ## False rejects
 
-The parser rejects 4,301 statements that Spark's parser accepts: 185 SELECT,
+The parser rejects 4,292 statements that Spark's parser accepts: 176 SELECT,
 268 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1083,26 +1083,25 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | `join` | 10 | `transform.sql:4` |
 | `identifier partition` | 10 | `udtf/udtf.sql:14` |
 | `shift` | 9 | `bitwise.sql:32` |
-| `nulls ordering` | 9 | `window.sql:49` |
 | `predicate` | 2 | `selectExcept.sql:35` |
 | other | 63 | |
-| total | 185 | |
+| total | 176 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. Subqueries are the largest single cause (52), followed by transform
 (20). The 10 `join` statements are `TRANSFORM ... USING` forms, not nearest
 joins. The `fromClause`, `literal`, `identifier placing`, `struct`, `case`,
-`interval`, `array`, `identifier as`, `identifier offset`, `try_cast`, and
-`nearest` causes are 0: the special string forms, `STRUCT(...)` constructor,
-simple `CASE`, single-string intervals, generator multi-alias, query-level and
-pipe `OFFSET`, `TRY_CAST`, and `NEAREST BY` statements in the corpus parse. The
-2 `predicate` statements are the `IN (*)` forms. `symbol :`, `EXTRACT`, `typed literal`, `subscript`, and the
-semi-structured path are 0 as first causes. Window frames, windows, `FILTER`,
-`WITHIN GROUP`, hex/binary literals, grouping sets, `COLLATE`, star `EXCEPT`,
-pipe operators, named arguments, subscripts, `PIVOT`, `UNPIVOT`, the row
-constructor, and the predicate rule are 0 as first causes. The 9
-`nulls ordering` statements are `IGNORE NULLS` window forms.
+`nulls ordering`, `interval`, `array`, `identifier as`, `identifier offset`,
+`try_cast`, and `nearest` causes are 0: the special string forms,
+`STRUCT(...)` constructor, simple `CASE`, `IGNORE`/`RESPECT NULLS` suffix,
+single-string intervals, generator multi-alias, query-level and pipe `OFFSET`,
+`TRY_CAST`, and `NEAREST BY` statements in the corpus parse. The 2 `predicate`
+statements are the `IN (*)` forms. `symbol :`, `EXTRACT`, `typed literal`,
+`subscript`, and the semi-structured path are 0 as first causes. Window frames,
+windows, `FILTER`, `WITHIN GROUP`, hex/binary literals, grouping sets,
+`COLLATE`, star `EXCEPT`, pipe operators, named arguments, subscripts, `PIVOT`,
+`UNPIVOT`, the row constructor, and the predicate rule are 0 as first causes.
 
 The false-reject samples are in `conformance/out/oracle.json` (50 samples, up to
 8 per class) and every per-statement label is in
@@ -1501,8 +1500,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 289 |
-| Implemented, untested | 187 |
+| Tested | 291 |
+| Implemented, untested | 185 |
 | Partial | 2 |
 | Missing | 4 |
 
@@ -1525,7 +1524,7 @@ cast tests, increment 23 moved `APPROX`, `DETERMINISTIC`, `DISTANCE`,
 increment 24 moved `OPTION`, `OPTIONS`, `OVERLAY`, and `PLACING` from the
 special-function corpus.
 
-**tested** (289)
+**tested** (291)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -1538,7 +1537,7 @@ DIRECTORY, DISTANCE,
 DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE,
 EXACT, EXCEPT, EXCLUDE, EXISTS, EXIT, EXTEND, EXTENDED, EXTRACT, FALSE, FAT_ARROW,
 FIELDS, FILTER, FIRST, FOLLOWING, FOR, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY,
-GEOMETRY, GROUP, GROUPING, GT, HAT, HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF,
+GEOMETRY, GROUP, GROUPING, GT, HAT, HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE,
 ILIKE, IMPORT, IN, INCLUDE, INCREMENT, INDEX, INDEXES, INNER, INPUT, INSENSITIVE,
 INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, IS, ITEMS, JOIN, JSON, KEY, KEYS, LAST,
 LATERAL, LEADING, LEAVE, LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LIST,
@@ -1549,7 +1548,7 @@ NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPE
 OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, PARTITION, PATH,
 PERCENT, PERCENTLIT, PIPE, PLACING,
 PIVOT, PLUS, POSITION, PRECEDING, QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER, RECURSIVE,
-REFERENCES, REPEAT, REPLACE, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
+REFERENCES, REPEAT, REPLACE, RESPECT, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
 ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SET, SETMINUS, SETS,
 SIMILARITY,
 SHOW, SINGLE, SLASH, SOME, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
@@ -1560,7 +1559,7 @@ VARIANT, VERSION, VIEW, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WI
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (187)
+**implemented** (185)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -1575,14 +1574,14 @@ DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL,
 ELSEIF, END_DOLLAR_QUOTED_STRING, ENFORCED, ESCAPED, EVOLUTION, EXCHANGE, EXCLUSIVE,
 EXECUTE, EXPLAIN, EXPONENT_VALUE, EXPORT, EXTERNAL, FETCH, FILEFORMAT, FLOAT,
 FLOAT_LITERAL, FLOW, FOREIGN, FORMAT, FORMATTED, FOUND, GENERATED, GLOBAL, GRANT,
-HANDLER, HENT_END, HENT_START, IDENTIFIED, IDENTITY, IGNORE, IMMEDIATE, INCLUSIVE,
+HANDLER, HENT_END, HENT_START, IDENTIFIED, IDENTITY, IMMEDIATE, INCLUSIVE,
 INPATH, INPUTFORMAT, INTEGER_VALUE, INVOKER, ITERATE, LANGUAGE, LAZY, LINES, LOAD,
 LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, MSCK,
 NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NORELY,
 OUTPUTFORMAT, OVERLAPS, OVERWRITE, PARTITIONED, PARTITIONS, PRIMARY,
 PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, READS, REAL,
 RECORDREADER, RECORDWRITER, RECURSION, REDUCE, REFRESH, RELY, RENAME, REPAIR,
-REPEATABLE, RESET, RESPECT, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
+REPEATABLE, RESET, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
 SCHEMAS, SECURITY, SERDE, SERDEPROPERTIES, SESSION_USER, SHORT,
 SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, STORED,
 STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM, SYSTEM_PATH, SYSTEM_TIME,
@@ -1621,7 +1620,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 98.50%, 0 false accepts, 185 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 98.58%, 0 false accepts, 176 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 1.47%, 0 false accepts, 268 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -1710,9 +1709,8 @@ Not implemented:
 - `LATERAL VIEW`, `TABLESAMPLE`, and `QUALIFY`.
 - `fromStatement`, query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`.
 - Stream/changelog/temporal/sample/watermark/options clauses.
-- Adjacent string literals, the `ARRAY`/`MAP` constructors, and
-  `(IGNORE | RESPECT) NULLS`. The complex *types* (`ARRAY<...>`, `MAP<...>`,
-  `STRUCT<...>`, `VARIANT`) are in scope.
+- Adjacent string literals and the `ARRAY`/`MAP` constructors. The complex
+  *types* (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
 - `select v:*`; the colon path itself is in scope.
 - `TRANSFORM ... USING`, DDL `CREATE FUNCTION ... RETURN <lambda>`, and a
   `TABLE(...)`-valued named table-function argument
@@ -2082,6 +2080,18 @@ and SELECT false rejects from 194 to 185. SELECT parity is 98.50%, query parity
 status stays 88 tested, 3 implemented, 16 partial, 177 missing, and 1
 out-of-scope rule. The lexer is unchanged at 289 tested and 187 implemented.
 The statement SHA-256 did not change. False accepts remain 0.
+
+Increment 27 added `IGNORE NULLS` and `RESPECT NULLS` between the optional
+`FILTER` and the optional `OVER` on a function call. `SqlFunctionCall.nulls`
+defaults to none, so existing calls keep their AST and `toString`. The suffix
+also parses without `OVER`. The 9 window statements parse, so the `nulls
+ordering` first cause fell from 9 to 0. SELECT true accepts moved from 11,971 to
+11,980 and SELECT false rejects from 185 to 176. SELECT parity is 98.58%, query
+parity 96.49%, and overall parity 74.06%. The 9 new corpus files bring the
+corpus to 369 files and 96 upstream sources. The parser status is unchanged at
+88 tested, 3 implemented, 16 partial, 177 missing, and 1 out-of-scope rule. The
+lexer moved to 291 tested and 185 implemented. The statement SHA-256 did not
+change. False accepts remain 0.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

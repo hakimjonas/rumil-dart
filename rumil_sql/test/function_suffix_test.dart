@@ -126,6 +126,42 @@ void main() {
     });
   });
 
+  group('IGNORE/RESPECT NULLS', () {
+    test('IGNORE NULLS before OVER', () {
+      final call = callOf('SELECT lead(v) IGNORE NULLS OVER w');
+      expect(call.nulls, SqlNullsOption.ignore);
+      expect(call.window, isNotNull);
+    });
+
+    test('RESPECT NULLS before OVER', () {
+      final call = callOf('SELECT lag(v) RESPECT NULLS OVER w');
+      expect(call.nulls, SqlNullsOption.respect);
+      expect(call.window, isNotNull);
+    });
+
+    test('IGNORE NULLS without OVER', () {
+      final call = callOf('SELECT lead(v) IGNORE NULLS');
+      expect(call.nulls, SqlNullsOption.ignore);
+      expect(call.window, isNull);
+    });
+
+    test('FILTER then IGNORE NULLS then OVER', () {
+      final call = callOf(
+        'SELECT lead(v) FILTER (WHERE x) IGNORE NULLS OVER w',
+      );
+      expect(call.filter, isA<SqlColumn>());
+      expect(call.nulls, SqlNullsOption.ignore);
+      expect(call.window, isNotNull);
+    });
+
+    test('a call without the option keeps none', () {
+      final call = callOf('SELECT lead(v) OVER w');
+      expect(call.nulls, SqlNullsOption.none);
+      expect(call.toString(), contains('OVER SqlWindowReference(w)'));
+      expect(call.toString(), isNot(contains('NULLS')));
+    });
+  });
+
   group('sort-item NULLS ordering', () {
     test('query-level ORDER BY', () {
       final query = parseOk('SELECT a FROM t ORDER BY a NULLS LAST').ast!;
@@ -170,6 +206,9 @@ void main() {
         'SELECT f(x) WITHIN GROUP (ORDER BY y) '
         'WITHIN GROUP (ORDER BY z)',
       );
+      expectRejected('SELECT f(x) OVER w IGNORE NULLS');
+      expectRejected('SELECT f IGNORE NULLS(x)');
+      expectRejected('SELECT f(x) NULLS OVER w');
     });
   });
 
