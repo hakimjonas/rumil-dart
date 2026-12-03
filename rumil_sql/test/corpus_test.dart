@@ -47,7 +47,12 @@ void main() {
         } else {
           expect(
             body,
-            anyOf(isA<SqlSetOperation>(), isA<SqlPipe>(), isA<SqlWith>()),
+            anyOf(
+              isA<SqlSetOperation>(),
+              isA<SqlPipe>(),
+              isA<SqlWith>(),
+              isA<SqlTransform>(),
+            ),
           );
         }
         expect(

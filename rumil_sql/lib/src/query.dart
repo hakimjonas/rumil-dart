@@ -409,9 +409,266 @@ final class SqlGrammar {
     return null;
   }
 
-  /// A SELECT, `TABLE name`, inline table, or parenthesized query.
+  /// A TRANSFORM body, SELECT, `TABLE name`, inline table, or parenthesized
+  /// query.
+  ///
+  /// The transform body is tried first. It fails at the `USING` position for
+  /// `SELECT transform(...)`, the ordinary higher-order function, so the
+  /// SELECT alternative still parses that call. A builder rejection of a real
+  /// transform clause falls back to the SELECT alternative and then rejects at
+  /// the leftover clause.
   late final SqlGreenParser queryPrimary =
-      selectBody | tableQuery | _inlineTable | parenQuery;
+      transformQuery | selectBody | tableQuery | _inlineTable | parenQuery;
+
+  /// A transform query specification: the transform clause, then the same
+  /// optional clauses a SELECT body accepts.
+  late final SqlGreenParser transformQuery = sqlNode(SqlSyn.transform, [
+    singlePart(transformClause),
+    optionalPart(fromClause),
+    optionalPart(whereClause),
+    optionalPart(groupByClause),
+    optionalPart(havingClause),
+    optionalPart(expressions.windowClauseParser),
+  ]);
+
+  /// `SELECT TRANSFORM (...)` or `MAP|REDUCE ...`, with the script and formats.
+  late final SqlGreenParser transformClause = sqlNode(SqlSyn.transformClause, [
+    singlePart(_transformHead),
+    optionalPart(rowFormat),
+    optionalPart(
+      sqlNode(SqlSyn.transformRecordWriter, [
+        singlePart(_keyword('recordwriter')),
+        singlePart(stringToken()),
+      ]),
+    ),
+    singlePart(
+      sqlNode(SqlSyn.transformUsing, [
+        singlePart(_keyword('using')),
+        singlePart(stringToken()),
+      ]),
+    ),
+    optionalPart(_transformOutput),
+    optionalPart(rowFormat),
+    optionalPart(
+      sqlNode(SqlSyn.transformRecordReader, [
+        singlePart(_keyword('recordreader')),
+        singlePart(stringToken()),
+      ]),
+    ),
+  ]).flatMap((green) => _validated(green, _validateTransformClause(green)));
+
+  /// `SELECT TRANSFORM (setQuantifier? expressions)` or
+  /// `MAP|REDUCE setQuantifier? expressions`.
+  late final SqlGreenParser _transformHead =
+      sqlNode(SqlSyn.transformHead, [
+        singlePart(_keyword('select')),
+        singlePart(_keyword('transform')),
+        singlePart(symbolToken('(')),
+        optionalPart(_setQuantifier),
+        singlePart(_transformExpressionList),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.transformHead, [
+        singlePart(_keyword('map') | _keyword('reduce')),
+        optionalPart(_setQuantifier),
+        singlePart(_transformExpressionList),
+      ]);
+
+  /// `expression | *`, in source order.
+  late final SqlGreenParser _transformExpressionList =
+      sqlNode(SqlSyn.transformExpressions, [
+        singlePart(_transformExpression),
+        manyParts(pairParts(symbolToken(','), _transformExpression)),
+      ]);
+
+  /// A transform input expression; `*` and `qualifier.*` are expressions too.
+  late final SqlGreenParser _transformExpression =
+      expressions.starExpressionParser | expressions.expression;
+
+  /// `AS (identifierSeq | colTypeList)`, `AS identifierSeq | colTypeList`, or
+  /// `AS ((identifierSeq | colTypeList))`.
+  late final SqlGreenParser _transformOutput =
+      sqlNode(SqlSyn.transformOutput, [
+        singlePart(_keyword('as')),
+        singlePart(symbolToken('(')),
+        singlePart(_transformOutputBody),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.transformOutput, [
+        singlePart(_keyword('as')),
+        singlePart(symbolToken('(')),
+        singlePart(symbolToken('(')),
+        singlePart(_transformOutputBody),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.transformOutput, [
+        singlePart(_keyword('as')),
+        singlePart(_transformOutputBody),
+      ]);
+
+  /// A typed column list before an untyped identifier list: the type parser
+  /// fails on a comma, so the untyped form still matches.
+  late final SqlGreenParser _transformOutputBody =
+      expressions.colTypeListParser | _identifierSeq;
+
+  /// `name, name, ...`
+  late final SqlGreenParser _identifierSeq = sqlNode(SqlSyn.identifierSeq, [
+    singlePart(expressions.identifierNameParser),
+    manyParts(pairParts(symbolToken(','), expressions.identifierNameParser)),
+  ]);
+
+  /// `ROW FORMAT SERDE '...' [WITH SERDEPROPERTIES (...)]` or
+  /// `ROW FORMAT DELIMITED ...`.
+  late final SqlGreenParser rowFormat = _rowFormatSerde | _rowFormatDelimited;
+
+  late final SqlGreenParser _rowFormatSerde = sqlNode(SqlSyn.rowFormatSerde, [
+    singlePart(_keyword('row')),
+    singlePart(_keyword('format')),
+    singlePart(_keyword('serde')),
+    singlePart(stringToken()),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('with')),
+        singlePart(_keyword('serdeproperties')),
+        singlePart(_propertyList),
+      ]),
+    ),
+  ]);
+
+  late final SqlGreenParser _propertyList = sqlNode(SqlSyn.propertyList, [
+    singlePart(symbolToken('(')),
+    singlePart(_property),
+    manyParts(pairParts(symbolToken(','), _property)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// `key = value` or `key value?`.
+  late final SqlGreenParser _property =
+      sqlNode(SqlSyn.property, [
+        singlePart(_propertyKeyOrStringLit),
+        singlePart(symbolToken('=')),
+        singlePart(_propertyValue),
+      ]) |
+      sqlNode(SqlSyn.property, [
+        singlePart(_propertyKeyOrStringLit),
+        optionalPart(_propertyValue),
+      ]);
+
+  late final SqlGreenParser _propertyKey = sqlNode(SqlSyn.propertyKey, [
+    singlePart(identifierToken()),
+    manyParts(pairParts(symbolToken('.'), identifierToken())),
+  ]);
+
+  late final SqlGreenParser _propertyKeyOrStringLit =
+      _propertyKey | stringToken();
+
+  late final SqlGreenParser _propertyValue =
+      numberToken() | (_keyword('true') | _keyword('false')) | stringToken();
+
+  late final SqlGreenParser _rowFormatDelimited =
+      sqlNode(SqlSyn.rowFormatDelimited, [
+        singlePart(_keyword('row')),
+        singlePart(_keyword('format')),
+        singlePart(_keyword('delimited')),
+        optionalPart(_fieldsOption),
+        optionalPart(_collectionItemsOption),
+        optionalPart(_mapKeysOption),
+        optionalPart(_linesOption),
+        optionalPart(_nullOption),
+      ]);
+
+  late final SqlGreenParser _fieldsOption = sqlNode(SqlSyn.rowFormatOption, [
+    singlePart(_keyword('fields')),
+    singlePart(_keyword('terminated')),
+    singlePart(_keyword('by')),
+    singlePart(stringToken()),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('escaped')),
+        singlePart(_keyword('by')),
+        singlePart(stringToken()),
+      ]),
+    ),
+  ]);
+
+  late final SqlGreenParser _collectionItemsOption =
+      sqlNode(SqlSyn.rowFormatOption, [
+        singlePart(_keyword('collection')),
+        singlePart(_keyword('items')),
+        singlePart(_keyword('terminated')),
+        singlePart(_keyword('by')),
+        singlePart(stringToken()),
+      ]);
+
+  late final SqlGreenParser _mapKeysOption = sqlNode(SqlSyn.rowFormatOption, [
+    singlePart(_keyword('map')),
+    singlePart(_keyword('keys')),
+    singlePart(_keyword('terminated')),
+    singlePart(_keyword('by')),
+    singlePart(stringToken()),
+  ]);
+
+  late final SqlGreenParser _linesOption = sqlNode(SqlSyn.rowFormatOption, [
+    singlePart(_keyword('lines')),
+    singlePart(_keyword('terminated')),
+    singlePart(_keyword('by')),
+    singlePart(stringToken()),
+  ]);
+
+  late final SqlGreenParser _nullOption = sqlNode(SqlSyn.rowFormatOption, [
+    singlePart(_keyword('null')),
+    singlePart(_keyword('defined')),
+    singlePart(_keyword('as')),
+    singlePart(stringToken()),
+  ]);
+
+  /// The builder's checks: no quantifier, no SERDE format, and a newline-only
+  /// `LINES TERMINATED BY`.
+  String? _validateTransformClause(SqlGreen green) {
+    final children = _greenChildren(green);
+    final head = _firstGreenOfKind(children, SqlSyn.transformHead);
+    if (head != null) {
+      for (final child in _greenChildren(head)) {
+        final token = significantToken(child);
+        if (token == null || token.kind != SqlTok.keyword) continue;
+        final word = token.text.toLowerCase();
+        if (word == 'distinct' || word == 'all') {
+          return 'TRANSFORM does not support DISTINCT or ALL';
+        }
+      }
+    }
+    for (final child in children) {
+      final kind = _greenKind(child);
+      if (kind == SqlSyn.rowFormatSerde) {
+        return 'TRANSFORM does not support ROW FORMAT SERDE';
+      }
+      if (kind == SqlSyn.rowFormatDelimited) {
+        final reason = _validateLinesTerminated(child);
+        if (reason != null) return reason;
+      }
+    }
+    return null;
+  }
+
+  String? _validateLinesTerminated(SqlGreen rowFormatDelimited) {
+    for (final option in _greenChildren(rowFormatDelimited)) {
+      if (_greenKind(option) != SqlSyn.rowFormatOption) continue;
+      final optionChildren = _greenChildren(option);
+      final first =
+          optionChildren.isEmpty
+              ? null
+              : significantToken(optionChildren.first);
+      if (first == null || first.text.toLowerCase() != 'lines') continue;
+      final raw = firstTextOfKind(optionChildren, SqlTok.string);
+      if (raw == null) return null;
+      final value = decodeStringLiteral(raw);
+      if (value != '\n') {
+        return "LINES TERMINATED BY only supports newline '\\n'";
+      }
+    }
+    return null;
+  }
 
   /// A SELECT body, without the query-level organization.
   late final SqlGreenParser selectBody = sqlNode(SqlSyn.statement, [

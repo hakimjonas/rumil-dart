@@ -671,6 +671,23 @@ final class SqlExpressions {
   late final SqlGreenParser _complexTypeName =
       _arrayTypeName | _mapTypeName | _structTypeName;
 
+  /// `name dataType [NOT NULL | ! NULL] [COMMENT '...']`.
+  ///
+  /// The same rule serves the transform output list and, later, DDL column
+  /// definitions.
+  late final SqlGreenParser colTypeParser = sqlNode(SqlSyn.colType, [
+    singlePart(identifierNameParser),
+    singlePart(typeNameParser),
+    optionalListPart(_notNullClause),
+    optionalPart(_fieldComment),
+  ]);
+
+  /// `colType, colType, ...`
+  late final SqlGreenParser colTypeListParser = sqlNode(SqlSyn.colTypeList, [
+    singlePart(colTypeParser),
+    manyParts(pairParts(symbolToken(','), colTypeParser)),
+  ]);
+
   /// `ARRAY<dataType>`.
   ///
   /// The body is required: a bare `ARRAY` is not a type. Spark's builder

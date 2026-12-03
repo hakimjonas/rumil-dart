@@ -165,6 +165,8 @@ SqlQueryBody? _lowerQueryBody(SqlGreen node, SqlDialect dialect) {
   switch (syntaxKindOf(node)) {
     case SqlSyn.statement:
       return _lowerSelectBody(node, dialect);
+    case SqlSyn.transform:
+      return _lowerTransformBody(node, dialect);
     case SqlSyn.setOperation:
       return _lowerSetOperation(node, dialect);
     case SqlSyn.tableQuery:
@@ -205,6 +207,7 @@ SqlSetOperation? _lowerSetOperation(SqlGreen node, SqlDialect dialect) {
   for (final child in children) {
     final childKind = syntaxKindOf(child);
     if (childKind == SqlSyn.statement ||
+        childKind == SqlSyn.transform ||
         childKind == SqlSyn.setOperation ||
         childKind == SqlSyn.tableQuery ||
         childKind == SqlSyn.inlineTable ||
@@ -236,6 +239,7 @@ SqlQueryBody? _lowerPipeSetOperation(SqlGreen node, SqlDialect dialect) {
   for (final child in children) {
     final childKind = syntaxKindOf(child);
     if (childKind == SqlSyn.statement ||
+        childKind == SqlSyn.transform ||
         childKind == SqlSyn.setOperation ||
         childKind == SqlSyn.tableQuery ||
         childKind == SqlSyn.inlineTable ||
@@ -399,6 +403,273 @@ List<SqlSelectItem> _lowerSelectItemChildren(
     if (item != null) items.add(item);
   }
   return items;
+}
+
+SqlTransform? _lowerTransformBody(SqlGreen node, SqlDialect dialect) {
+  final clauses = childrenOf(node);
+  final clause = firstOfKind(clauses, SqlSyn.transformClause);
+  if (clause == null) return null;
+  final children = childrenOf(clause);
+  final head = firstOfKind(children, SqlSyn.transformHead);
+  final kind = head == null ? null : _lowerTransformKind(head);
+  final expressionsNode =
+      head == null
+          ? null
+          : firstOfKind(childrenOf(head), SqlSyn.transformExpressions);
+  final expressions =
+      expressionsNode == null
+          ? null
+          : _lowerExpressions(childrenOf(expressionsNode), dialect);
+  final usingNode = firstOfKind(children, SqlSyn.transformUsing);
+  final script =
+      usingNode == null
+          ? null
+          : firstTextOfKind(childrenOf(usingNode), SqlTok.string);
+  if (kind == null ||
+      expressions == null ||
+      expressions.isEmpty ||
+      script == null) {
+    return null;
+  }
+  final usingIndex = children.indexOf(usingNode!);
+  final inputRowFormat = _rowFormatBefore(children, usingIndex);
+  final outputRowFormat = _rowFormatAfter(children, usingIndex);
+  final outputNode = firstOfKind(children, SqlSyn.transformOutput);
+  final output = outputNode == null ? null : _lowerTransformOutput(outputNode);
+  if (outputNode != null && output == null) return null;
+  final writer = firstOfKind(children, SqlSyn.transformRecordWriter);
+  final reader = firstOfKind(children, SqlSyn.transformRecordReader);
+  return SqlTransform(
+    kind: kind,
+    expressions: expressions,
+    script: decodeStringLiteral(script),
+    inputRowFormat: inputRowFormat,
+    recordWriter: writer == null ? null : _firstStringValue(writer),
+    output: output,
+    outputRowFormat: outputRowFormat,
+    recordReader: reader == null ? null : _firstStringValue(reader),
+    from: _lowerFrom(clauses, dialect),
+    where: _lowerClauseExpression(clauses, SqlSyn.whereClause, dialect),
+    groupBy: _lowerGroupBy(clauses, dialect),
+    having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
+    windows: _lowerNamedWindows(clauses, dialect),
+  );
+}
+
+SqlTransformKind? _lowerTransformKind(SqlGreen head) {
+  for (final child in childrenOf(head)) {
+    final token = significantToken(child);
+    if (token == null || token.kind != SqlTok.keyword) continue;
+    switch (token.text.toLowerCase()) {
+      case 'transform':
+        return SqlTransformKind.transform;
+      case 'map':
+        return SqlTransformKind.map;
+      case 'reduce':
+        return SqlTransformKind.reduce;
+    }
+  }
+  return null;
+}
+
+/// The first `ROW FORMAT` before the `USING` clause.
+SqlRowFormat? _rowFormatBefore(List<SqlGreen> children, int usingIndex) {
+  for (var index = 0; index < usingIndex; index++) {
+    final format = _rowFormatOrNull(children[index]);
+    if (format != null) return format;
+  }
+  return null;
+}
+
+/// The first `ROW FORMAT` after the `USING` clause.
+SqlRowFormat? _rowFormatAfter(List<SqlGreen> children, int usingIndex) {
+  for (var index = usingIndex + 1; index < children.length; index++) {
+    final format = _rowFormatOrNull(children[index]);
+    if (format != null) return format;
+  }
+  return null;
+}
+
+SqlRowFormat? _rowFormatOrNull(SqlGreen node) {
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.rowFormatSerde:
+      return _lowerRowFormatSerde(node);
+    case SqlSyn.rowFormatDelimited:
+      return _lowerRowFormatDelimited(node);
+    default:
+      return null;
+  }
+}
+
+SqlSerdeRowFormat? _lowerRowFormatSerde(SqlGreen node) {
+  final children = childrenOf(node);
+  final raw = firstTextOfKind(children, SqlTok.string);
+  if (raw == null) return null;
+  final propertiesNode = firstOfKind(children, SqlSyn.propertyList);
+  return SqlSerdeRowFormat(
+    decodeStringLiteral(raw),
+    properties:
+        propertiesNode == null ? const [] : _lowerProperties(propertiesNode),
+  );
+}
+
+List<SqlSerdeProperty> _lowerProperties(SqlGreen node) {
+  final properties = <SqlSerdeProperty>[];
+  for (final child in childrenOf(node)) {
+    if (syntaxKindOf(child) != SqlSyn.property) continue;
+    final property = _lowerProperty(child);
+    if (property == null) return const [];
+    properties.add(property);
+  }
+  return properties;
+}
+
+SqlSerdeProperty? _lowerProperty(SqlGreen node) {
+  final children = childrenOf(node);
+  String? key;
+  String? value;
+  var hasEquals = false;
+  var keySeen = false;
+  for (final child in children) {
+    if (!keySeen && syntaxKindOf(child) == SqlSyn.propertyKey) {
+      key = _propertyKeyText(child);
+      keySeen = true;
+      continue;
+    }
+    final token = significantToken(child);
+    if (token == null) continue;
+    if (!keySeen) {
+      key =
+          token.kind == SqlTok.string
+              ? decodeStringLiteral(token.text)
+              : decodeIdentifier(token.text);
+      keySeen = true;
+      continue;
+    }
+    if (token.kind == SqlTok.eq) {
+      hasEquals = true;
+      continue;
+    }
+    value =
+        token.kind == SqlTok.string
+            ? decodeStringLiteral(token.text)
+            : token.text;
+  }
+  return key == null
+      ? null
+      : SqlSerdeProperty(key, value: value, hasEquals: hasEquals);
+}
+
+String? _propertyKeyText(SqlGreen node) {
+  final parts = <String>[];
+  for (final child in childrenOf(node)) {
+    final token = significantToken(child);
+    if (token == null || token.kind != SqlTok.identifier) continue;
+    parts.add(decodeIdentifier(token.text));
+  }
+  return parts.isEmpty ? null : parts.join('.');
+}
+
+SqlDelimitedRowFormat _lowerRowFormatDelimited(SqlGreen node) {
+  String? fields;
+  String? escaped;
+  String? collectionItems;
+  String? keys;
+  String? lines;
+  String? nullValue;
+  for (final option in childrenOf(node)) {
+    if (syntaxKindOf(option) != SqlSyn.rowFormatOption) continue;
+    final children = childrenOf(option);
+    final first = children.isEmpty ? null : significantToken(children.first);
+    final word = first?.text.toLowerCase();
+    final values = <String>[];
+    for (final child in children) {
+      final token = significantToken(child);
+      if (token == null || token.kind != SqlTok.string) continue;
+      values.add(decodeStringLiteral(token.text));
+    }
+    if (values.isEmpty) continue;
+    switch (word) {
+      case 'fields':
+        fields = values.first;
+        if (values.length > 1) escaped = values[1];
+      case 'collection':
+        collectionItems = values.first;
+      case 'map':
+        keys = values.first;
+      case 'lines':
+        lines = values.first;
+      case 'null':
+        nullValue = values.first;
+    }
+  }
+  return SqlDelimitedRowFormat(
+    fieldsTerminatedBy: fields,
+    escapedBy: escaped,
+    collectionItemsTerminatedBy: collectionItems,
+    keysTerminatedBy: keys,
+    linesSeparatedBy: lines,
+    nullDefinedAs: nullValue,
+  );
+}
+
+SqlTransformOutput? _lowerTransformOutput(SqlGreen node) {
+  final children = childrenOf(node);
+  final parenthesized = children.any(
+    (child) => significantToken(child)?.kind == SqlTok.lparen,
+  );
+  final identifiers = firstOfKind(children, SqlSyn.identifierSeq);
+  if (identifiers != null) {
+    final names = <String>[];
+    for (final child in childrenOf(identifiers)) {
+      if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+      final name = _lowerIdentifierName(child);
+      if (name == null) return null;
+      names.add(name);
+    }
+    return names.isEmpty
+        ? null
+        : SqlTransformIdentifiers(names, parenthesized: parenthesized);
+  }
+  final columnsNode = firstOfKind(children, SqlSyn.colTypeList);
+  if (columnsNode == null) return null;
+  final columns = <SqlTransformColumn>[];
+  for (final child in childrenOf(columnsNode)) {
+    if (syntaxKindOf(child) != SqlSyn.colType) continue;
+    final column = _lowerTransformColumn(child);
+    if (column == null) return null;
+    columns.add(column);
+  }
+  return columns.isEmpty
+      ? null
+      : SqlTransformColumns(columns, parenthesized: parenthesized);
+}
+
+SqlTransformColumn? _lowerTransformColumn(SqlGreen node) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.identifierName);
+  final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  final typeNode = firstOfKind(children, SqlSyn.typeName);
+  final type = typeNode == null ? null : _lowerType(typeNode);
+  if (name == null || type == null) return null;
+  final commentNode = firstOfKind(children, SqlSyn.commentSpec);
+  final commentText =
+      commentNode == null
+          ? null
+          : firstTextOfKind(childrenOf(commentNode), SqlTok.string);
+  return SqlTransformColumn(
+    name,
+    type,
+    notNull:
+        hasKeyword(children, 'not') ||
+        firstTextOfKind(children, SqlTok.bang) != null,
+    comment: commentText == null ? null : decodeStringLiteral(commentText),
+  );
+}
+
+String? _firstStringValue(SqlGreen node) {
+  final raw = firstTextOfKind(childrenOf(node), SqlTok.string);
+  return raw == null ? null : decodeStringLiteral(raw);
 }
 
 SqlSelect? _lowerSelectBody(SqlGreen statement, SqlDialect dialect) {

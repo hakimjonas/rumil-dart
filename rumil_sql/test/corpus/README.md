@@ -46,7 +46,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/grouping_set.sql` | `grouping-set-empty.sql` |
 | `core/src/test/resources/sql-tests/inputs/having-and-order-by-recursive-type-name-resolution.sql` | `dereference-subscript.sql`, `subscript-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
-| `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql`, `row-constructor-lambda.sql` |
+| `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `complex-array-function.sql`, `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql`, `row-constructor-lambda.sql` |
 | `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-all.sql` | `ilike-all.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-any.sql` | `ilike-any.sql` |
@@ -101,6 +101,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/table-aliases.sql` | `table-alias-columns.sql`, `table-alias-star.sql`, `table-alias-subquery-columns.sql`, `table-alias-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/table-valued-functions.sql` | `table-function-alias.sql`, `table-function.sql` |
 | `core/src/test/resources/sql-tests/inputs/time.sql` | `cast-time-precision.sql`, `cast-time-without-tz.sql`, `typed-time.sql` |
+| `core/src/test/resources/sql-tests/inputs/transform.sql` | `transform-aggregate.sql`, `transform-arithmetic-input.sql`, `transform-basic.sql`, `transform-case-input.sql`, `transform-cast-input.sql`, `transform-char-varchar.sql`, `transform-cte.sql`, `transform-filter-input.sql`, `transform-group-by.sql`, `transform-group-by-second.sql`, `transform-having-one.sql`, `transform-having-true.sql`, `transform-having-true-legacy.sql`, `transform-having-zero.sql`, `transform-literal-inputs.sql`, `transform-map.sql`, `transform-map-from-subquery.sql`, `transform-no-output.sql`, `transform-reduce.sql`, `transform-return-types.sql`, `transform-row-format-both.sql`, `transform-row-format-input-only.sql`, `transform-row-format-null-marker.sql`, `transform-row-format-null-newline.sql`, `transform-row-format-output-lines-only.sql`, `transform-row-format-output-one.sql`, `transform-row-format-typed-subquery.sql`, `transform-row-format-wrong-types.sql`, `transform-star-input.sql`, `transform-string-output.sql`, `transform-three-args.sql`, `transform-two-args.sql`, `transform-typed-limit.sql`, `transform-typed-output.sql`, `transform-window.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp-ltz.sql` | `typed-timestamp-ltz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp-ntz.sql` | `typed-timestamp-ntz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp.sql` | `typed-timestamp.sql` |

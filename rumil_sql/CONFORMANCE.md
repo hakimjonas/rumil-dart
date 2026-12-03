@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12052 | 212 | 0 | 104 | 99.16% |
-| with | 272 | 268 | 4 | 260 | 4 | 0 | 8 | 97.06% |
+| select | 12368 | 12156 | 212 | 12083 | 212 | 0 | 73 | 99.41% |
+| with | 272 | 268 | 4 | 261 | 4 | 0 | 7 | 97.43% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
-| other | 502 | 485 | 17 | 0 | 17 | 0 | 485 | 3.39% |
-| total | 16544 | 16272 | 272 | 12312 | 272 | 0 | 3960 | 76.06% |
+| other | 502 | 485 | 17 | 3 | 17 | 0 | 482 | 3.98% |
+| total | 16544 | 16272 | 272 | 12347 | 272 | 0 | 3925 | 76.28% |
 
-SELECT acceptance is 12,052 of 12,368 (97.4%) and parity is 99.16%. The query
-class (SELECT and WITH) is 12,312 true accepts and 216 true rejects of 12,640,
-a parity of 99.11%; WITH contributes 4 true rejects and 8 false rejects. The
-overall parity is 76.06% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,083 of 12,368 (97.7%) and parity is 99.41%. The query
+class (SELECT and WITH) is 12,344 true accepts and 216 true rejects of 12,640,
+a parity of 99.37%; WITH contributes 4 true rejects and 7 false rejects. The
+overall parity is 76.28% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1068,30 +1068,99 @@ word test moves the lexer's `QUALIFY` rule from implemented to tested, so the
 lexer status is 278 tested, 198 implemented, 2 partial, and 4 missing; the
 parser status does not move.
 
+## Transform clauses
+
+`transformClause` is a query-specification alternative and a distinct query
+body. `SELECT TRANSFORM (...)`, `MAP ...`, and `REDUCE ...` share the clause:
+
+```text
+transformClause :=
+    SELECT TRANSFORM '(' setQuantifier? expressionSeq ')'
+  | MAP setQuantifier? expressionSeq
+  | REDUCE setQuantifier? expressionSeq
+  rowFormat? (RECORDWRITER stringLit)? USING stringLit
+  (AS (identifierSeq | colTypeList | '(' (identifierSeq | colTypeList) ')'))?
+  rowFormat? (RECORDREADER stringLit)?
+rowFormat := ROW FORMAT SERDE stringLit (WITH SERDEPROPERTIES propertyList)?
+           | ROW FORMAT DELIMITED delimiter*
+delimiter := FIELDS TERMINATED BY stringLit (ESCAPED BY stringLit)?
+           | COLLECTION ITEMS TERMINATED BY stringLit
+           | MAP KEYS TERMINATED BY stringLit
+           | LINES TERMINATED BY stringLit
+           | NULL DEFINED AS stringLit
+```
+
+The body after the clause is the same as the transform alternative in
+`querySpecification`: an optional FROM, WHERE, GROUP BY, HAVING, and WINDOW.
+The query-level ORDER BY, LIMIT, and OFFSET stay on `SqlQuery`. `*` and
+`qualifier.*` are input expressions, because the grammar's `expressionSeq`
+reaches the `star` alternative.
+
+The builder's three parse-time checks run in the parser:
+
+| Rule | Spark source | Example |
+|---|---|---|
+| No `DISTINCT` or `ALL` quantifier | `AstBuilder.visitTransformClause`, `transformNotSupportQuantifierError` | `SELECT TRANSFORM(DISTINCT a, b) USING 'cat'` |
+| No SERDE row format | `AstBuilder.withScriptIOSchema`, `transformWithSerdeUnsupportedError` | `ROW FORMAT SERDE '...'` |
+| `LINES TERMINATED BY` is a newline | `AstBuilder.getRowFormatDelimited` | `LINES TERMINATED BY '@'` rejects; `'\n'` accepts |
+
+An input alias (`b AS b_1`, `b b_1`) does not parse: the clause uses
+`expressionSeq`, not `namedExpressionSeq`. The script and the output column
+names are not validated; the analyzer resolves them.
+
+The AST is `SqlTransform`, a `SqlQueryBody`. It carries `kind`
+(`transform`/`map`/`reduce`), the expressions, the input and output
+`SqlRowFormat`, the decoded `RECORDWRITER`/`USING`/`RECORDREADER` strings, the
+optional output list, and the FROM/WHERE/GROUP BY/HAVING/WINDOW clauses.
+`SqlTransformOutput` is sealed over `SqlTransformIdentifiers` (untyped names)
+and `SqlTransformColumns` (typed `SqlTransformColumn` entries with the type,
+`NOT NULL`, and `COMMENT`); `parenthesized` records the written list form.
+`SqlRowFormat` is sealed over `SqlDelimitedRowFormat` (each delimiter decoded,
+null when absent) and `SqlSerdeRowFormat` (serde class and properties). The
+SERDE node is modelled but a successful parse never carries one, because the
+builder rejects the form.
+
+A plain `SELECT transform(...)` stays a `SqlSelect` with a `SqlFunctionCall`;
+the transform alternative fails at the missing `USING` and the SELECT
+alternative takes over. The same fallback makes the three builder rejections
+above report as `Partial` at the leftover clause rather than a `Failure` at the
+row format; they are rejections either way.
+
+Deltas: the `transform` first cause fell from 20 to 0 and `join` from 10 to 0.
+Thirty-one accepted SELECT statements in `transform.sql` parse, plus the three
+`other` statements (`MAP`, `REDUCE`, and `MAP ... FROM (SELECT ...)`) and the
+`WITH` body, 35 in all. SELECT true accepts moved from 12,052 to 12,083 and
+SELECT false rejects from 104 to 73; WITH moved from 260/8 to 261/7; overall
+true accepts moved from 12,312 to 12,347 and false rejects from 3,960 to 3,925.
+SELECT parity is 99.41%, query parity 99.37%, and overall parity 76.28%. One
+statement in the target set, `transform.sql:34`, still rejects because it
+contains `LATERAL VIEW`, which stays out of scope; `transform.sql:21` is the
+Spark rejection for `LINES TERMINATED BY '@'` and stays a rejection. False
+accepts stay 0 and the statement SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,960 statements that Spark's parser accepts: 104 SELECT,
-8 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 485 other. The
+The parser rejects 3,925 statements that Spark's parser accepts: 73 SELECT,
+7 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 482 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `transform` | 20 | `transform.sql:3` |
 | `inline table` | 10 | `identifier-clause.sql:23` |
-| `join` | 10 | `transform.sql:4` |
 | `tablesample` | 8 | `limit.sql:6` |
-| `subquery` | 5 | `collations-aliases.sql:23` |
+| `subquery` | 5 | `order-by-all.sql:17` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| other | 49 | |
-| total | 104 | |
+| other | 48 | |
+| total | 73 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
-overlap. The 8 WITH false rejects are outside the CTE query grammar: two
-multi-INSERT DML bodies, four dynamic `IDENTIFIER(...)` forms, a `FROM`-pipe
-body, and a `TRANSFORM ... USING` body. The 10 `join` statements are
-`TRANSFORM ... USING` forms, not nearest joins. The `fromClause`, `literal`, `identifier placing`, `struct`,
+overlap. The 7 WITH false rejects are outside the CTE query grammar: two
+multi-INSERT DML bodies, four dynamic `IDENTIFIER(...)` forms, and a `FROM`-pipe
+body. The `TRANSFORM ... USING` body now parses, so the eighth statement left
+this list. `transform` and `join` are 0 as first causes; the remaining
+`transform.sql:34` is labelled `lateral view`. The `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
 the special string forms, `STRUCT(...)` constructor, simple `CASE`,
@@ -1162,26 +1231,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 94 |
+| Tested | 106 |
 | Implemented, untested | 3 |
 | Partial | 15 |
-| Missing | 172 |
+| Missing | 160 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 84 | 2 | 14 | 46 | 58.90% |
-| with | 20 | 10 | 1 | 3 | 6 | 55.00% |
-| ddl | 200 | 85 | 2 | 14 | 99 | 43.50% |
-| dml | 164 | 84 | 2 | 14 | 64 | 52.44% |
-| set | 146 | 84 | 2 | 14 | 46 | 58.90% |
-| describe | 150 | 84 | 2 | 14 | 50 | 57.33% |
-| other | 250 | 86 | 3 | 15 | 146 | 35.60% |
+| select | 146 | 96 | 2 | 14 | 34 | 67.12% |
+| with | 20 | 11 | 1 | 4 | 4 | 60.00% |
+| ddl | 200 | 97 | 2 | 14 | 87 | 49.50% |
+| dml | 164 | 96 | 2 | 14 | 52 | 59.76% |
+| set | 146 | 96 | 2 | 14 | 34 | 67.12% |
+| describe | 150 | 96 | 2 | 14 | 38 | 65.33% |
+| other | 250 | 98 | 3 | 15 | 134 | 40.40% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 46 missing rules, mostly lateral views, hints, and
+overlap. The select row has 34 missing rules, mostly lateral views, hints, and
 the expression forms listed under the false rejects. The DDL
-row has 99 missing rules; DML 64; other 146.
+row has 87 missing rules; DML 52; other 134.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -1278,12 +1347,12 @@ instead of tested.
 | `namedQuery` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `tableProvider` | 1 | 0 | missing | ddl, dml, other |
 | `createTableClauses` | 1 | 0 | missing | other |
-| `propertyList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `property` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `propertyKey` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `propertyKeyOrStringLit` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `propertyKeyOrStringLitNoCoalesce` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `propertyValue` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `propertyList` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `property` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `propertyKey` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `propertyKeyOrStringLit` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `propertyKeyOrStringLitNoCoalesce` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `propertyValue` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
 | `expressionPropertyList` | 1 | 0 | missing | other |
 | `expressionProperty` | 2 | 0 | missing | other |
 | `constantList` | 1 | 0 | missing | other |
@@ -1302,8 +1371,8 @@ instead of tested.
 | `sortItem` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `fromStatement` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `fromStatementBody` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `querySpecification` | 2 | 1 | partial | ddl, describe, dml, other, select, set |
-| `transformClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `querySpecification` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `transformClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `selectClause` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
 | `setClause` | 1 | 0 | missing | dml, other |
 | `matchedClause` | 1 | 0 | missing | dml, other |
@@ -1372,7 +1441,7 @@ instead of tested.
 | `tableFunctionCall` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
 | `tableFunctionCallWithTrailingClauses` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `tableAlias` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `rowFormat` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `rowFormat` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `multipartIdentifierList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `multipartIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `multipartIdentifierPropertyList` | 1 | 0 | missing | ddl, other |
@@ -1430,8 +1499,8 @@ instead of tested.
 | `colDefinitionDescriptorWithPosition` | 4 | 0 | missing | ddl, other |
 | `defaultExpression` | 1 | 0 | missing | ddl, other |
 | `variableDefaultExpression` | 1 | 0 | missing | other |
-| `colTypeList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `colType` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `colTypeList` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `colType` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `tableElementList` | 1 | 0 | missing | other |
 | `tableElement` | 2 | 0 | missing | other |
 | `colDefinitionList` | 1 | 0 | missing | ddl, other |
@@ -1485,8 +1554,8 @@ instead of tested.
 | `alterColumnSpecList` | 1 | 0 | missing | ddl, other |
 | `alterColumnSpec` | 1 | 0 | missing | ddl, other |
 | `alterColumnAction` | 6 | 0 | missing | ddl, other |
-| `singleStringLitWithoutMarker` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
-| `singleStringLit` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `singleStringLitWithoutMarker` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
+| `singleStringLit` | 2 | 1 | partial | ddl, describe, dml, other, select, set, with |
 | `parameterMarker` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
 | `stringLit` | 1 | 1 | implemented | ddl, describe, dml, other, select, set, with |
 | `comment` | 2 | 0 | missing | other |
@@ -1504,10 +1573,10 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 296 |
-| Implemented, untested | 183 |
+| Tested | 308 |
+| Implemented, untested | 171 |
 | Partial | 2 |
-| Missing | 4 |
+| Missing | 1 |
 
 The lexer status is per rule, not per token use. Keyword rules are lexable
 because the lexer treats a bare word as a keyword only where the parser consumes
@@ -1527,74 +1596,78 @@ cast tests, increment 23 moved `APPROX`, `DETERMINISTIC`, `DISTANCE`,
 `NEAREST`, `SIMILARITY`, and `USER` from the nearest-by corpus and tests, and
 increment 24 moved `OPTION`, `OPTIONS`, `OVERLAY`, and `PLACING` from the
 special-function corpus, and increment 28 moved `SHIFT_LEFT`, `SHIFT_RIGHT`,
-and `SHIFT_RIGHT_UNSIGNED` from the shift tests, and increment 29 moved `SINGLE`
-from the table-argument tests, and increment 30 moved `RECURSION` from the CTE
-tests.
+and `SHIFT_RIGHT_UNSIGNED` from the shift tests, increment 29 moved `SINGLE`
+from the table-argument tests, increment 30 moved `RECURSION` from the CTE
+tests, and increment 32 moved `COLLECTION`, `DELIMITED`, `ESCAPED`, `FORMAT`,
+`LINES`, `PROPERTIES`, `RECORDREADER`, `RECORDWRITER`, `REDUCE`, `SERDE`,
+`SERDEPROPERTIES`, and `TERMINATED` from the transform and row-format tests. The
+missing list is corrected to `QUESTION`; increment 28 had already moved the
+three shift tokens to tested.
 
-**tested** (296)
+**tested** (308)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
 ASC, ASTERISK, AT, BANG, BETWEEN, BINARY, BINARY_HEX, BOOLEAN, BOTH, BY, BYTE, CACHE,
 CALL, CASE, CAST, CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLOSE, CLUSTER, COLLATE,
-COLLATION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPUTE, CONCAT_PIPE,
+COLLATION, COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPUTE, CONCAT_PIPE,
 CONDITION, CONTAINS, CONTINUE, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATE, DATA, DATE,
-DATEADD, DAY, DAYS, DEC, DECIMAL, DEFAULT, DEFINED, DELETE, DESC, DESCRIBE, DETERMINISTIC,
+DATEADD, DAY, DAYS, DEC, DECIMAL, DEFAULT, DEFINED, DELIMITED, DELETE, DESC, DESCRIBE, DETERMINISTIC,
 DIRECTORY, DISTANCE,
-DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE,
+DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE, ESCAPED,
 EXACT, EXCEPT, EXCLUDE, EXISTS, EXIT, EXTEND, EXTENDED, EXTRACT, FALSE, FAT_ARROW,
-FIELDS, FILTER, FIRST, FOLLOWING, FOR, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY,
+FIELDS, FILTER, FIRST, FOLLOWING, FOR, FORMAT, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY,
 GEOMETRY, GROUP, GROUPING, GT, HAT, HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE,
 ILIKE, IMPORT, IN, INCLUDE, INCREMENT, INDEX, INDEXES, INNER, INPUT, INSENSITIVE,
 INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, IS, ITEMS, JOIN, JSON, KEY, KEYS, LAST,
-LATERAL, LEADING, LEAVE, LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LIST,
+LATERAL, LEADING, LEAVE, LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST,
 LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND,
 MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, NAME, NATURAL, NEAREST,
 NEQ,
 NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN,
 OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, PARTITION, PATH,
-PERCENT, PERCENTLIT, PIPE, PLACING,
-PIVOT, PLUS, POSITION, PRECEDING, QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER,
-RECURSION, RECURSIVE,
+PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION, PRECEDING, PRIMARY, PROPERTIES,
+QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER,
+RECORDREADER, RECORDWRITER, RECURSION, RECURSIVE, REDUCE,
 REFERENCES, REPEAT, REPLACE, RESPECT, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
-ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SET, SETMINUS, SETS,
-SIMILARITY,
-SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHOW, SINGLE, SLASH, SOME, SORT, SORTED,
+ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES,
+SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHOW, SINGLE, SLASH,
+SIMILARITY, SOME, SORT, SORTED,
 SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
-STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, THEN, TILDE, TIME, TIMESTAMP,
+STRUCT, SUBSTR, SUBSTRING, SYNC, TABLE, TABLES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
 TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRY_CAST, TYPE, UNBOUNDED,
 UNION, UNKNOWN, UNPIVOT, UNRECOGNIZED, UPDATE, USE, USER, USING, VALUE, VALUES, VAR, VARCHAR,
 VARIANT, VERSION, VIEW, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT,
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (183)
+**implemented** (171)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
 BACKQUOTED_IDENTIFIER, BEGIN, BEGIN_DOLLAR_QUOTED_STRING, BERNOULLI, BIGDECIMAL_LITERAL,
 BIGINT, BIGINT_LITERAL, BINDING, BRACKETED_COMMENT, BUCKET, BUCKETS, CALLED, CASCADE,
-CATALOG, CATALOGS, CLEAR, CLUSTERED, CODEGEN, COLLATIONS, COLLECTION, COMPACT,
+CATALOG, CATALOGS, CLEAR, CLUSTERED, CODEGEN, COLLATIONS, COMPACT,
 COMPACTIONS, COMPENSATION, CONCATENATE, CONSTRAINT, COST, CURRENT_DATABASE,
 CURRENT_PATH, CURRENT_SCHEMA, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR,
 DATABASE, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DBPROPERTIES,
-DECIMAL_VALUE, DECLARE, DEFAULT_PATH, DEFINER, DELAY, DELIMITED, DFS,
+DECIMAL_VALUE, DECLARE, DEFAULT_PATH, DEFINER, DELAY, DFS,
 DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL,
-ELSEIF, END_DOLLAR_QUOTED_STRING, ENFORCED, ESCAPED, EVOLUTION, EXCHANGE, EXCLUSIVE,
+ELSEIF, END_DOLLAR_QUOTED_STRING, ENFORCED, EVOLUTION, EXCHANGE, EXCLUSIVE,
 EXECUTE, EXPLAIN, EXPONENT_VALUE, EXPORT, EXTERNAL, FETCH, FILEFORMAT, FLOAT,
-FLOAT_LITERAL, FLOW, FOREIGN, FORMAT, FORMATTED, FOUND, GENERATED, GLOBAL, GRANT,
+FLOAT_LITERAL, FLOW, FOREIGN, FORMATTED, FOUND, GENERATED, GLOBAL, GRANT,
 HANDLER, HENT_END, HENT_START, IDENTIFIED, IDENTITY, IMMEDIATE, INCLUSIVE,
-INPATH, INPUTFORMAT, INTEGER_VALUE, INVOKER, ITERATE, LANGUAGE, LAZY, LINES, LOAD,
+INPATH, INPUTFORMAT, INTEGER_VALUE, INVOKER, ITERATE, LANGUAGE, LAZY, LOAD,
 LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, MSCK,
 NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NORELY,
-OUTPUTFORMAT, OVERLAPS, OVERWRITE, PARTITIONED, PARTITIONS, PRIMARY,
-PRINCIPALS, PROCEDURE, PROCEDURES, PROPERTIES, PURGE, READS, REAL,
-RECORDREADER, RECORDWRITER, REDUCE, REFRESH, RELY, RENAME, REPAIR,
+OUTPUTFORMAT, OVERLAPS, OVERWRITE, PARTITIONED, PARTITIONS,
+PRINCIPALS, PROCEDURE, PROCEDURES, PURGE, READS, REAL,
+REFRESH, RELY, RENAME, REPAIR,
 REPEATABLE, RESET, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
-SCHEMAS, SECURITY, SERDE, SERDEPROPERTIES, SESSION_USER, SHORT,
+SCHEMAS, SECURITY, SESSION_USER, SHORT,
 SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, STORED,
 STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM, SYSTEM_PATH, SYSTEM_TIME,
-SYSTEM_VERSION, TABLESAMPLE, TARGET, TBLPROPERTIES, TERMINATED, TIMEDIFF, TIMESTAMPADD,
+SYSTEM_VERSION, TABLESAMPLE, TARGET, TBLPROPERTIES, TIMEDIFF, TIMESTAMPADD,
 TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, TRUNCATE,
 UNARCHIVE, UNCACHE, UNIQUE, UNLOCK, UNSET, UNTIL, VARIABLE, VIEWS,
 WATERMARK, WHILE
@@ -1606,10 +1679,10 @@ WATERMARK, WHILE
 GTE, LTE
 ```
 
-**missing** (4)
+**missing** (1)
 
 ```text
-QUESTION, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED
+QUESTION
 ```
 
 Fragments: `DOLLAR_QUOTED_TAG`, `DECIMAL_DIGITS`, `EXPONENT`, `DIGIT`, `LETTER`,
@@ -1629,21 +1702,21 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.16%, 0 false accepts, 104 false rejects | FAIL |
-| WITH parity | 100%, zero false accepts and rejects | 97.06%, 0 false accepts, 8 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.41%, 0 false accepts, 73 false rejects | FAIL |
+| WITH parity | 100%, zero false accepts and rejects | 97.43%, 0 false accepts, 7 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
-| Other parity | 100%, zero false accepts and rejects | 3.39%, 0 false accepts, 485 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 3.98%, 0 false accepts, 482 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 58.90% | FAIL |
-| Grammar coverage, with | 100% of 20 rules | 55.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 43.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 52.44% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 58.90% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 57.33% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 35.60% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 67.12% | FAIL |
+| Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 49.50% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 59.76% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 67.12% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 65.33% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 40.40% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -1676,22 +1749,23 @@ cases are the fourth check. The full language is the finish line.
    - Set operations, `COLLATE`, star `EXCEPT`, pipe operators, grouping
      analytics, lambdas and named arguments, subscripts and field dereference,
      row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, the
-     semi-structured path, `EXTRACT`, and the complex type grammar are closed.
-   - Implement the next causes in order: subqueries (52), transform (20),
-     fromClause (12), and join (10).
+     semi-structured path, `EXTRACT`, the complex type grammar, and the
+     transform clause are closed.
+   - Implement the next causes in order: inline table (10), tablesample (8),
+     subqueries (5), and the `IN (*)` predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
 4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
 
 The increments overlap because a statement can carry several gaps. The cause
-counts are a first-gap view, not a partition. The next feature increment is
-subqueries (52 SELECT first causes). Set operations,
+counts are a first-gap view, not a partition. The largest remaining SELECT
+first cause is inline table (10). Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
-`UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, and
-the complex type grammar are complete.
+`UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
+complex type grammar, and the transform clause are complete.
 
 ## Known gaps
 
@@ -1708,21 +1782,26 @@ lambdas, named function and table-function arguments, subscripts
 NULL`/`TRUE`/`FALSE`/`UNKNOWN`/`DISTINCT FROM`, and the prefix `!`),
 semi-structured extraction (`base:path` with the JSON-like path), complex types
 (`ARRAY`, `MAP`, `STRUCT` with nested fields, `GEOGRAPHY`/`GEOMETRY`), `EXTRACT`,
-parentheses, `TABLE`, `VALUES`, query-level `ORDER BY`/`LIMIT`/`OFFSET`, and
-the pipe `ORDER BY`/`LIMIT`/`OFFSET` organization.
+transform clauses (`SELECT TRANSFORM (...)`, `MAP`, `REDUCE`, with the
+delimited and SERDE row-format grammar, the output list, and the record
+reader/writer strings), parentheses, `TABLE`, `VALUES`, query-level
+`ORDER BY`/`LIMIT`/`OFFSET`, and the pipe `ORDER BY`/`LIMIT`/`OFFSET`
+organization.
 
 Not implemented:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
 - `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
-- `LATERAL VIEW`, `TABLESAMPLE`, and `QUALIFY`.
-- `fromStatement`, query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`.
+- `LATERAL VIEW`, `TABLESAMPLE`, and `QUALIFY`. A transform body cannot carry
+  `LATERAL VIEW`, so `transform.sql:34` remains a false reject.
+- `fromStatement`, query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`. A
+  transform body after a top-level `FROM` clause is therefore unreachable.
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - Adjacent string literals and the `ARRAY`/`MAP` constructors. The complex
   *types* (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
 - `select v:*`; the colon path itself is in scope.
-- `TRANSFORM ... USING`, DDL `CREATE FUNCTION ... RETURN <lambda>`, and a
-  named `TABLE(...)` table-function argument (`functionTableReferenceArgument`).
+- DDL `CREATE FUNCTION ... RETURN <lambda>` and a named `TABLE(...)`
+  table-function argument (`functionTableReferenceArgument`).
 - DDL collation (`DEFAULT COLLATION`, `CREATE TABLE`/`VIEW ... COLLATE`, and
   `ALTER ... COLLATE`).
 - Pipe right sides that need `TABLESAMPLE`,
@@ -2163,6 +2242,34 @@ the corpus to 404 files and 100 upstream sources. `ctes` and `namedQuery` stay
 tested; the parser status is unchanged at 94 tested, 3 implemented, 15 partial,
 172 missing, and 1 out-of-scope rule. The lexer is unchanged at 296 tested and
 183 implemented. The statement SHA-256 did not change. False accepts remain 0.
+
+Increment 32 added the transform clause as `SqlTransform`: `SELECT TRANSFORM
+(...)`, `MAP`, and `REDUCE`, each with the optional input and output
+`ROW FORMAT`, `RECORDWRITER`/`RECORDREADER`, the `USING` script, and the
+optional output list. The body carries FROM, WHERE, GROUP BY, HAVING, and
+WINDOW; the query-level organization stays on `SqlQuery`. The builder's three
+checks run at parse time: no `DISTINCT`/`ALL`, no SERDE format, and a
+newline-only `LINES TERMINATED BY`. `transform` fell from 20 to 0 and `join`
+from 10 to 0; 31 accepted SELECT statements in `transform.sql` parse, plus three
+`other` statements and the `WITH` body, 35 in all. The 30-statement target
+included `transform.sql:34`, which still rejects because it uses `LATERAL VIEW`;
+the 31 is the target minus that statement plus the two `identifier format`
+statements. SELECT true accepts moved from 12,052 to 12,083 and false rejects
+from 104 to 73; WITH moved from 260/8 to 261/7; overall true accepts moved from
+12,312 to 12,347 and false rejects from 3,960 to 3,925. SELECT parity is 99.41%,
+query parity 99.37%, and overall parity 76.28%. The 35 new corpus files bring
+the corpus to 439 files and 100 upstream sources. `querySpecification` moved to
+tested and `transformClause`, `rowFormat`, `colType`, `colTypeList`,
+`propertyList`, `property`, `propertyKey`, `propertyKeyOrStringLit`,
+`propertyKeyOrStringLitNoCoalesce`, `propertyValue`, and
+`singleStringLitWithoutMarker` moved from missing to tested; `singleStringLit`
+is partial. The parser status is 106 tested, 3 implemented, 15 partial, 160
+missing, and 1 out-of-scope rule. The lexer moved to 308 tested and 171
+implemented; its missing list is corrected to `QUESTION` (increment 28 had
+already moved the three shift tokens). The statement SHA-256 did not change.
+False accepts remain 0. Gate rows: 22 FAIL / 14 PASS, the same as the
+increment-31 head; the charter's 21 FAIL count was one short of the pinned gate
+output.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

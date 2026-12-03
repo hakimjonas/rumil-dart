@@ -2406,6 +2406,229 @@ final class SqlPipeUnpivot extends SqlPipeOperator {
   String toString() => 'SqlPipeUnpivot($unpivot)';
 }
 
+/// The kind of a script-transform clause.
+enum SqlTransformKind {
+  /// `SELECT TRANSFORM (...)`.
+  transform,
+
+  /// `MAP ...`.
+  map,
+
+  /// `REDUCE ...`.
+  reduce,
+}
+
+/// One output column of a transform: a name and a type.
+final class SqlTransformColumn {
+  /// The decoded column name.
+  final String name;
+
+  /// The column type.
+  final SqlType type;
+
+  /// Whether `NOT NULL` was written.
+  final bool notNull;
+
+  /// The optional `COMMENT` text, decoded.
+  final String? comment;
+
+  /// Creates a transform output column.
+  const SqlTransformColumn(
+    this.name,
+    this.type, {
+    this.notNull = false,
+    this.comment,
+  });
+
+  @override
+  String toString() =>
+      'SqlTransformColumn($name, $type, notNull: $notNull, '
+      'comment: $comment)';
+}
+
+/// The optional `AS` output list of a transform clause.
+sealed class SqlTransformOutput {
+  /// Creates an output list.
+  const SqlTransformOutput({this.parenthesized = false});
+
+  /// Whether the list was written in parentheses.
+  final bool parenthesized;
+}
+
+/// `AS (name, name, ...)`: untyped output columns.
+final class SqlTransformIdentifiers extends SqlTransformOutput {
+  /// The decoded names, in source order.
+  final List<String> names;
+
+  /// Creates an untyped output list.
+  const SqlTransformIdentifiers(this.names, {super.parenthesized});
+
+  @override
+  String toString() =>
+      'SqlTransformIdentifiers($names, parenthesized: $parenthesized)';
+}
+
+/// `AS (name type, ...)`: typed output columns.
+final class SqlTransformColumns extends SqlTransformOutput {
+  /// The columns, in source order.
+  final List<SqlTransformColumn> columns;
+
+  /// Creates a typed output list.
+  const SqlTransformColumns(this.columns, {super.parenthesized});
+
+  @override
+  String toString() =>
+      'SqlTransformColumns($columns, parenthesized: $parenthesized)';
+}
+
+/// One `key=value` or `key value` entry in a `WITH SERDEPROPERTIES` clause.
+final class SqlSerdeProperty {
+  /// The decoded key; dotted keys keep their dots.
+  final String key;
+
+  /// The decoded value, or null when none was written.
+  final String? value;
+
+  /// Whether `=` separated the key and the value.
+  final bool hasEquals;
+
+  /// Creates a serde property.
+  const SqlSerdeProperty(this.key, {this.value, this.hasEquals = false});
+
+  @override
+  String toString() => 'SqlSerdeProperty($key, $value, hasEquals: $hasEquals)';
+}
+
+/// A `ROW FORMAT` clause.
+sealed class SqlRowFormat {
+  /// Creates a row format.
+  const SqlRowFormat();
+}
+
+/// `ROW FORMAT SERDE '...' [WITH SERDEPROPERTIES (...)]`.
+///
+/// The transform builder rejects this form, so a successful parse never
+/// carries one; the node exists for the grammar rule and for callers that
+/// inspect a rejected tree.
+final class SqlSerdeRowFormat extends SqlRowFormat {
+  /// The decoded serde class name.
+  final String serde;
+
+  /// The serde properties, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Creates a serde row format.
+  const SqlSerdeRowFormat(this.serde, {this.properties = const []});
+
+  @override
+  String toString() => 'SqlSerdeRowFormat($serde, properties: $properties)';
+}
+
+/// `ROW FORMAT DELIMITED` and its optional delimiter strings.
+final class SqlDelimitedRowFormat extends SqlRowFormat {
+  /// `FIELDS TERMINATED BY`, or null.
+  final String? fieldsTerminatedBy;
+
+  /// `ESCAPED BY` after the field terminator, or null.
+  final String? escapedBy;
+
+  /// `COLLECTION ITEMS TERMINATED BY`, or null.
+  final String? collectionItemsTerminatedBy;
+
+  /// `MAP KEYS TERMINATED BY`, or null.
+  final String? keysTerminatedBy;
+
+  /// `LINES TERMINATED BY`, or null.
+  final String? linesSeparatedBy;
+
+  /// `NULL DEFINED AS`, or null.
+  final String? nullDefinedAs;
+
+  /// Creates a delimited row format.
+  const SqlDelimitedRowFormat({
+    this.fieldsTerminatedBy,
+    this.escapedBy,
+    this.collectionItemsTerminatedBy,
+    this.keysTerminatedBy,
+    this.linesSeparatedBy,
+    this.nullDefinedAs,
+  });
+
+  @override
+  String toString() =>
+      'SqlDelimitedRowFormat(fields: $fieldsTerminatedBy, '
+      'escaped: $escapedBy, collectionItems: $collectionItemsTerminatedBy, '
+      'keys: $keysTerminatedBy, lines: $linesSeparatedBy, '
+      'null: $nullDefinedAs)';
+}
+
+/// A `SELECT TRANSFORM (...)`, `MAP ...`, or `REDUCE ...` query body.
+final class SqlTransform extends SqlQueryBody {
+  /// The script-transform kind.
+  final SqlTransformKind kind;
+
+  /// The input expressions, in source order.
+  final List<SqlExpression> expressions;
+
+  /// The input row format, or null.
+  final SqlRowFormat? inputRowFormat;
+
+  /// The decoded `RECORDWRITER` script, or null.
+  final String? recordWriter;
+
+  /// The decoded `USING` script.
+  final String script;
+
+  /// The optional `AS` output list.
+  final SqlTransformOutput? output;
+
+  /// The output row format, or null.
+  final SqlRowFormat? outputRowFormat;
+
+  /// The decoded `RECORDREADER` script, or null.
+  final String? recordReader;
+
+  /// The FROM clause, or null.
+  final SqlFrom? from;
+
+  /// The WHERE condition, or null.
+  final SqlExpression? where;
+
+  /// The GROUP BY items, in source order.
+  final List<SqlGrouping> groupBy;
+
+  /// The HAVING condition, or null.
+  final SqlExpression? having;
+
+  /// The named windows, in source order.
+  final List<SqlNamedWindow> windows;
+
+  /// Creates a transform body.
+  const SqlTransform({
+    required this.kind,
+    required this.expressions,
+    required this.script,
+    this.inputRowFormat,
+    this.recordWriter,
+    this.output,
+    this.outputRowFormat,
+    this.recordReader,
+    this.from,
+    this.where,
+    this.groupBy = const [],
+    this.having,
+    this.windows = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlTransform(${kind.name}, $expressions, '
+      'inputRowFormat: $inputRowFormat, recordWriter: $recordWriter, '
+      'script: $script, output: $output, outputRowFormat: $outputRowFormat, '
+      'recordReader: $recordReader, from: $from, where: $where, '
+      'groupBy: $groupBy, having: $having, windows: $windows)';
+}
+
 /// A SELECT query body.
 final class SqlSelect extends SqlQueryBody {
   /// The `SELECT` quantifier: none, `ALL`, or `DISTINCT`.

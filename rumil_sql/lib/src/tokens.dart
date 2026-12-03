@@ -204,6 +204,58 @@ enum SqlSyn {
   /// A SELECT body: select clause, then the optional clauses in source order.
   statement,
 
+  /// A TRANSFORM, MAP, or REDUCE query body.
+  transform,
+
+  /// The transform clause: kind, expressions, formats, script, and output.
+  transformClause,
+
+  /// The head of a transform clause: `SELECT TRANSFORM (...)`, `MAP ...`, or
+  /// `REDUCE ...`.
+  transformHead,
+
+  /// The comma-separated expression list inside a transform head.
+  transformExpressions,
+
+  /// `USING 'script'`.
+  transformUsing,
+
+  /// `RECORDWRITER '...'`.
+  transformRecordWriter,
+
+  /// `RECORDREADER '...'`.
+  transformRecordReader,
+
+  /// The optional `AS` output list of a transform clause.
+  transformOutput,
+
+  /// `ROW FORMAT SERDE '...' [WITH SERDEPROPERTIES (...)]`.
+  rowFormatSerde,
+
+  /// `ROW FORMAT DELIMITED` and its optional delimiter clauses.
+  rowFormatDelimited,
+
+  /// One delimiter clause in a `ROW FORMAT DELIMITED`.
+  rowFormatOption,
+
+  /// `(property, ...)` in a `WITH SERDEPROPERTIES` clause.
+  propertyList,
+
+  /// One `key=value` or `key value` serde property.
+  property,
+
+  /// A dotted or quoted serde property key.
+  propertyKey,
+
+  /// `name, name, ...` in a transform output.
+  identifierSeq,
+
+  /// `name type, ...` in a transform output.
+  colTypeList,
+
+  /// One `name type [NOT NULL] [COMMENT '...']` output column.
+  colType,
+
   /// `SELECT [DISTINCT] item, item, ...`
   selectClause,
 
