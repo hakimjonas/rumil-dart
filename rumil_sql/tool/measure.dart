@@ -310,6 +310,15 @@ int astNodes(Object? value, [Set<Object>? seen]) {
     return 1 + astNodes(value.parameters) + astNodes(value.body);
   }
   if (value is SqlNamedArgument) return 1 + astNodes(value.value);
+  if (value is SqlTableArgument) {
+    return 1 +
+        astNodes(value.name) +
+        astNodes(value.query) +
+        (value.alias == null ? 0 : 1) +
+        astNodes(value.partitionBy) +
+        astNodes(value.orderBy) +
+        (value.singlePartition ? 1 : 0);
+  }
   if (value is SqlBinaryLiteral) return 1 + value.bytes.length;
   return 1;
 }

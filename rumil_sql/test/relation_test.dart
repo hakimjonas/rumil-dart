@@ -399,6 +399,92 @@ void main() {
     });
   });
 
+  group('table arguments', () {
+    test('partition and order', () {
+      final function =
+          onlyRelation('SELECT * FROM F(TABLE(t2) PARTITION BY c ORDER BY x)')
+              as SqlTableFunction;
+      final table = function.arguments.single as SqlTableArgument;
+      expect(table.name!.joined, 't2');
+      expect(table.alias, isNull);
+      expect((table.partitionBy.single as SqlColumn).name.joined, 'c');
+      expect(table.orderBy.single.expression, isA<SqlColumn>());
+      expect(table.singlePartition, isFalse);
+    });
+
+    test('single partition', () {
+      final table =
+          (onlyRelation('SELECT * FROM F(TABLE(t2) WITH SINGLE PARTITION)')
+                      as SqlTableFunction)
+                  .arguments
+                  .single
+              as SqlTableArgument;
+      expect(table.singlePartition, isTrue);
+      expect(table.partitionBy, isEmpty);
+    });
+
+    test('partition alone and an empty table argument', () {
+      final partition =
+          (onlyRelation('SELECT * FROM F(TABLE(t2) PARTITION BY c)')
+                      as SqlTableFunction)
+                  .arguments
+                  .single
+              as SqlTableArgument;
+      expect(partition.partitionBy, hasLength(1));
+      expect(partition.orderBy, isEmpty);
+      final empty =
+          (onlyRelation('SELECT * FROM F(TABLE(t2))') as SqlTableFunction)
+                  .arguments
+                  .single
+              as SqlTableArgument;
+      expect(empty.partitionBy, isEmpty);
+      expect(empty.orderBy, isEmpty);
+      expect(empty.singlePartition, isFalse);
+    });
+
+    test('an alias and the DISTRIBUTE/SORT spellings', () {
+      final table =
+          (onlyRelation('SELECT * FROM F(TABLE(t2) t DISTRIBUTE BY c SORT BY x DESC)')
+                      as SqlTableFunction)
+                  .arguments
+                  .single
+              as SqlTableArgument;
+      expect(table.alias, 't');
+      expect(table.partitionBy, hasLength(1));
+      expect(table.orderBy.single.direction, SqlSortDirection.descending);
+    });
+
+    test('a query table argument', () {
+      final table =
+          (onlyRelation('SELECT * FROM F(TABLE(SELECT 1) WITH SINGLE PARTITION)')
+                      as SqlTableFunction)
+                  .arguments
+                  .single
+              as SqlTableArgument;
+      expect(table.query, isA<SqlQuery>());
+      expect(table.name, isNull);
+      expect(table.singlePartition, isTrue);
+    });
+
+    test('the table query primary is unchanged', () {
+      expect(parseOk('TABLE t2').ast!.body, isA<SqlTableQuery>());
+    });
+
+    test('the partitioning clause is not a relation clause', () {
+      expectRejected('SELECT * FROM t2 PARTITION BY c');
+    });
+
+    test('the table-argument forms round-trip', () {
+      for (final source in [
+        'SELECT * FROM F(TABLE(t2) PARTITION BY c ORDER BY x)',
+        'SELECT * FROM F(TABLE(t2) WITH SINGLE PARTITION)',
+        'SELECT * FROM F(TABLE t2 AS x PARTITION BY c)',
+      ]) {
+        expect(GreenNodeOps.toSource(parseOk(source).green), source);
+      }
+    });
+  });
+
   group('lateral', () {
     test('a lateral subquery in a comma list', () {
       final relations =

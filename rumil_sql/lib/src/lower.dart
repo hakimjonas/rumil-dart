@@ -50,6 +50,7 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.overlayExpr,
   SqlSyn.positionExpr,
   SqlSyn.structExpr,
+  SqlSyn.tableArgument,
   SqlSyn.collateExpr,
   SqlSyn.subscript,
   SqlSyn.dereference,
@@ -1198,6 +1199,8 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       return _lowerSemiStructuredExtract(children, dialect);
     case SqlSyn.functionCall:
       return _lowerFunctionCall(children, dialect);
+    case SqlSyn.tableArgument:
+      return _lowerTableArgument(children, dialect);
     case SqlSyn.lambda:
       return _lowerLambda(children, dialect);
     default:
@@ -1582,6 +1585,41 @@ SqlStructField? _lowerStructField(SqlGreen node) {
         hasKeyword(children, 'not') ||
         firstTextOfKind(children, SqlTok.bang) != null,
     comment: commentText == null ? null : decodeStringLiteral(commentText),
+  );
+}
+
+SqlTableArgument? _lowerTableArgument(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final name = nameNode == null ? null : _lowerName(nameNode);
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+  if (name == null && query == null) return null;
+  if (queryNode != null && query == null) return null;
+  final partitioning = firstOfKind(children, SqlSyn.tableArgumentPartitioning);
+  final partitioningChildren =
+      partitioning == null ? const <SqlGreen>[] : childrenOf(partitioning);
+  final partitionNode = firstOfKind(
+    partitioningChildren,
+    SqlSyn.tableArgumentPartitionBy,
+  );
+  final orderNode = firstOfKind(
+    partitioningChildren,
+    SqlSyn.tableArgumentOrderBy,
+  );
+  return SqlTableArgument(
+    name,
+    query: query,
+    alias: _lowerAlias(children),
+    partitionBy:
+        partitionNode == null
+            ? const []
+            : _lowerExpressions(childrenOf(partitionNode), dialect),
+    orderBy:
+        orderNode == null ? const [] : _lowerSortKeysIn(orderNode, dialect),
+    singlePartition: hasKeyword(partitioningChildren, 'with'),
   );
 }
 

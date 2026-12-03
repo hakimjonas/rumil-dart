@@ -1096,10 +1096,93 @@ final class SqlExpressions {
     singlePart(defer<ParseError, SqlGreen>(() => expression)),
   ]);
 
-  /// One function or table-function argument: a named argument or an
-  /// expression.
+  /// One function or table-function argument: a table argument, a named
+  /// argument, or an expression.
   late final SqlGreenParser functionArgumentParser =
-      _namedArgument | defer<ParseError, SqlGreen>(() => expression);
+      _tableArgument |
+      _namedArgument |
+      defer<ParseError, SqlGreen>(() => expression);
+
+  /// `TABLE(table) [AS? alias] [partitioning]`.
+  late final SqlGreenParser _tableArgument =
+      sqlNode(SqlSyn.tableArgument, [
+        singlePart(_keyword('table')),
+        singlePart(symbolToken('(')),
+        singlePart(defer<ParseError, SqlGreen>(_query)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        optionalPart(_tableArgumentAlias),
+        optionalPart(_tableArgumentPartitioning),
+      ]) |
+      sqlNode(SqlSyn.tableArgument, [
+        singlePart(_keyword('table')),
+        singlePart(symbolToken('(')),
+        singlePart(qualifiedNameParser),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        optionalPart(_tableArgumentAlias),
+        optionalPart(_tableArgumentPartitioning),
+      ]) |
+      sqlNode(SqlSyn.tableArgument, [
+        singlePart(_keyword('table')),
+        singlePart(qualifiedNameParser),
+        optionalPart(_tableArgumentAlias),
+        optionalPart(_tableArgumentPartitioning),
+      ]);
+
+  /// `AS name` or a bare name that is not a partitioning clause word.
+  late final SqlGreenParser _tableArgumentAlias =
+      asAliasParser | _tableArgumentBareAlias;
+
+  late final SqlGreenParser _tableArgumentBareAlias = aliasNameParser.flatMap((
+    green,
+  ) {
+    final text = significantText(green)?.toLowerCase();
+    if (text == 'with') {
+      return failure<ParseError, SqlGreen>(
+        CustomError('table argument alias', Location.zero),
+      );
+    }
+    return succeed<ParseError, SqlGreen>(
+      GreenTree<SqlTok, SqlSyn>(SqlSyn.alias, [green]),
+    );
+  });
+
+  /// `WITH SINGLE PARTITION`, or partition and optional order by.
+  late final SqlGreenParser _tableArgumentPartitioning =
+      sqlNode(SqlSyn.tableArgumentPartitioning, [
+        singlePart(_keyword('with')),
+        singlePart(_keyword('single')),
+        singlePart(_keyword('partition')),
+      ]) |
+      sqlNode(SqlSyn.tableArgumentPartitioning, [
+        singlePart(_tableArgumentPartitionBy),
+        optionalPart(_tableArgumentOrderBy),
+      ]);
+
+  late final SqlGreenParser _tableArgumentPartitionBy =
+      sqlNode(SqlSyn.tableArgumentPartitionBy, [
+        singlePart(_keyword('partition') | _keyword('distribute')),
+        singlePart(_keyword('by')),
+        singlePart(defer<ParseError, SqlGreen>(() => expression)),
+        manyParts(
+          pairParts(
+            symbolToken(','),
+            defer<ParseError, SqlGreen>(() => expression),
+          ),
+        ),
+      ]);
+
+  late final SqlGreenParser _tableArgumentOrderBy =
+      sqlNode(SqlSyn.tableArgumentOrderBy, [
+        singlePart(_keyword('order') | _keyword('sort')),
+        singlePart(_keyword('by')),
+        singlePart(defer<ParseError, SqlGreen>(() => sortKeyParser)),
+        manyParts(
+          pairParts(
+            symbolToken(','),
+            defer<ParseError, SqlGreen>(() => sortKeyParser),
+          ),
+        ),
+      ]);
 
   /// `argument, argument, ...`
   late final SqlGreenListParser functionArgumentListParser = greenSeq([
@@ -1698,6 +1781,7 @@ const Set<SqlSyn> _expressionSyntaxKinds = {
   SqlSyn.overlayExpr,
   SqlSyn.positionExpr,
   SqlSyn.structExpr,
+  SqlSyn.tableArgument,
   SqlSyn.collateExpr,
   SqlSyn.functionCall,
 };

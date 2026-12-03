@@ -1139,6 +1139,43 @@ final class SqlNamedArgument extends SqlExpression {
   String toString() => 'SqlNamedArgument($name => $value)';
 }
 
+/// A `TABLE(table) ...` argument of a table-valued function.
+final class SqlTableArgument extends SqlExpression {
+  /// The input table name, or null for the query form.
+  final SqlName? name;
+
+  /// The input query, or null for the identifier forms.
+  final SqlQuery? query;
+
+  /// The decoded alias, or null.
+  final String? alias;
+
+  /// The partition expressions, in source order.
+  final List<SqlExpression> partitionBy;
+
+  /// The order keys, in source order.
+  final List<SqlSortKey> orderBy;
+
+  /// Whether `WITH SINGLE PARTITION` was written.
+  final bool singlePartition;
+
+  /// Creates a table argument.
+  const SqlTableArgument(
+    this.name, {
+    this.query,
+    this.alias,
+    this.partitionBy = const [],
+    this.orderBy = const [],
+    this.singlePartition = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlTableArgument(name: $name, query: $query, alias: $alias, '
+      'partitionBy: $partitionBy, orderBy: $orderBy, '
+      'singlePartition: $singlePartition)';
+}
+
 /// The `IGNORE NULLS`/`RESPECT NULLS` option on a function call.
 enum SqlNullsOption {
   /// No option was written.

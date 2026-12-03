@@ -106,7 +106,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/windowFrameCoercion.sql` | `window-type-coercion.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/postgreSQL/udf-case.sql` | `simple-case-udf-divide.sql`, `simple-case-udf-nested.sql`, `simple-case-udf-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/udf-pivot.sql` | `pivot-udf.sql` |
-| `core/src/test/resources/sql-tests/inputs/udtf/udtf.sql` | `named-arguments-udtf-duplicate.sql` |
+| `core/src/test/resources/sql-tests/inputs/udtf/udtf.sql` | `named-arguments-udtf-duplicate.sql`, `udtf-partition-order-lateral.sql`, `udtf-partition-order-partition.sql`, `udtf-partition-order-single-partition.sql`, `udtf-single-partition-lateral.sql`, `udtf-single-partition-partition.sql`, `udtf-single-partition-with-single.sql`, `udtf-table-partition-order-desc.sql`, `udtf-table-partition-order-lateral.sql`, `udtf-table-partition-order.sql`, `udtf-table-single-partition.sql` |
 | `core/src/test/resources/sql-tests/inputs/union.sql` | `setop-organization.sql`, `setop-parentheses.sql`, `setop-union.sql` |
 | `core/src/test/resources/sql-tests/inputs/unpivot.sql` | `unpivot-column-aliases.sql`, `unpivot-include-nulls.sql`, `unpivot-multi-aliases.sql`, `unpivot-multi.sql`, `unpivot-single.sql` |
 | `core/src/test/resources/sql-tests/inputs/using-join.sql` | `join-using.sql` |
@@ -115,7 +115,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-378 files, 96 upstream sources.
+388 files, 96 upstream sources.
 
 ## Exclusions
 

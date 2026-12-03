@@ -318,6 +318,18 @@ enum SqlSyn {
   /// `IGNORE NULLS` or `RESPECT NULLS` on a function call.
   nullsSuffix,
 
+  /// `TABLE(table) ...` as a table-function argument.
+  tableArgument,
+
+  /// The partition/order/single-partition clause on a table argument.
+  tableArgumentPartitioning,
+
+  /// `PARTITION BY ...` or `DISTRIBUTE BY ...` on a table argument.
+  tableArgumentPartitionBy,
+
+  /// `ORDER BY ...` or `SORT BY ...` on a table argument.
+  tableArgumentOrderBy,
+
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 
