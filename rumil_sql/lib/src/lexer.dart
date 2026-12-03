@@ -53,6 +53,9 @@ String _preview(String text) =>
 /// A symbol's kind is lexical, not grammatical: `star` covers both
 /// multiplication and the select-list star.
 const Map<String, SqlTok> sqlSymbols = {
+  '>>>': SqlTok.shiftRightUnsigned,
+  '>>': SqlTok.shiftRight,
+  '<<': SqlTok.shiftLeft,
   '<=>': SqlTok.nullSafeEq,
   '<=': SqlTok.lteq,
   '<>': SqlTok.neq,

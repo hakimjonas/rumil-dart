@@ -125,6 +125,7 @@ const Map<String, int> _implementedAlternatives = {
   'predicate': 9,
   'errorCapturingNot': 2,
   'valueExpression': 9,
+  'shiftOperator': 3,
   'primaryExpression': 24,
   'literalType': 8,
   'constant': 6,
@@ -248,6 +249,7 @@ const Map<String, List<String>> _testKeywords = {
   'predicate': ['BETWEEN', 'LIKE', 'IN', 'ILIKE', 'RLIKE', 'ESCAPE'],
   'errorCapturingNot': ['NOT', '!'],
   'valueExpression': ['+', '||'],
+  'shiftOperator': ['<<', '>>'],
   'primaryExpression': [
     'CAST',
     'CASE',
@@ -379,7 +381,16 @@ const Set<String> _implementedLexer = {
 };
 
 /// Symbols in `lib/src/lexer.dart`.
+/// Lexer literals hidden behind a semantic predicate.
+const Map<String, List<String>> _manualLexerLiterals = {
+  'SHIFT_RIGHT': ['>>'],
+  'SHIFT_RIGHT_UNSIGNED': ['>>>'],
+};
+
 const Set<String> _symbols = {
+  '>>>',
+  '>>',
+  '<<',
   '<=>',
   '<=',
   '<>',
@@ -451,7 +462,10 @@ Future<void> main(List<String> args) async {
   final lexerNames = {for (final rule in lexerRules) rule.name};
   _attributeLexerClasses(parserRules, lexerRules, lexerNames);
   for (final rule in lexerRules) {
-    final literals = _literals(rule.body);
+    final literals = [
+      ..._literals(rule.body),
+      ...?_manualLexerLiterals[rule.name],
+    ];
     rule.literals.addAll(literals);
     if (rule.fragment) {
       rule.status = 'implemented';

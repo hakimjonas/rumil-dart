@@ -59,7 +59,7 @@ One statement per input, optional trailing `;`.
 | Window | a call suffix `IGNORE NULLS` or `RESPECT NULLS`; `OVER name`, `OVER (name)`, `OVER IDENTIFIER('name')`, or `OVER ([PARTITION \| DISTRIBUTE] BY expr, ... [ORDER \| SORT] BY sortItem, ... [ROWS \| RANGE bound [BETWEEN bound AND bound]])`; `CLUSTER BY` fills the partition list; `WINDOW name AS windowSpec, ...` in SELECT and pipe SELECT |
 | Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`), strings (single-quoted, `R'...'`), binary `X'...'`/`x'...'` literals decoded with Spark's odd-length rule, `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, `INTERVAL` values with units or a `TO` range, and the single-string form `INTERVAL '...'` |
 | Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, `ARRAY<t>`, `MAP<k, v>`, `STRUCT<>`/`STRUCT<name: t [NOT NULL \| ! NULL] [COMMENT '...'], ...>`, `GEOGRAPHY(ANY \| srid)`, `GEOMETRY(ANY \| srid)`, `VARIANT`, and other identifiers with optional numeric parameters. Bare `ARRAY`/`MAP`/`STRUCT` and nameless struct fields reject |
-| Operators | `+ - * / % DIV \|\| & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
+| Operators | `+ - * / % DIV \|\| << >> >>> & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
 Out of scope in this increment: CTEs, pipe right sides that need
 `TABLESAMPLE`, `WINDOW`, `CLUSTER`/`DISTRIBUTE`/`SORT BY`, `fromStatement`, or

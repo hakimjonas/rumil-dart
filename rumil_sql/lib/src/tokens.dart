@@ -95,6 +95,15 @@ enum SqlTok {
   /// `<=`
   lteq,
 
+  /// `<<`
+  shiftLeft,
+
+  /// `>>`
+  shiftRight,
+
+  /// `>>>`
+  shiftRightUnsigned,
+
   /// `>`
   gt,
 

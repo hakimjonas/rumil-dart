@@ -74,6 +74,56 @@ void main() {
     });
   });
 
+  group('shift operators', () {
+    test('the three operators', () {
+      for (final operator in ['<<', '>>', '>>>']) {
+        final node = binary(expression('a $operator b'));
+        expect(node.operator, operator);
+        expect(node.left, isA<SqlColumn>());
+        expect(node.right, isA<SqlColumn>());
+      }
+    });
+
+    test('shift is looser than additive', () {
+      final node = binary(expression('1 << 1 + 2'));
+      expect(node.operator, '<<');
+      expect(binary(node.right).operator, '+');
+      final plus = binary(expression('1 + 2 << 1'));
+      expect(plus.operator, '<<');
+      expect(binary(plus.left).operator, '+');
+    });
+
+    test('shift is tighter than ampersand and left-associative', () {
+      final amp = binary(expression('1 & 2 >> 1'));
+      expect(amp.operator, '&');
+      expect(binary(amp.right).operator, '>>');
+      final chain = binary(expression('2 >> 1 << 1'));
+      expect(chain.operator, '<<');
+      expect(binary(chain.left).operator, '>>');
+    });
+
+    test('a spaced pair is not a shift', () {
+      expectRejected('SELECT a > > b');
+      expectRejected('SELECT a < < b');
+    });
+
+    test('the complex-type close is unaffected', () {
+      final node = expression('CAST(NULL AS ARRAY<ARRAY<INT>>)') as SqlCast;
+      expect(node.type.elementType!.elementType!.name, 'INT');
+    });
+
+    test('the shift forms round-trip', () {
+      for (final source in [
+        'SELECT 1 << 2',
+        'SELECT 8 >> 1',
+        'SELECT 8 >>> 1',
+        'SELECT 1 & 2 >> 1',
+      ]) {
+        expect(GreenNodeOps.toSource(parseOk(source).green), source);
+      }
+    });
+  });
+
   group('prefix operators', () {
     test('unary minus binds tighter than multiplication', () {
       final node = binary(expression('-a * b'));

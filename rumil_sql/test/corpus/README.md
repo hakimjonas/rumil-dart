@@ -20,7 +20,7 @@ recursively.
 |---|---|
 | `core/src/test/resources/sql-tests/inputs/array.sql` | `complex-array-cast.sql`, `complex-array-string.sql`, `subscript-array.sql`, `subscript-array-literal.sql`, `subscript-array-negative.sql`, `subscript-array-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/binary.sql` | `binary-literal-empty.sql`, `binary-literal-long.sql` |
-| `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql` |
+| `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql`, `shift-and-precedence.sql`, `shift-left-associative.sql`, `shift-left.sql`, `shift-precedence-additive.sql`, `shift-right-array.sql`, `shift-right-map.sql`, `shift-right-unsigned-array.sql`, `shift-right-unsigned.sql`, `shift-right.sql` |
 | `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql`, `subscript-cast.sql` |
 | `core/src/test/resources/sql-tests/inputs/collations-basic.sql` | `collate-expression.sql`, `collate-type.sql` |
 | `core/src/test/resources/sql-tests/inputs/columnresolution-negative.sql` | `join-multiple.sql` |
@@ -115,7 +115,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-369 files, 96 upstream sources.
+378 files, 96 upstream sources.
 
 ## Exclusions
 

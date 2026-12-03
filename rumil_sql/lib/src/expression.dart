@@ -14,10 +14,11 @@
 /// | 6     | `\|`                                        |
 /// | 7     | `^`                                         |
 /// | 8     | `&`                                         |
-/// | 9     | `+`, `-`, `\|\|`                            |
-/// | 10    | `*`, `/`, `%`, `DIV`                        |
-/// | 11    | prefix `-`, `+`, `~`                        |
-/// | 12    | postfix `::`                                |
+/// | 9     | `<<`, `>>`, `>>>`                           |
+/// | 10    | `+`, `-`, `\|\|`                            |
+/// | 11    | `*`, `/`, `%`, `DIV`                        |
+/// | 12    | prefix `-`, `+`, `~`                        |
+/// | 13    | postfix `::`                                |
 ///
 /// ## Two deviations from the charter, both forced by the substrate
 ///
@@ -458,9 +459,12 @@ final class SqlExpressions {
     _symbolOperator(['^']),
   );
 
-  late final SqlGreenParser _bitAnd = _foldLeft(
+  late final SqlGreenParser _bitAnd = _foldLeft(_shift, _symbolOperator(['&']));
+
+  /// `<<`, `>>`, and `>>>`, looser than additive and tighter than `&`.
+  late final SqlGreenParser _shift = _foldLeft(
     _additive,
-    _symbolOperator(['&']),
+    _symbolOperator(['>>>', '>>', '<<']),
   );
 
   // ---- Arithmetic layers ----

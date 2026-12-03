@@ -84,7 +84,7 @@ void main() {
   });
 
   test('a shift is named instead of expression', () {
-    expect(causeFor('SELECT 20181117 >> 2'), 'shift');
+    expect(causeFor('SELECT 20181117 >>'), 'shift');
   });
 
   test('invalid hex takes precedence over the enclosing function name', () {

@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 11982,
-        "partial": 389,
+        "success": 11991,
+        "partial": 380,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 11982,
-      "partial": 389,
+      "success": 11991,
+      "partial": 380,
       "failure": 276,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,11 +82,11 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 389,
+      "total": 380,
       "top": [
         {
           "boundary": "skipped region",
-          "count": 133
+          "count": 124
         },
         {
           "boundary": "end of input",
@@ -128,15 +128,15 @@
       "other": 24
     },
     "partialReasons": {
-      "total": 389,
+      "total": 380,
       "top": [
-        {
-          "label": "selectItem: expression",
-          "count": 88
-        },
         {
           "label": "selectItem: alias/end",
           "count": 80
+        },
+        {
+          "label": "selectItem: expression",
+          "count": 79
         },
         {
           "label": "relation: )",
@@ -225,7 +225,7 @@
       ]
     },
     "partialCauses": {
-      "total": 389,
+      "total": 380,
       "top": [
         {
           "cause": "interval",
@@ -256,10 +256,6 @@
           "count": 15
         },
         {
-          "cause": "shift",
-          "count": 12
-        },
-        {
           "cause": "symbol |",
           "count": 12
         },
@@ -286,9 +282,13 @@
         {
           "cause": "identifier d",
           "count": 6
+        },
+        {
+          "cause": "CTE",
+          "count": 5
         }
       ],
-      "other": 92
+      "other": 90
     },
     "endOfInputByCause": {
       "total": 104,
@@ -600,11 +600,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 11980,
+        "trueAccept": 11989,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 176,
-        "parity": 0.9857697283311773
+        "falseReject": 167,
+        "parity": 0.9864974126778784
       },
       "with": {
         "total": 272,
@@ -671,11 +671,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 11980,
+      "trueAccept": 11989,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 4292,
-      "parity": 0.7405705996131529
+      "falseReject": 4283,
+      "parity": 0.7411146034816247
     },
     "composition": {
       "accepted": {
@@ -761,70 +761,6 @@
         "class": "ddl",
         "statement": "\n\n-- test for bit_xor\n--\nCREATE OR REPLACE TEMPORARY VIEW bitwise_test AS SELECT * FROM VALUES\n  (1, 1, 1, 1L),\n  (2, 3, 4, null),\n  (7, 7, 7, 3L) AS bitwise_test(b1, b2, b3, b4)",
         "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "bitwise.sql",
-        "index": 32,
-        "class": "select",
-        "statement": "\n\nSELECT 20181117 >> 2",
-        "spark": "5045279",
-        "ours": "reject"
-      },
-      {
-        "file": "bitwise.sql",
-        "index": 33,
-        "class": "select",
-        "statement": "\nSELECT 20181117 << 2",
-        "spark": "80724468",
-        "ours": "reject"
-      },
-      {
-        "file": "bitwise.sql",
-        "index": 34,
-        "class": "select",
-        "statement": "\nSELECT 20181117 >>> 2",
-        "spark": "5045279",
-        "ours": "reject"
-      },
-      {
-        "file": "bitwise.sql",
-        "index": 40,
-        "class": "select",
-        "statement": "\nselect cast(null as array<array<int>>), 20181117 >> 2",
-        "spark": "NULL\t5045279",
-        "ours": "reject"
-      },
-      {
-        "file": "bitwise.sql",
-        "index": 41,
-        "class": "select",
-        "statement": "\nselect cast(null as array<array<int>>), 20181117 >>> 2",
-        "spark": "NULL\t5045279",
-        "ours": "reject"
-      },
-      {
-        "file": "bitwise.sql",
-        "index": 42,
-        "class": "select",
-        "statement": "\nselect cast(null as map<int, array<int>>), 20181117 >> 2",
-        "spark": "NULL\t5045279",
-        "ours": "reject"
-      },
-      {
-        "file": "bitwise.sql",
-        "index": 43,
-        "class": "select",
-        "statement": "\n\nselect 1 << 1 + 2 as plus_over_shift",
-        "spark": "8",
-        "ours": "reject"
-      },
-      {
-        "file": "bitwise.sql",
-        "index": 44,
-        "class": "select",
-        "statement": " -- if correct, the result is 8. otherwise, 4\nselect 2 >> 1 << 1 as left_to_right",
-        "spark": "2",
         "ours": "reject"
       },
       {
@@ -1004,6 +940,14 @@
         "ours": "reject"
       },
       {
+        "file": "collations-aliases.sql",
+        "index": 23,
+        "class": "select",
+        "statement": "\n\n-- Scalar subquery with CTE with implicit alias\nselect (\n  with cte as (\n    select concat_ws(' ', utf8_lcase, utf8_lcase) from t1\n  )\n  select * from cte limit 1\n)",
+        "spark": "Something else. Nothing here. Something else. Nothing here.",
+        "ours": "reject"
+      },
+      {
         "file": "collations-basic.sql",
         "index": 7,
         "class": "describe",
@@ -1045,6 +989,22 @@
       },
       {
         "file": "count.sql",
+        "index": 3,
+        "class": "select",
+        "statement": "\n\n-- count with multiple expressions\nSELECT count(a, b), count(b, a), count(testData.*, testData.*) FROM testData",
+        "spark": "4\t4\t4",
+        "ours": "reject"
+      },
+      {
+        "file": "count.sql",
+        "index": 4,
+        "class": "select",
+        "statement": "\n\n-- distinct count with multiple expressions\nSELECT\n  count(DISTINCT a, b), count(DISTINCT b, a), count(DISTINCT *), count(DISTINCT testData.*, testData.*)\nFROM testData",
+        "spark": "3\t3\t3\t3",
+        "ours": "reject"
+      },
+      {
+        "file": "count.sql",
         "index": 13,
         "class": "set",
         "statement": "\n\n-- legacy behavior: allow calling function count without parameters\nset spark.sql.legacy.allowParameterlessCount=true",
@@ -1073,6 +1033,46 @@
         "class": "with",
         "statement": "-- CTE in CTE definition\nWITH t as (\n  WITH t2 AS (SELECT 1)\n  SELECT * FROM t2\n)\nSELECT * FROM t",
         "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-nested.sql",
+        "index": 1,
+        "class": "select",
+        "statement": "\n\n-- CTE in subquery\nSELECT max(c) FROM (\n  WITH t(c) AS (SELECT 1)\n  SELECT * FROM t\n)",
+        "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-nested.sql",
+        "index": 2,
+        "class": "select",
+        "statement": "\n\n-- CTE in subquery expression\nSELECT (\n  WITH t AS (SELECT 1)\n  SELECT * FROM t\n)",
+        "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-nested.sql",
+        "index": 3,
+        "class": "select",
+        "statement": "\n\n-- un-referenced CTE in subquery expression: outer reference in CTE relation\nSELECT (\n  WITH unreferenced AS (SELECT id)\n  SELECT 1\n) FROM range(1)",
+        "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-nested.sql",
+        "index": 4,
+        "class": "select",
+        "statement": "\n\n-- un-referenced CTE in subquery expression: outer reference in CTE main query\nSELECT (\n  WITH unreferenced AS (SELECT 1)\n  SELECT id\n) FROM range(1)",
+        "spark": "0",
+        "ours": "reject"
+      },
+      {
+        "file": "cte-nested.sql",
+        "index": 5,
+        "class": "select",
+        "statement": "\n\n-- Make sure CTE in subquery is scoped to that subquery rather than global\n-- the 2nd half of the union should fail because the cte is scoped to the first half\nSELECT * FROM\n  (\n   WITH cte AS (SELE…",
+        "spark": "org.apache.spark.sql.catalyst.ExtendedAnalysisException",
         "ours": "reject"
       },
       {
@@ -1114,19 +1114,19 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 88,
+        "tested": 89,
         "implemented": 3,
         "partial": 16,
-        "missing": 177,
+        "missing": 176,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 78,
+          "tested": 79,
           "implemented": 2,
           "partial": 15,
-          "missing": 51
+          "missing": 50
         },
         "with": {
           "rules": 20,
@@ -1137,38 +1137,38 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 79,
+          "tested": 80,
           "implemented": 2,
           "partial": 15,
-          "missing": 104
+          "missing": 103
         },
         "dml": {
           "rules": 164,
-          "tested": 78,
+          "tested": 79,
           "implemented": 2,
           "partial": 15,
-          "missing": 69
+          "missing": 68
         },
         "set": {
           "rules": 146,
-          "tested": 78,
+          "tested": 79,
           "implemented": 2,
           "partial": 15,
-          "missing": 51
+          "missing": 50
         },
         "describe": {
           "rules": 150,
-          "tested": 78,
+          "tested": 79,
           "implemented": 2,
           "partial": 15,
-          "missing": 55
+          "missing": 54
         },
         "other": {
           "rules": 250,
-          "tested": 80,
+          "tested": 81,
           "implemented": 3,
           "partial": 16,
-          "missing": 151
+          "missing": 150
         }
       }
     },
@@ -1177,10 +1177,10 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 291,
+        "tested": 294,
         "implemented": 185,
         "partial": 2,
-        "missing": 4,
+        "missing": 1,
         "out-of-scope": 0
       }
     }
