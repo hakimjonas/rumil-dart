@@ -419,7 +419,46 @@ final class SqlGrammar {
   /// transform clause falls back to the SELECT alternative and then rejects at
   /// the leftover clause.
   late final SqlGreenParser queryPrimary =
-      transformQuery | selectBody | tableQuery | _inlineTable | parenQuery;
+      fromStatement |
+      transformQuery |
+      selectBody |
+      tableQuery |
+      _inlineTable |
+      parenQuery;
+
+  /// `FROM fromClause lateralView* fromStatementBody*`.
+  ///
+  /// The FROM is the first keyword, so this alternative is distinct from the
+  /// ordinary `SELECT ... FROM ...` body. A bare `FROM t` has no body and is
+  /// a query primary that a pipe can consume.
+  late final SqlGreenParser fromStatement = sqlNode(SqlSyn.fromStatement, [
+    singlePart(fromClause),
+    manyParts(singlePart(lateralView)),
+    manyParts(singlePart(_fromStatementBody)),
+  ]);
+
+  late final SqlGreenParser _fromStatementBody =
+      _fromTransformBody | _fromSelectBody;
+
+  /// `transformClause whereClause? queryOrganization` after the FROM.
+  late final SqlGreenParser _fromTransformBody =
+      sqlNode(SqlSyn.fromTransformBody, [
+        singlePart(transformClause),
+        optionalPart(whereClause),
+        singlePart(queryOrganization),
+      ]);
+
+  /// `selectClause lateralView* whereClause? groupByClause? havingClause?
+  /// windowClause? queryOrganization` after the FROM.
+  late final SqlGreenParser _fromSelectBody = sqlNode(SqlSyn.fromSelectBody, [
+    singlePart(selectClause),
+    manyParts(singlePart(lateralView)),
+    optionalPart(whereClause),
+    optionalPart(groupByClause),
+    optionalPart(havingClause),
+    optionalPart(expressions.windowClauseParser),
+    singlePart(queryOrganization),
+  ]);
 
   /// A transform query specification: the transform clause, then the same
   /// optional clauses a SELECT body accepts.
@@ -1239,13 +1278,19 @@ final class SqlGrammar {
 
   /// A table alias name without `AS`: strict, and not a clause word.
   ///
-  /// `PIVOT` and `UNPIVOT` stay legal aliases (`FROM t pivot`) unless the
-  /// clause body follows, which starts the clause.
+  /// `SELECT` is not an implicit table alias because it starts a
+  /// `FROM`-statement body; an explicit `AS select` still parses. `PIVOT` and
+  /// `UNPIVOT` stay legal aliases (`FROM t pivot`) unless the clause body
+  /// follows, which starts the clause.
   late final SqlGreenParser _implicitTableAliasName = strictIdentifierToken()
       .flatMap((green) {
         final text = significantText(green)?.toLowerCase();
         if (text == null ||
-            (!text.startsWith('`') && aliasStopWords.contains(text))) {
+            (!text.startsWith('`') &&
+                (text == 'select' ||
+                    text == 'map' ||
+                    text == 'reduce' ||
+                    aliasStopWords.contains(text)))) {
           return failure<ParseError, SqlGreen>(
             CustomError('table alias', Location.zero),
           );

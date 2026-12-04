@@ -105,6 +105,7 @@ const Set<String> aliasStopWords = {
   'partition',
   'qualify',
   'right',
+  'select',
   'semi',
   'sort',
   'then',

@@ -207,6 +207,15 @@ enum SqlSyn {
   /// A TRANSFORM, MAP, or REDUCE query body.
   transform,
 
+  /// `FROM fromClause fromStatementBody*`, the FROM-first query form.
+  fromStatement,
+
+  /// A select body inside a `FROM` statement.
+  fromSelectBody,
+
+  /// A transform body inside a `FROM` statement.
+  fromTransformBody,
+
   /// `LATERAL VIEW [OUTER] generator(...) alias [AS columns]`.
   lateralView,
 

@@ -51,7 +51,7 @@ One statement per input, optional trailing `;`.
 | Part | Forms |
 |---|---|
 | Statement | `queryBody [ORDER BY item, ...] [LIMIT (ALL \| expr)] [OFFSET expr]`; `WITH [RECURSIVE] name [(column, ...)] [MAX RECURSION LEVEL n] AS (query), ...` before the query |
-| Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY item, ...] [HAVING expr] [WINDOW name AS spec, ...]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| PIVOT \| UNPIVOT \| TABLESAMPLE ... \| ORDER BY \| LIMIT ... [OFFSET ...] \| OFFSET ...` and the `\|` spelling |
+| Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY item, ...] [HAVING expr] [WINDOW name AS spec, ...]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `FROM relation [LATERAL VIEW ...] (SELECT ... [WHERE] [GROUP BY] [HAVING] [WINDOW] [ORDER BY] [LIMIT] [OFFSET] \| TRANSFORM/MAP/REDUCE ... [WHERE] [ORDER BY] [LIMIT] [OFFSET])*`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| PIVOT \| UNPIVOT \| TABLESAMPLE ... \| ORDER BY \| LIMIT ... [OFFSET ...] \| OFFSET ...` and the `\|` spelling |
 | Transform | `SELECT TRANSFORM (expression, ...)`, `MAP expression, ...`, or `REDUCE expression, ...`, each with `[ROW FORMAT SERDE '...' [WITH SERDEPROPERTIES (...)] \| ROW FORMAT DELIMITED [FIELDS TERMINATED BY ... [ESCAPED BY ...]] [COLLECTION ITEMS TERMINATED BY ...] [MAP KEYS TERMINATED BY ...] [LINES TERMINATED BY ...] [NULL DEFINED AS ...]] [RECORDWRITER '...'] USING 'script' [AS (name, ...) \| AS (name type, ...) \| AS ((...))] [ROW FORMAT ...] [RECORDREADER '...']`, then the same optional `FROM`/`WHERE`/`GROUP BY`/`HAVING`/`WINDOW` clauses as a SELECT body. The `DISTINCT`/`ALL` quantifier, the SERDE format, and a non-newline `LINES TERMINATED BY` reject at parse time |
 | Group by | `expr [[AS] alias]` (alias only in a pipe `AGGREGATE`); `ROLLUP(...)`, `CUBE(...)`, `GROUPING SETS (...)` with expressions, tuples, and `()`; `a, b WITH ROLLUP`, `a, b WITH CUBE`, and `a, b GROUPING SETS (...)`; nesting inside `GROUPING SETS`; `GROUPING`, `GROUPING_ID`, and `grouping__id` stay ordinary expressions |
 | Select item | `*`, `qualifiedName.*`, either with `EXCEPT (name, ...)`, `expr [[AS] alias]`, and `expr AS (name, ...)` |
@@ -64,7 +64,7 @@ One statement per input, optional trailing `;`.
 | Operators | `+ - * / % DIV \|\| << >> >>> & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
 Out of scope in this increment: `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`, pipe right sides that need
-`WINDOW`, `CLUSTER`/`DISTRIBUTE`/`SORT BY`, `fromStatement`, or
+`WINDOW`, `CLUSTER`/`DISTRIBUTE`/`SORT BY`, or
 a CTE, and a pipe `ORDER BY` combined with `LIMIT` or `OFFSET`; DDL collation; the legacy
 set-operation precedence; `QUALIFY`; DDL lambdas and a `TABLE(...)`-valued
 named table-function argument; `ARRAY`/`MAP` constructors and `VARIANT`
@@ -117,7 +117,7 @@ dart test
 results, and parser suites. `tool/l0.dart`, `tool/oracle.dart`, and
 `tool/grammar_matrix.dart` reproduce the L0 table, the Spark-oracle parity
 tables, and the grammar matrix in `CONFORMANCE.md`; `tool/differential.py`
-reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 453
+reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 474
 queries copied from Apache Spark's SQL test inputs; see
 `test/corpus/README.md` for the file mapping.
 

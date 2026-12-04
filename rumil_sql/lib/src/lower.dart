@@ -167,6 +167,8 @@ SqlQueryBody? _lowerQueryBody(SqlGreen node, SqlDialect dialect) {
       return _lowerSelectBody(node, dialect);
     case SqlSyn.transform:
       return _lowerTransformBody(node, dialect);
+    case SqlSyn.fromStatement:
+      return _lowerFromStatement(node, dialect);
     case SqlSyn.setOperation:
       return _lowerSetOperation(node, dialect);
     case SqlSyn.tableQuery:
@@ -208,6 +210,7 @@ SqlSetOperation? _lowerSetOperation(SqlGreen node, SqlDialect dialect) {
     final childKind = syntaxKindOf(child);
     if (childKind == SqlSyn.statement ||
         childKind == SqlSyn.transform ||
+        childKind == SqlSyn.fromStatement ||
         childKind == SqlSyn.setOperation ||
         childKind == SqlSyn.tableQuery ||
         childKind == SqlSyn.inlineTable ||
@@ -240,6 +243,7 @@ SqlQueryBody? _lowerPipeSetOperation(SqlGreen node, SqlDialect dialect) {
     final childKind = syntaxKindOf(child);
     if (childKind == SqlSyn.statement ||
         childKind == SqlSyn.transform ||
+        childKind == SqlSyn.fromStatement ||
         childKind == SqlSyn.setOperation ||
         childKind == SqlSyn.tableQuery ||
         childKind == SqlSyn.inlineTable ||
@@ -412,6 +416,107 @@ SqlTransform? _lowerTransformBody(SqlGreen node, SqlDialect dialect) {
   final clauses = childrenOf(node);
   final clause = firstOfKind(clauses, SqlSyn.transformClause);
   if (clause == null) return null;
+  return _lowerTransformClause(
+    clause,
+    dialect,
+    from: _lowerFrom(clauses, dialect),
+    where: _lowerClauseExpression(clauses, SqlSyn.whereClause, dialect),
+    groupBy: _lowerGroupBy(clauses, dialect),
+    having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
+    windows: _lowerNamedWindows(clauses, dialect),
+    lateralViews: _lowerLateralViews(clauses, dialect),
+  );
+}
+
+SqlFromStatement? _lowerFromStatement(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final from = _lowerFrom(children, dialect);
+  if (from == null) return null;
+  final bodies = <SqlFromStatementBody>[];
+  for (final child in children) {
+    switch (syntaxKindOf(child)) {
+      case SqlSyn.fromSelectBody:
+        final body = _lowerFromSelectBody(child, dialect);
+        if (body == null) return null;
+        bodies.add(body);
+      case SqlSyn.fromTransformBody:
+        final body = _lowerFromTransformBody(child, dialect);
+        if (body == null) return null;
+        bodies.add(body);
+      default:
+        continue;
+    }
+  }
+  return SqlFromStatement(
+    from,
+    lateralViews: _lowerLateralViews(children, dialect),
+    bodies: bodies,
+  );
+}
+
+SqlFromSelectBody? _lowerFromSelectBody(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final select = firstOfKind(children, SqlSyn.selectClause);
+  if (select == null) return null;
+  final body = SqlSelect(
+    quantifier: _lowerQuantifier(select),
+    items: _lowerSelectItems(select, dialect),
+    where: _lowerClauseExpression(children, SqlSyn.whereClause, dialect),
+    groupBy: _lowerGroupBy(children, dialect),
+    having: _lowerClauseExpression(children, SqlSyn.havingClause, dialect),
+    windows: _lowerNamedWindows(children, dialect),
+    lateralViews: _lowerLateralViews(children, dialect),
+  );
+  final organization = firstOfKind(children, SqlSyn.queryOrganization);
+  final organizationChildren =
+      organization == null ? const <SqlGreen>[] : childrenOf(organization);
+  return SqlFromSelectBody(
+    body,
+    orderBy: _lowerSortKeys(organizationChildren, dialect),
+    limit: _lowerLimit(organizationChildren, dialect),
+    offset: _lowerOffset(organizationChildren, dialect),
+  );
+}
+
+SqlFromTransformBody? _lowerFromTransformBody(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  final clause = firstOfKind(children, SqlSyn.transformClause);
+  if (clause == null) return null;
+  final transform = _lowerTransformClause(
+    clause,
+    dialect,
+    where: _lowerClauseExpression(children, SqlSyn.whereClause, dialect),
+  );
+  if (transform == null) return null;
+  final organization = firstOfKind(children, SqlSyn.queryOrganization);
+  final organizationChildren =
+      organization == null ? const <SqlGreen>[] : childrenOf(organization);
+  return SqlFromTransformBody(
+    transform,
+    orderBy: _lowerSortKeys(organizationChildren, dialect),
+    limit: _lowerLimit(organizationChildren, dialect),
+    offset: _lowerOffset(organizationChildren, dialect),
+  );
+}
+
+/// Lower a transform clause with the body clauses supplied by the caller.
+///
+/// The ordinary transform query specification supplies FROM, GROUP BY, HAVING,
+/// WINDOW, and lateral views; the FROM-statement transform body supplies only
+/// the WHERE clause because the FROM is at the statement level.
+SqlTransform? _lowerTransformClause(
+  SqlGreen clause,
+  SqlDialect dialect, {
+  SqlFrom? from,
+  SqlExpression? where,
+  List<SqlGrouping> groupBy = const [],
+  SqlExpression? having,
+  List<SqlNamedWindow> windows = const [],
+  List<SqlLateralView> lateralViews = const [],
+}) {
   final children = childrenOf(clause);
   final head = firstOfKind(children, SqlSyn.transformHead);
   final kind = head == null ? null : _lowerTransformKind(head);
@@ -451,12 +556,12 @@ SqlTransform? _lowerTransformBody(SqlGreen node, SqlDialect dialect) {
     output: output,
     outputRowFormat: outputRowFormat,
     recordReader: reader == null ? null : _firstStringValue(reader),
-    from: _lowerFrom(clauses, dialect),
-    where: _lowerClauseExpression(clauses, SqlSyn.whereClause, dialect),
-    groupBy: _lowerGroupBy(clauses, dialect),
-    having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
-    windows: _lowerNamedWindows(clauses, dialect),
-    lateralViews: _lowerLateralViews(clauses, dialect),
+    from: from,
+    where: where,
+    groupBy: groupBy,
+    having: having,
+    windows: windows,
+    lateralViews: lateralViews,
   );
 }
 

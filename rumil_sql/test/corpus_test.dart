@@ -52,6 +52,7 @@ void main() {
               isA<SqlPipe>(),
               isA<SqlWith>(),
               isA<SqlTransform>(),
+              isA<SqlFromStatement>(),
             ),
           );
         }

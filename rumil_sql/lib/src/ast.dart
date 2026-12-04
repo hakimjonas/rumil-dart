@@ -2733,6 +2733,93 @@ final class SqlLateralView {
       'tableAlias: $tableAlias, columns: $columns)';
 }
 
+/// A `FROM fromClause body*` query.
+///
+/// The FROM is written before the bodies, so the node keeps the clause, the
+/// optional from-level lateral views, and the bodies in source order. A
+/// `FROM t` with no body has an empty [bodies] list.
+final class SqlFromStatement extends SqlQueryBody {
+  /// The FROM clause.
+  final SqlFrom from;
+
+  /// The from-level lateral views, in source order.
+  final List<SqlLateralView> lateralViews;
+
+  /// The bodies after the FROM clause, in source order.
+  final List<SqlFromStatementBody> bodies;
+
+  /// Creates a FROM-first query.
+  const SqlFromStatement(
+    this.from, {
+    this.lateralViews = const [],
+    this.bodies = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlFromStatement($from, lateralViews: $lateralViews, '
+      'bodies: $bodies)';
+}
+
+/// One body of a `FROM` statement, with its own query organization.
+sealed class SqlFromStatementBody {
+  /// Creates a FROM body.
+  const SqlFromStatementBody({
+    this.orderBy = const [],
+    this.limit,
+    this.offset,
+  });
+
+  /// The ORDER BY keys, in source order.
+  final List<SqlSortKey> orderBy;
+
+  /// The LIMIT clause, or null.
+  final SqlLimit? limit;
+
+  /// The OFFSET clause, or null.
+  final SqlOffset? offset;
+}
+
+/// A `SELECT ...` body inside a `FROM` statement.
+final class SqlFromSelectBody extends SqlFromStatementBody {
+  /// The select body; its `from` is null because the FROM is at the statement
+  /// level.
+  final SqlSelect select;
+
+  /// Creates a select body.
+  const SqlFromSelectBody(
+    this.select, {
+    super.orderBy,
+    super.limit,
+    super.offset,
+  });
+
+  @override
+  String toString() =>
+      'SqlFromSelectBody($select, orderBy: $orderBy, limit: $limit, '
+      'offset: $offset)';
+}
+
+/// A transform body inside a `FROM` statement.
+final class SqlFromTransformBody extends SqlFromStatementBody {
+  /// The transform clause; its `from` is null because the FROM is at the
+  /// statement level.
+  final SqlTransform transform;
+
+  /// Creates a transform body.
+  const SqlFromTransformBody(
+    this.transform, {
+    super.orderBy,
+    super.limit,
+    super.offset,
+  });
+
+  @override
+  String toString() =>
+      'SqlFromTransformBody($transform, orderBy: $orderBy, limit: $limit, '
+      'offset: $offset)';
+}
+
 /// A `SELECT TRANSFORM (...)`, `MAP ...`, or `REDUCE ...` query body.
 final class SqlTransform extends SqlQueryBody {
   /// The script-transform kind.
