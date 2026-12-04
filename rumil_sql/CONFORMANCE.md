@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12098 | 212 | 0 | 58 | 99.53% |
+| select | 12368 | 12156 | 212 | 12104 | 212 | 0 | 52 | 99.58% |
 | with | 272 | 268 | 4 | 262 | 4 | 0 | 6 | 97.79% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
-| other | 502 | 485 | 17 | 23 | 17 | 0 | 462 | 7.97% |
-| total | 16544 | 16272 | 272 | 12383 | 272 | 0 | 3889 | 76.49% |
+| other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
+| total | 16544 | 16272 | 272 | 12390 | 272 | 0 | 3882 | 76.54% |
 
-SELECT acceptance is 12,098 of 12,368 (97.8%) and parity is 99.53%. The query
-class (SELECT and WITH) is 12,360 true accepts and 216 true rejects of 12,640,
-a parity of 99.49%; WITH contributes 4 true rejects and 6 false rejects. The
-overall parity is 76.49% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,104 of 12,368 (97.9%) and parity is 99.58%. The query
+class (SELECT and WITH) is 12,366 true accepts and 216 true rejects of 12,640,
+a parity of 99.54%; WITH contributes 4 true rejects and 6 false rejects. The
+overall parity is 76.54% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1271,10 +1271,64 @@ SELECT is unchanged at 12,098 / 58. Overall true accepts moved from 12,362 to
 parity 99.49%, and overall parity 76.49%. False accepts stay 0 and the
 statement SHA-256 is unchanged.
 
+## Query-level result clauses
+
+`queryOrganization` now covers the four result clauses in the grammar order:
+
+```text
+queryOrganization := (ORDER BY sortItem, ...)?
+                     (CLUSTER BY expression, ...)?
+                     (DISTRIBUTE BY expression, ...)?
+                     (SORT BY sortItem, ...)?
+                     (LIMIT (ALL | expression))?
+                     (OFFSET expression)?
+```
+
+`ORDER BY` and `SORT BY` take sort items with the optional direction and
+`NULLS FIRST`/`LAST`; `CLUSTER BY` and `DISTRIBUTE BY` take expression lists.
+The clauses appear after the query body and after a fromStatement body. A pipe
+uses the same organization, and the pipe's one-result-clause rule remains: a
+pipe group (`ORDER BY`, `CLUSTER BY`, `DISTRIBUTE BY`, or `SORT BY`) cannot be
+combined with `LIMIT` or `OFFSET` in the same pipe, while `LIMIT ... OFFSET`
+stays valid.
+
+The builder's combination matrix is enforced at parse time:
+
+| Combination | Result |
+|---|---|
+| `ORDER BY` alone | accept |
+| `SORT BY` alone, `DISTRIBUTE BY` alone, or `CLUSTER BY` alone | accept |
+| `DISTRIBUTE BY ... SORT BY ...` | accept |
+| `ORDER BY` with `CLUSTER BY`, `DISTRIBUTE BY`, or `SORT BY` | reject |
+| `CLUSTER BY` with `DISTRIBUTE BY` or `SORT BY` | reject |
+
+An ordinal in `SORT BY` is an ordinary numeric expression (`sort by 1 desc`,
+`sort by 0`); no ordinal resolution happens at parse time. `ORDER BY` and
+`LIMIT`/`OFFSET` combine at the query level as before.
+
+The AST adds `clusterBy` (expressions), `distributeBy` (expressions), and
+`sortBy` (sort keys) to `SqlQuery` and to the FROM-statement bodies. The pipe
+adds `SqlPipeClusterBy`, `SqlPipeDistributeBy`, and `SqlPipeSortBy`; the last
+carries an optional `distributeBy` list when both clauses are in one pipe
+organization. A pipe written `|> SORT BY x DISTRIBUTE BY y` splits at the
+grammar boundary: the pipe parses `SORT BY x`, and the outer query parses
+`DISTRIBUTE BY y`, which is why the statement at `pipe-operators.sql:211` keeps
+both. Queries without the clauses keep their old AST and `toString`.
+
+Deltas: the `distribute/sort/cluster by` first cause fell from 6 to 0. The six
+accepted SELECT statements parse: `order-by-ordinal.sql:8` and `:27`, and
+`pipe-operators.sql:209`, `:210`, `:211`, and `:215`. `transform.sql:49` also
+parses, so the `other` class gains one. SELECT true accepts moved from 12,098
+to 12,104 and false rejects from 58 to 52; WITH is unchanged at 262/6; the
+`other` class moved from 23/462 to 24/461. Overall true accepts moved from
+12,383 to 12,390 and false rejects from 3,889 to 3,882. SELECT parity is
+99.58%, query parity 99.54%, and overall parity 76.54%. False accepts stay 0
+and the statement SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,889 statements that Spark's parser accepts: 58 SELECT,
-6 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 462 other. The
+The parser rejects 3,882 statements that Spark's parser accepts: 52 SELECT,
+6 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
@@ -1283,8 +1337,8 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | `inline table` | 10 | `identifier-clause.sql:23` |
 | `subquery` | 4 | `order-by-all.sql:17` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| other | 42 | |
-| total | 58 | |
+| other | 36 | |
+| total | 52 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1839,13 +1893,13 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.53%, 0 false accepts, 58 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.58%, 0 false accepts, 52 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 97.79%, 0 false accepts, 6 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
-| Other parity | 100%, zero false accepts and rejects | 7.97%, 0 false accepts, 462 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 8.17%, 0 false accepts, 461 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 71.23% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
@@ -1887,8 +1941,8 @@ cases are the fourth check. The full language is the finish line.
      analytics, lambdas and named arguments, subscripts and field dereference,
      row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, the
      semi-structured path, `EXTRACT`, the complex type grammar, the transform
-     clause, lateral views, table sampling, and the FROM-first query form are
-     closed.
+     clause, lateral views, table sampling, the FROM-first query form, and the
+     query-level result clauses are closed.
    - Implement the next causes in order: inline table (10), subqueries (4), and
      the `IN (*)` predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
@@ -1903,8 +1957,8 @@ validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 `UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
-complex type grammar, the transform clause, lateral views, table sampling, and
-the FROM-first query form are complete.
+complex type grammar, the transform clause, lateral views, table sampling, the
+FROM-first query form, and the query-level result clauses are complete.
 
 ## Known gaps
 
@@ -1926,8 +1980,9 @@ delimited and SERDE row-format grammar, the output list, and the record
 reader/writer strings), lateral views (`LATERAL VIEW [OUTER] generator(...)
 alias [AS columns]`), table sampling (`TABLESAMPLE` with `PERCENT`, `ROWS`,
 `BUCKET ... OUT OF`, `REPEATABLE`, and the pipe form), FROM-first queries
-(`FROM fromClause body*` with select and transform bodies), parentheses,
-`TABLE`, `VALUES`, query-level
+(`FROM fromClause body*` with select and transform bodies), query-level
+`CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`, parentheses, `TABLE`, `VALUES`,
+query-level
 `ORDER BY`/`LIMIT`/`OFFSET`, and the pipe `ORDER BY`/`LIMIT`/`OFFSET`
 organization.
 
@@ -1936,9 +1991,6 @@ Not implemented:
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
 - `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
 - `QUALIFY`.
-- Query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`. `transform.sql:49`
-  is blocked by its inner subquery's `CLUSTER BY`; the FROM form itself
-  parses.
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - Adjacent string literals and the `ARRAY`/`MAP` constructors. The complex
   *types* (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
@@ -1947,9 +1999,9 @@ Not implemented:
   table-function argument (`functionTableReferenceArgument`).
 - DDL collation (`DEFAULT COLLATION`, `CREATE TABLE`/`VIEW ... COLLATE`, and
   `ALTER ... COLLATE`).
-- Pipe right sides that need `CLUSTER`/`DISTRIBUTE`/`SORT BY` or a CTE, and
-  the pipe `ORDER BY` combined with `LIMIT` or `OFFSET`. A pipe right side that
-  is itself a FROM statement is invalid syntax, not a gap.
+- Pipe right sides that need a CTE, and the pipe result clauses combined with
+  `LIMIT` or `OFFSET` in the same pipe. A pipe right side that is itself a
+  FROM statement is invalid syntax, not a gap.
 - The from-clause-level `pivotClause? unpivotClause?` pair after a `LATERAL
   VIEW`. The relation extension consumes pivot and unpivot clauses before the
   from-clause level sees them, so the from-clause-level both-clause check stays
@@ -2475,7 +2527,7 @@ implicit table alias stops at `SELECT`, `MAP`, and `REDUCE`, and a bare
 select-item alias named `select` is rejected, so multiple bodies parse.
 Of the 21 accepted FROM statements, 20 parse; `transform.sql:49` still rejects
 because its inner subquery contains query-level `CLUSTER BY`, which is out of
-scope. The one rejected statement, `pipe-operators.sql:36` (`from t |> from
+scope (closed in increment 36). The one rejected statement, `pipe-operators.sql:36` (`from t |> from
 t`), stays rejected, and an ordinary `SELECT ... FROM ...` or a pipe over a
 table keeps its AST. The WITH statement at `pipe-operators.sql:271` also
 clears. WITH moved from 261/7 to 262/6; the `other` class moved from 3/482 to
@@ -2489,6 +2541,33 @@ parser status is 112 tested, 3 implemented, 14 partial, 155 missing, and 1
 out-of-scope rule. The lexer is unchanged at 316 tested and 163 implemented.
 The statement SHA-256 did not change. False accepts remain 0. The gate has 21
 FAIL check rows and 14 PASS.
+
+Increment 36 added the query-level `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`
+clauses to `queryOrganization`, in the grammar order, including the pipe right
+side and the FROM-statement bodies. The builder's combination matrix runs at
+parse time: `ORDER BY` with `CLUSTER`/`DISTRIBUTE`/`SORT` rejects, `CLUSTER BY`
+with `DISTRIBUTE`/`SORT` rejects, and `DISTRIBUTE BY ... SORT BY ...` is
+allowed. A pipe group still cannot combine with `LIMIT`/`OFFSET` in the same
+pipe, while `LIMIT ... OFFSET` stays valid. The AST adds `clusterBy`,
+`distributeBy`, and `sortBy` to `SqlQuery` and the FROM-statement bodies, and
+`SqlPipeClusterBy`, `SqlPipeDistributeBy`, and `SqlPipeSortBy` to the pipe; the
+last carries an optional `distributeBy` list for a one-position
+`DISTRIBUTE BY ... SORT BY ...`. Queries without the clauses keep their AST and
+`toString`. The `distribute/sort/cluster by` first cause fell from 6 to 0: the
+six accepted SELECT statements parse (`order-by-ordinal.sql:8` and `:27`, and
+`pipe-operators.sql:209`, `:210`, `:211`, and `:215`), and `transform.sql:49`
+also parses. SELECT true accepts moved from 12,098 to 12,104 and false rejects
+from 58 to 52; WITH is unchanged at 262/6; the `other` class moved from 23/462
+to 24/461. Overall true accepts moved from 12,383 to 12,390 and false rejects
+from 3,889 to 3,882. SELECT parity is 99.58%, query parity 99.54%, and overall
+parity 76.54%. The 7 new corpus files bring the corpus to 481 files and 106
+upstream sources; `order-by-ordinal.sql` is the new source. The parser status is
+unchanged at 112 tested, 3 implemented, 14 partial, 155 missing, and 1
+out-of-scope rule because the clauses are optional parts of the already-tested
+`queryOrganization`; select coverage stays 71.23% and `other` coverage 42.80%.
+The lexer is unchanged at 316 tested and 163 implemented. The statement SHA-256
+did not change. False accepts remain 0. The gate has 21 FAIL check rows and 14
+PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

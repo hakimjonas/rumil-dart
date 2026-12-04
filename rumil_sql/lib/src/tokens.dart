@@ -363,6 +363,15 @@ enum SqlSyn {
   /// `ORDER BY sortItem, sortItem, ...`
   orderByClause,
 
+  /// `CLUSTER BY expression, ...`
+  clusterByClause,
+
+  /// `DISTRIBUTE BY expression, ...`
+  distributeByClause,
+
+  /// `SORT BY sortItem, ...`
+  sortByClause,
+
   /// One `ORDER BY` element: an expression, an optional direction, and an
   /// optional `NULLS FIRST | LAST`.
   sortItem,

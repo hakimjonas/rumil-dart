@@ -123,6 +123,21 @@ SqlQuery? lowerQuery(SqlGreen node, SqlDialect dialect) {
     body: fullBody,
     dialect: dialect,
     orderBy: _lowerSortKeys(organizationChildren, dialect),
+    clusterBy: _lowerClauseExpressions(
+      organizationChildren,
+      SqlSyn.clusterByClause,
+      dialect,
+    ),
+    distributeBy: _lowerClauseExpressions(
+      organizationChildren,
+      SqlSyn.distributeByClause,
+      dialect,
+    ),
+    sortBy: _lowerSortKeysOf(
+      organizationChildren,
+      SqlSyn.sortByClause,
+      dialect,
+    ),
     limit: _lowerLimit(organizationChildren, dialect),
     offset: _lowerOffset(organizationChildren, dialect),
   );
@@ -319,9 +334,25 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
       return _lowerPipeJoin(node, dialect);
     case SqlSyn.queryOrganization:
       final orderBy = _lowerSortKeys(children, dialect);
+      final clusterBy = _lowerClauseExpressions(
+        children,
+        SqlSyn.clusterByClause,
+        dialect,
+      );
+      final distributeBy = _lowerClauseExpressions(
+        children,
+        SqlSyn.distributeByClause,
+        dialect,
+      );
+      final sortBy = _lowerSortKeysOf(children, SqlSyn.sortByClause, dialect);
       final limit = _lowerLimit(children, dialect);
       final offset = _lowerOffset(children, dialect);
       if (orderBy.isNotEmpty) return SqlPipeOrderBy(orderBy);
+      if (clusterBy.isNotEmpty) return SqlPipeClusterBy(clusterBy);
+      if (sortBy.isNotEmpty) {
+        return SqlPipeSortBy(sortBy, distributeBy: distributeBy);
+      }
+      if (distributeBy.isNotEmpty) return SqlPipeDistributeBy(distributeBy);
       if (limit != null) return SqlPipeLimit(limit, offset: offset);
       return offset == null ? null : SqlPipeOffset(offset);
     case SqlSyn.pipeAggregate:
@@ -473,6 +504,21 @@ SqlFromSelectBody? _lowerFromSelectBody(SqlGreen node, SqlDialect dialect) {
   return SqlFromSelectBody(
     body,
     orderBy: _lowerSortKeys(organizationChildren, dialect),
+    clusterBy: _lowerClauseExpressions(
+      organizationChildren,
+      SqlSyn.clusterByClause,
+      dialect,
+    ),
+    distributeBy: _lowerClauseExpressions(
+      organizationChildren,
+      SqlSyn.distributeByClause,
+      dialect,
+    ),
+    sortBy: _lowerSortKeysOf(
+      organizationChildren,
+      SqlSyn.sortByClause,
+      dialect,
+    ),
     limit: _lowerLimit(organizationChildren, dialect),
     offset: _lowerOffset(organizationChildren, dialect),
   );
@@ -497,6 +543,21 @@ SqlFromTransformBody? _lowerFromTransformBody(
   return SqlFromTransformBody(
     transform,
     orderBy: _lowerSortKeys(organizationChildren, dialect),
+    clusterBy: _lowerClauseExpressions(
+      organizationChildren,
+      SqlSyn.clusterByClause,
+      dialect,
+    ),
+    distributeBy: _lowerClauseExpressions(
+      organizationChildren,
+      SqlSyn.distributeByClause,
+      dialect,
+    ),
+    sortBy: _lowerSortKeysOf(
+      organizationChildren,
+      SqlSyn.sortByClause,
+      dialect,
+    ),
     limit: _lowerLimit(organizationChildren, dialect),
     offset: _lowerOffset(organizationChildren, dialect),
   );
@@ -1323,8 +1384,15 @@ SqlGrouping? _lowerGroupingElement(SqlGreen node, SqlDialect dialect) {
 SqlGroupingSetNode _lowerGroupingSet(SqlGreen node, SqlDialect dialect) =>
     SqlGroupingSetNode(_lowerExpressions(childrenOf(node), dialect));
 
-List<SqlSortKey> _lowerSortKeys(List<SqlGreen> clauses, SqlDialect dialect) {
-  final clause = firstOfKind(clauses, SqlSyn.orderByClause);
+List<SqlSortKey> _lowerSortKeys(List<SqlGreen> clauses, SqlDialect dialect) =>
+    _lowerSortKeysOf(clauses, SqlSyn.orderByClause, dialect);
+
+List<SqlSortKey> _lowerSortKeysOf(
+  List<SqlGreen> clauses,
+  SqlSyn kind,
+  SqlDialect dialect,
+) {
+  final clause = firstOfKind(clauses, kind);
   if (clause == null) return const [];
   final keys = <SqlSortKey>[];
   for (final child in childrenOf(clause)) {
@@ -1333,6 +1401,17 @@ List<SqlSortKey> _lowerSortKeys(List<SqlGreen> clauses, SqlDialect dialect) {
     if (key != null) keys.add(key);
   }
   return keys;
+}
+
+List<SqlExpression> _lowerClauseExpressions(
+  List<SqlGreen> clauses,
+  SqlSyn kind,
+  SqlDialect dialect,
+) {
+  final clause = firstOfKind(clauses, kind);
+  return clause == null
+      ? const []
+      : _lowerExpressions(childrenOf(clause), dialect);
 }
 
 SqlSortKey? _lowerSortKey(SqlGreen node, SqlDialect dialect) {

@@ -333,21 +333,23 @@ final class SqlGrammar {
     green,
   ) {
     final children = _greenChildren(green);
-    final hasOrder = children.any(
-      (child) => _greenKind(child) == SqlSyn.orderByClause,
-    );
-    final hasLimit = children.any(
-      (child) => _greenKind(child) == SqlSyn.limitClause,
-    );
-    final hasOffset = children.any(
-      (child) => _greenKind(child) == SqlSyn.offsetClause,
-    );
-    if (!hasOrder && !hasLimit && !hasOffset) {
+    bool has(SqlSyn kind) => children.any((child) => _greenKind(child) == kind);
+    final hasGroup =
+        has(SqlSyn.orderByClause) ||
+        has(SqlSyn.clusterByClause) ||
+        has(SqlSyn.distributeByClause) ||
+        has(SqlSyn.sortByClause);
+    final hasLimit = has(SqlSyn.limitClause);
+    final hasOffset = has(SqlSyn.offsetClause);
+    if (!hasGroup && !hasLimit && !hasOffset) {
       return failure<ParseError, SqlGreen>(
         CustomError('pipe organization', Location.zero),
-      ).expect('pipe organization requires ORDER BY, LIMIT, or OFFSET');
+      ).expect(
+        'pipe organization requires ORDER BY, CLUSTER BY, DISTRIBUTE BY, '
+        'SORT BY, LIMIT, or OFFSET',
+      );
     }
-    if (hasOrder && (hasLimit || hasOffset)) {
+    if (hasGroup && (hasLimit || hasOffset)) {
       return failure<ParseError, SqlGreen>(
         CustomError('pipe organization', Location.zero),
       ).expect('a pipe allows one result clause');
@@ -783,12 +785,34 @@ final class SqlGrammar {
   /// The clauses keep the pinned grammar's order: `ORDER BY` first, then
   /// `LIMIT`, then `OFFSET`. CLUSTER BY, DISTRIBUTE BY, SORT BY, and the
   /// window clause are out of scope.
-  late final SqlGreenParser queryOrganization =
-      sqlNode(SqlSyn.queryOrganization, [
-        optionalPart(orderByClause),
-        optionalPart(limitClause),
-        optionalPart(offsetClause),
-      ]);
+  late final SqlGreenParser queryOrganization = sqlNode(
+    SqlSyn.queryOrganization,
+    [
+      optionalPart(orderByClause),
+      optionalPart(clusterByClause),
+      optionalPart(distributeByClause),
+      optionalPart(sortByClause),
+      optionalPart(limitClause),
+      optionalPart(offsetClause),
+    ],
+  ).flatMap((green) => _validated(green, _validateQueryOrganization(green)));
+
+  /// The builder's support matrix for the four result clauses.
+  String? _validateQueryOrganization(SqlGreen green) {
+    final children = _greenChildren(green);
+    bool has(SqlSyn kind) => children.any((child) => _greenKind(child) == kind);
+    final order = has(SqlSyn.orderByClause);
+    final cluster = has(SqlSyn.clusterByClause);
+    final distribute = has(SqlSyn.distributeByClause);
+    final sort = has(SqlSyn.sortByClause);
+    if (order && (cluster || distribute || sort)) {
+      return 'ORDER BY cannot be combined with CLUSTER, DISTRIBUTE, or SORT BY';
+    }
+    if (cluster && (distribute || sort)) {
+      return 'CLUSTER BY cannot be combined with DISTRIBUTE or SORT BY';
+    }
+    return null;
+  }
 
   /// `TABLE name`.
   late final SqlGreenParser tableQuery = sqlNode(SqlSyn.tableQuery, [
@@ -1771,6 +1795,28 @@ final class SqlGrammar {
   /// `ORDER BY sortItem, ...`
   late final SqlGreenParser orderByClause = sqlNode(SqlSyn.orderByClause, [
     singlePart(_keyword('order')),
+    singlePart(_keyword('by')),
+    expressions.sortKeyListParser,
+  ]);
+
+  /// `CLUSTER BY expression, ...`
+  late final SqlGreenParser clusterByClause = sqlNode(SqlSyn.clusterByClause, [
+    singlePart(_keyword('cluster')),
+    singlePart(_keyword('by')),
+    expressions.expressionListParser,
+  ]);
+
+  /// `DISTRIBUTE BY expression, ...`
+  late final SqlGreenParser distributeByClause =
+      sqlNode(SqlSyn.distributeByClause, [
+        singlePart(_keyword('distribute')),
+        singlePart(_keyword('by')),
+        expressions.expressionListParser,
+      ]);
+
+  /// `SORT BY sortItem, ...`
+  late final SqlGreenParser sortByClause = sqlNode(SqlSyn.sortByClause, [
+    singlePart(_keyword('sort')),
     singlePart(_keyword('by')),
     expressions.sortKeyListParser,
   ]);

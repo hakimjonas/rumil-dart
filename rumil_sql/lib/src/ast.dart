@@ -2186,6 +2186,15 @@ final class SqlQuery {
   /// The ORDER BY keys, in source order.
   final List<SqlSortKey> orderBy;
 
+  /// The CLUSTER BY expressions, in source order.
+  final List<SqlExpression> clusterBy;
+
+  /// The DISTRIBUTE BY expressions, in source order.
+  final List<SqlExpression> distributeBy;
+
+  /// The SORT BY keys, in source order.
+  final List<SqlSortKey> sortBy;
+
   /// The LIMIT clause, or null.
   final SqlLimit? limit;
 
@@ -2200,13 +2209,19 @@ final class SqlQuery {
     required this.body,
     required this.dialect,
     this.orderBy = const [],
+    this.clusterBy = const [],
+    this.distributeBy = const [],
+    this.sortBy = const [],
     this.limit,
     this.offset,
   });
 
   @override
   String toString() =>
-      'SqlQuery(body: $body, orderBy: $orderBy, limit: $limit, '
+      'SqlQuery(body: $body, orderBy: $orderBy'
+      '${clusterBy.isEmpty ? '' : ', clusterBy: $clusterBy'}'
+      '${distributeBy.isEmpty ? '' : ', distributeBy: $distributeBy'}'
+      '${sortBy.isEmpty ? '' : ', sortBy: $sortBy'}, limit: $limit, '
       'offset: $offset)';
 }
 
@@ -2480,6 +2495,47 @@ final class SqlPipeOrderBy extends SqlPipeOperator {
 
   @override
   String toString() => 'SqlPipeOrderBy($orderBy)';
+}
+
+/// `|> CLUSTER BY expression, ...`.
+final class SqlPipeClusterBy extends SqlPipeOperator {
+  /// The clustering expressions.
+  final List<SqlExpression> expressions;
+
+  /// Creates a pipe cluster by.
+  const SqlPipeClusterBy(this.expressions);
+
+  @override
+  String toString() => 'SqlPipeClusterBy($expressions)';
+}
+
+/// `|> DISTRIBUTE BY expression, ...`.
+final class SqlPipeDistributeBy extends SqlPipeOperator {
+  /// The distribution expressions.
+  final List<SqlExpression> expressions;
+
+  /// Creates a pipe distribute by.
+  const SqlPipeDistributeBy(this.expressions);
+
+  @override
+  String toString() => 'SqlPipeDistributeBy($expressions)';
+}
+
+/// `|> SORT BY sortItem, ... [DISTRIBUTE BY expression, ...]`.
+final class SqlPipeSortBy extends SqlPipeOperator {
+  /// The sort keys.
+  final List<SqlSortKey> sortBy;
+
+  /// The distribution expressions, in source order. Empty when absent.
+  final List<SqlExpression> distributeBy;
+
+  /// Creates a pipe sort by.
+  const SqlPipeSortBy(this.sortBy, {this.distributeBy = const []});
+
+  @override
+  String toString() =>
+      'SqlPipeSortBy($sortBy'
+      '${distributeBy.isEmpty ? '' : ', distributeBy: $distributeBy'})';
 }
 
 /// `|> LIMIT ... [OFFSET ...]`.
@@ -2766,12 +2822,24 @@ sealed class SqlFromStatementBody {
   /// Creates a FROM body.
   const SqlFromStatementBody({
     this.orderBy = const [],
+    this.clusterBy = const [],
+    this.distributeBy = const [],
+    this.sortBy = const [],
     this.limit,
     this.offset,
   });
 
   /// The ORDER BY keys, in source order.
   final List<SqlSortKey> orderBy;
+
+  /// The CLUSTER BY expressions, in source order.
+  final List<SqlExpression> clusterBy;
+
+  /// The DISTRIBUTE BY expressions, in source order.
+  final List<SqlExpression> distributeBy;
+
+  /// The SORT BY keys, in source order.
+  final List<SqlSortKey> sortBy;
 
   /// The LIMIT clause, or null.
   final SqlLimit? limit;
@@ -2790,13 +2858,19 @@ final class SqlFromSelectBody extends SqlFromStatementBody {
   const SqlFromSelectBody(
     this.select, {
     super.orderBy,
+    super.clusterBy,
+    super.distributeBy,
+    super.sortBy,
     super.limit,
     super.offset,
   });
 
   @override
   String toString() =>
-      'SqlFromSelectBody($select, orderBy: $orderBy, limit: $limit, '
+      'SqlFromSelectBody($select, orderBy: $orderBy'
+      '${clusterBy.isEmpty ? '' : ', clusterBy: $clusterBy'}'
+      '${distributeBy.isEmpty ? '' : ', distributeBy: $distributeBy'}'
+      '${sortBy.isEmpty ? '' : ', sortBy: $sortBy'}, limit: $limit, '
       'offset: $offset)';
 }
 
@@ -2810,13 +2884,19 @@ final class SqlFromTransformBody extends SqlFromStatementBody {
   const SqlFromTransformBody(
     this.transform, {
     super.orderBy,
+    super.clusterBy,
+    super.distributeBy,
+    super.sortBy,
     super.limit,
     super.offset,
   });
 
   @override
   String toString() =>
-      'SqlFromTransformBody($transform, orderBy: $orderBy, limit: $limit, '
+      'SqlFromTransformBody($transform, orderBy: $orderBy'
+      '${clusterBy.isEmpty ? '' : ', clusterBy: $clusterBy'}'
+      '${distributeBy.isEmpty ? '' : ', distributeBy: $distributeBy'}'
+      '${sortBy.isEmpty ? '' : ', sortBy: $sortBy'}, limit: $limit, '
       'offset: $offset)';
 }
 
