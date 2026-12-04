@@ -1098,21 +1098,32 @@ final class SqlExpressions {
       _identifierLiteralName |
       sqlNode(SqlSyn.identifierName, [singlePart(identifierToken())]);
 
-  late final SqlGreenParser _identifierLiteralName =
-      sqlNode(SqlSyn.identifierName, [
-        singlePart(_keyword('identifier')),
-        singlePart(symbolToken('(')),
-        singlePart(stringToken()),
-        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
-      ]).flatMap((green) {
-        final raw = _firstTokenText(green, SqlTok.string);
-        return _validated(
-          green,
-          raw == null
-              ? 'identifier name requires a literal'
-              : validateSingleIdentifierLiteral(sqlStringValue(raw)),
-        );
-      });
+  SqlGreenParser _identifierLiteralNameWith(
+    Parser<ParseError, GreenNode<SqlTok, SqlSyn>> close,
+  ) => sqlNode(SqlSyn.identifierName, [
+    singlePart(_keyword('identifier')),
+    singlePart(symbolToken('(')),
+    singlePart(stringToken()),
+    singlePart(close),
+  ]).flatMap((green) {
+    final raw = _firstTokenText(green, SqlTok.string);
+    return _validated(
+      green,
+      raw == null
+          ? 'identifier name requires a literal'
+          : validateSingleIdentifierLiteral(sqlStringValue(raw)),
+    );
+  });
+
+  late final SqlGreenParser _identifierLiteralName = _identifierLiteralNameWith(
+    expectToken(SqlTok.rparen, symbolToken(')')),
+  );
+
+  /// One part of a multipart name. The literal's close paren must be real:
+  /// `IDENTIFIER('A' || 'BC')` is a table function, not a one-part name.
+  late final SqlGreenParser _qualifiedNamePart =
+      _identifierLiteralNameWith(symbolToken(')')) |
+      sqlNode(SqlSyn.identifierName, [singlePart(identifierToken())]);
 
   /// `name => value`.
   late final SqlGreenParser _namedArgument = sqlNode(SqlSyn.namedArgument, [
@@ -1403,11 +1414,13 @@ final class SqlExpressions {
     (name) => _callWith(name) | succeed<ParseError, SqlGreen>(name),
   );
 
-  /// A dotted name: one or more identifiers separated by `.`.
+  /// A dotted name: one or more identifier parts separated by `.`. A part is
+  /// a bare or backticked identifier, or `IDENTIFIER('...')` with the
+  /// single-part rule.
   late final SqlGreenParser qualifiedNameParser =
       sqlNode(SqlSyn.qualifiedName, [
-        singlePart(identifierToken()),
-        manyParts(pairParts(symbolToken('.'), identifierToken())),
+        singlePart(_qualifiedNamePart),
+        manyParts(pairParts(symbolToken('.'), _qualifiedNamePart)),
       ]);
 
   SqlGreenParser _callWith(SqlGreen name) => sqlNode(SqlSyn.functionCall, [

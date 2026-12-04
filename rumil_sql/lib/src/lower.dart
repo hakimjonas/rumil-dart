@@ -979,6 +979,11 @@ List<SqlName> _lowerExcluded(SqlGreen star) {
 SqlName? _lowerName(SqlGreen node) {
   final parts = <String>[];
   for (final child in childrenOf(node)) {
+    if (syntaxKindOf(child) == SqlSyn.identifierName) {
+      final name = _lowerIdentifierName(child);
+      if (name != null) parts.add(name);
+      continue;
+    }
     final token = significantToken(child);
     if (token != null && token.kind == SqlTok.identifier) {
       parts.add(decodeIdentifier(token.text));

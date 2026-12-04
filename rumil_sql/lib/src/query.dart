@@ -263,21 +263,12 @@ final class SqlGrammar {
     singlePart(expressions.expression),
   ]).flatMap((green) {
     final name = _firstGreenOfKind(_greenChildren(green), SqlSyn.qualifiedName);
-    final parts = name == null ? 0 : _nameParts(name);
+    final parts = name == null ? 0 : _identifierCount(name);
     return _validated(
       green,
       parts == 1 ? null : 'pipe SET requires a single-part key',
     );
   });
-
-  int _nameParts(SqlGreen name) {
-    var count = 0;
-    for (final child in _greenChildren(name)) {
-      final token = significantToken(child);
-      if (token != null && token.kind == SqlTok.identifier) count++;
-    }
-    return count;
-  }
 
   /// `DROP name, ...`.
   late final SqlGreenParser _pipeDropRight = sqlNode(SqlSyn.pipeDrop, [
@@ -1196,7 +1187,7 @@ final class SqlGrammar {
         final parts = _greenChildren(name);
         if (parts.isNotEmpty &&
             _identifierCount(name) == 1 &&
-            significantText(parts.first)?.toLowerCase() == 'values') {
+            _identifierNameText(parts.first)?.toLowerCase() == 'values') {
           return failure<ParseError, SqlGreen>(
             CustomError('table function name', Location.zero),
           );

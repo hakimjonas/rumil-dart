@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 12146,
-        "partial": 225,
+        "success": 12148,
+        "partial": 223,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12412,
-      "partial": 227,
+      "success": 12414,
+      "partial": 225,
       "failure": 8,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,15 +82,15 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 227,
+      "total": 225,
       "top": [
         {
           "boundary": "skipped region",
-          "count": 124
+          "count": 123
         },
         {
           "boundary": ")",
-          "count": 30
+          "count": 29
         },
         {
           "boundary": ",",
@@ -128,7 +128,7 @@
       "other": 7
     },
     "partialReasons": {
-      "total": 227,
+      "total": 225,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -144,7 +144,7 @@
         },
         {
           "label": "relation: relation",
-          "count": 14
+          "count": 12
         },
         {
           "label": "groupByClause: expression",
@@ -225,7 +225,7 @@
       ]
     },
     "partialCauses": {
-      "total": 227,
+      "total": 225,
       "top": [
         {
           "cause": "interval",
@@ -288,7 +288,7 @@
           "count": 3
         }
       ],
-      "other": 52
+      "other": 50
     },
     "endOfInputByCause": {
       "total": 16,
@@ -572,11 +572,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 12144,
+        "trueAccept": 12146,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 12,
-        "parity": 0.9990297542043984
+        "falseReject": 10,
+        "parity": 0.9991914618369987
       },
       "with": {
         "total": 272,
@@ -643,11 +643,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12434,
+      "trueAccept": 12436,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 3838,
-      "parity": 0.7680125725338491
+      "falseReject": 3836,
+      "parity": 0.7681334622823984
     },
     "composition": {
       "accepted": {
@@ -1017,22 +1017,6 @@
       },
       {
         "file": "identifier-clause.sql",
-        "index": 126,
-        "class": "select",
-        "statement": "\nSELECT * FROM IDENTIFIER('s').IDENTIFIER('tab')",
-        "spark": "org.apache.spark.sql.catalyst.ExtendedAnalysisException",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 127,
-        "class": "select",
-        "statement": "\nSELECT * FROM IDENTIFIER('s').tab",
-        "spark": "org.apache.spark.sql.catalyst.ExtendedAnalysisException",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
         "index": 130,
         "class": "select",
         "statement": "\nSELECT 1 AS IDENTIFIER('col1')",
@@ -1061,6 +1045,22 @@
         "class": "select",
         "statement": "\n-- select * from (select f1 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1,\n--   lateral (values(x)) ss2(y);\n select * from ((select f1/2 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1) j,\n  …",
         "spark": "0.0\t0\t0.0",
+        "ours": "reject"
+      },
+      {
+        "file": "selectExcept.sql",
+        "index": 32,
+        "class": "select",
+        "statement": "\n\n-- This is just SELECT *\nSELECT (*) FROM v1",
+        "spark": "1\t2\tNULL\t4\t5",
+        "ours": "reject"
+      },
+      {
+        "file": "selectExcept.sql",
+        "index": 35,
+        "class": "select",
+        "statement": "\nSELECT 5 IN (*) FROM v1",
+        "spark": "true",
         "ours": "reject"
       }
     ],

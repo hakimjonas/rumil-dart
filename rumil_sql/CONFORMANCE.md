@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12144 | 212 | 0 | 12 | 99.90% |
+| select | 12368 | 12156 | 212 | 12146 | 212 | 0 | 10 | 99.92% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12434 | 272 | 0 | 3838 | 76.80% |
+| total | 16544 | 16272 | 272 | 12436 | 272 | 0 | 3836 | 76.81% |
 
-SELECT acceptance is 12,144 of 12,368 (98.2%) and parity is 99.90%. The query
-class (SELECT and WITH) is 12,410 true accepts and 216 true rejects of 12,640,
-a parity of 99.89%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.80% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,146 of 12,368 (98.2%) and parity is 99.92%. The query
+class (SELECT and WITH) is 12,412 true accepts and 216 true rejects of 12,640,
+a parity of 99.91%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.81% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1459,6 +1459,42 @@ and false rejects from 3,850 to 3,845. SELECT parity is 99.85%, query parity
 99.83%, and overall parity 76.76%. False accepts stay 0 and the statement
 SHA-256 is unchanged.
 
+## Identifier-lite qualified names
+
+`multipartIdentifier` parts are `errorCapturingIdentifier`, and
+`strictIdentifier` includes the `IDENTIFIER('...')` literal. A dotted name now
+accepts a bare, backticked, or identifier-lite part at each position:
+
+```text
+SELECT * FROM IDENTIFIER('s').IDENTIFIER('tab')
+SELECT * FROM IDENTIFIER('s').tab
+SELECT IDENTIFIER('a').b.IDENTIFIER('c')
+```
+
+The literal part keeps the single-part rule: `IDENTIFIER('a.b')` is not one
+part, so it does not split a dotted chain. Where only one part is allowed (an
+alias, a lambda parameter, a named-argument key, or a window name), the inner
+dot still rejects. The decoded parts go into `SqlName`, `SqlTable`, and
+`SqlColumn`; both `IDENTIFIER('s').IDENTIFIER('tab')` and
+`IDENTIFIER('s').tab` yield the name `s.tab`.
+
+A literal whose close paren is not the next token, or whose content is not one
+part, is not a name part: `IDENTIFIER('A' || 'BC')` stays a table function and
+`IDENTIFIER('a.b')` keeps its existing parse.
+
+Deltas: `symbol .` fell from 2 to 0. `identifier-clause.sql:126` and `:127`
+parse as `SqlTable(s.tab)`. Ten existing accepted identifier-lite references
+change from a function-call, table-function, or dereference shape to
+`SqlColumn` or `SqlTable`: `identifier-clause.sql:2`, `:5`, `:6`, `:15`,
+`:118`, `:119`, `:122`, `:125`, `:177`, and `:235`. No ordinary multipart name
+changes; an AST diff over the 12,436 baseline `Success` statements found changes
+only in those ten. SELECT true accepts moved from 12,144 to 12,146 and false
+rejects from 12 to 10; WITH is unchanged at 266/2; the `other` class is
+unchanged at 24/461. Overall true accepts moved from 12,434 to 12,436 and false
+rejects from 3,838 to 3,836. SELECT parity is 99.92%, query parity 99.91%, and
+overall parity 76.81%. False accepts stay 0 and the statement SHA-256 is
+unchanged.
+
 ## Multi-expression calls and the all column
 
 Spark's `functionArgument` is `expression | namedArgumentExpression`, and
@@ -1508,18 +1544,17 @@ unchanged.
 
 ## False rejects
 
-The parser rejects 3,838 statements that Spark's parser accepts: 12 SELECT,
+The parser rejects 3,836 statements that Spark's parser accepts: 10 SELECT,
 2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `symbol .` | 2 | `identifier-clause.sql:126` |
 | `subquery` | 2 | `postgreSQL/join.sql:180` |
 | `predicate` | 2 | `selectExcept.sql:35` |
 | other | 6 | |
-| total | 12 | |
+| total | 10 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1529,7 +1564,8 @@ query, and the four dynamic `IDENTIFIER(...)` forms now parse, so six
 statements left this list. `transform`, `join`, `lateral view`, and
 `tablesample` are 0 as first causes. Inline-table names and aliased rows also
 parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0,
-`adjacent strings` is 0, `unclosed selectItem` is 0, and `udf` is 0. The
+`adjacent strings` is 0, `unclosed selectItem` is 0, `udf` is 0, and
+`symbol .` is 0. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -2081,7 +2117,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.90%, 0 false accepts, 12 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.92%, 0 false accepts, 10 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -2132,10 +2168,10 @@ cases are the fourth check. The full language is the finish line.
      clause, lateral views, table sampling, the FROM-first query form, the
      query-level result clauses, inline-table names and row aliases, `QUALIFY`,
      adjacent string literals, multi-expression function calls with star
-     arguments, the `all` column, and the lowercase `d`/`f` numeric suffixes are
-     closed.
+     arguments, the `all` column, identifier-lite multipart names, and the
+     lowercase `d`/`f` numeric suffixes are closed.
    - Implement the next causes in order: the remaining subqueries (2), the
-     `symbol .` dereference forms (2), and the `IN (*)` predicate forms (2).
+     `IN (*)` predicate forms (2), and the six singleton causes.
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -2143,8 +2179,7 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The largest remaining SELECT
-first causes are `symbol .` (2), `subquery` (2), and `predicate` (2). Set
-operations,
+first causes are `subquery` (2) and `predicate` (2). Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
@@ -2152,8 +2187,8 @@ named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 complex type grammar, the transform clause, lateral views, table sampling, the
 FROM-first query form, the query-level result clauses, inline-table names and
 row aliases, `QUALIFY`, adjacent string literals, multi-expression calls with
-star arguments, the `all` column, and the lowercase `d`/`f` numeric suffixes are
-complete.
+star arguments, the `all` column, identifier-lite multipart names, and the
+lowercase `d`/`f` numeric suffixes are complete.
 
 ## Known gaps
 
@@ -2172,6 +2207,7 @@ lambdas, named function and table-function arguments, subscripts
 NULL`/`TRUE`/`FALSE`/`UNKNOWN`/`DISTINCT FROM`, and the prefix `!`),
 semi-structured extraction (`base:path` with the JSON-like path), complex types
 (`ARRAY`, `MAP`, `STRUCT` with nested fields, `GEOGRAPHY`/`GEOMETRY`), `EXTRACT`,
+identifier-lite parts in multipart names (`IDENTIFIER('s').tab`),
 transform clauses (`SELECT TRANSFORM (...)`, `MAP`, `REDUCE`, with the
 delimited and SERDE row-format grammar, the output list, and the record
 reader/writer strings), lateral views (`LATERAL VIEW [OUTER] generator(...)
@@ -2877,6 +2913,30 @@ sources. The parser status is unchanged at 114 tested, 2 implemented, 14
 partial, 154 missing, and 1 out-of-scope rule. The lexer is unchanged at 320
 tested and 159 implemented. The statement SHA-256 did not change. False accepts
 remain 0. The gate has 21 FAIL check rows and 14 PASS.
+
+Increment 42 accepted identifier-lite parts in multipart names. `multipartIdentifier`
+parts come from `errorCapturingIdentifier`, and `strictIdentifier` includes the
+`IDENTIFIER('...')` literal, so every dotted-name position now accepts a bare,
+backticked, or identifier-lite part. The literal part keeps the single-part
+rule, and a missing close paren is not a part, so a table function such as
+`IDENTIFIER('A' || 'BC')` keeps its existing parse. The decoded parts go into
+`SqlName`, `SqlTable`, and `SqlColumn`. The `symbol .` first cause fell from 2
+to 0: `identifier-clause.sql:126` and `:127` parse as `SqlTable(s.tab)`. Ten
+existing accepted identifier-lite references change from a function-call,
+table-function, or dereference shape to `SqlColumn`/`SqlTable`:
+`identifier-clause.sql:2`, `:5`, `:6`, `:15`, `:118`, `:119`, `:122`, `:125`,
+`:177`, and `:235`. No ordinary multipart name changes; an AST diff over the
+12,436 baseline `Success` statements found changes only in those ten. SELECT
+true accepts moved from 12,144 to 12,146 and false rejects from 12 to 10; WITH
+is unchanged at 266/2; the `other` class is unchanged at 24/461. Overall true
+accepts moved from 12,434 to 12,436 and false rejects from 3,838 to 3,836.
+SELECT parity is 99.92%, query parity 99.91%, and overall parity 76.81%. The 2
+new corpus files bring the corpus to 516 files and 110 upstream sources;
+`identifier-clause.sql` keeps its existing row. The parser status is unchanged
+at 114 tested, 2 implemented, 14 partial, 154 missing, and 1 out-of-scope rule.
+The lexer is unchanged at 320 tested and 159 implemented. The statement SHA-256
+did not change. False accepts remain 0. The gate has 21 FAIL check rows and 14
+PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,
