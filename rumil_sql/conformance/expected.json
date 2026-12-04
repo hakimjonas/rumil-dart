@@ -584,11 +584,11 @@
         "total": 2079,
         "sparkAccepted": 2055,
         "sparkRejected": 24,
-        "trueAccept": 878,
+        "trueAccept": 890,
         "trueReject": 24,
         "falseAccept": 0,
-        "falseReject": 1177,
-        "parity": 0.43386243386243384
+        "falseReject": 1165,
+        "parity": 0.43963443963443966
       },
       "dml": {
         "total": 869,
@@ -635,11 +635,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 13323,
+      "trueAccept": 13335,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 2949,
-      "parity": 0.8217480657640233
+      "falseReject": 2937,
+      "parity": 0.8224734042553191
     },
     "composition": {
       "accepted": {
@@ -1022,10 +1022,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 119,
+        "tested": 123,
         "implemented": 2,
-        "partial": 14,
-        "missing": 149,
+        "partial": 16,
+        "missing": 143,
         "out-of-scope": 1
       },
       "byClass": {
@@ -1073,10 +1073,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 111,
+          "tested": 115,
           "implemented": 2,
-          "partial": 14,
-          "missing": 123
+          "partial": 16,
+          "missing": 117
         }
       }
     },
@@ -1085,8 +1085,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 321,
-        "implemented": 158,
+        "tested": 324,
+        "implemented": 155,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

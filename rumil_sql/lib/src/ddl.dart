@@ -50,6 +50,9 @@ final class SqlDdlGrammar {
         ),
       ]),
     ),
+    optionalListPart(singlePart(_optionsClause)),
+    optionalListPart(singlePart(partitionBy)),
+    optionalListPart(singlePart(bucketSpec)),
     optionalPart(commentSpec),
     optionalPart(locationSpec),
     optionalListPart(
@@ -87,6 +90,60 @@ final class SqlDdlGrammar {
     singlePart(_keyword('as')),
     singlePart(grammar.query),
   ]);
+
+  /// `OPTIONS (key value, ...)`.
+  late final SqlGreenParser _optionsClause = sqlNode(SqlSyn.optionsClause, [
+    singlePart(_keyword('options')),
+    singlePart(grammar.propertyListParser),
+  ]);
+
+  /// `PARTITIONED BY (field, ...)`.
+  late final SqlGreenParser partitionBy = sqlNode(SqlSyn.partitionBy, [
+    singlePart(_keyword('partitioned')),
+    singlePart(_keyword('by')),
+    singlePart(symbolToken('(')),
+    singlePart(_partitionField),
+    manyParts(pairParts(symbolToken(','), _partitionField)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// `CLUSTERED BY (name, ...) [SORTED BY (name [ASC|DESC], ...)]
+  /// INTO n BUCKETS`.
+  late final SqlGreenParser bucketSpec = sqlNode(SqlSyn.bucketSpec, [
+    singlePart(_keyword('clustered')),
+    singlePart(_keyword('by')),
+    singlePart(symbolToken('(')),
+    singlePart(expressions.identifierNameParser),
+    manyParts(pairParts(symbolToken(','), expressions.identifierNameParser)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('sorted')),
+        singlePart(_keyword('by')),
+        singlePart(symbolToken('(')),
+        singlePart(_bucketSort),
+        manyParts(pairParts(symbolToken(','), _bucketSort)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]),
+    ),
+    singlePart(_keyword('into')),
+    singlePart(numberToken()),
+    singlePart(_keyword('buckets')),
+  ]);
+
+  late final SqlGreenParser _bucketSort = sqlNode(SqlSyn.bucketSort, [
+    singlePart(expressions.identifierNameParser),
+    optionalPart(_keyword('asc') | _keyword('desc')),
+  ]);
+
+  /// One partition field: a typed column or an identity qualified name.
+  late final SqlGreenParser _partitionField =
+      sqlNode(SqlSyn.partitionColumn, [
+        singlePart(expressions.tableColumnParser),
+      ]) |
+      sqlNode(SqlSyn.partitionTransform, [
+        singlePart(expressions.qualifiedNameParser),
+      ]);
 
   late final SqlGreenListParser _ifNotExists = greenSeq([
     singlePart(_keyword('if')),

@@ -2209,6 +2209,15 @@ final class SqlCreateTable extends SqlDdl {
   /// The `TBLPROPERTIES`, in source order.
   final List<SqlSerdeProperty> properties;
 
+  /// The `OPTIONS`, in source order.
+  final List<SqlSerdeProperty> options;
+
+  /// The `PARTITIONED BY` fields, in source order.
+  final List<SqlPartitionField> partitionBy;
+
+  /// The `CLUSTERED BY ... INTO n BUCKETS` specification, or null.
+  final SqlBucketSpec? bucketSpec;
+
   /// The `AS query` body, or null.
   final SqlQuery? query;
 
@@ -2221,6 +2230,9 @@ final class SqlCreateTable extends SqlDdl {
     this.comment,
     this.location,
     this.properties = const [],
+    this.options = const [],
+    this.partitionBy = const [],
+    this.bucketSpec,
     this.query,
   });
 
@@ -2228,8 +2240,86 @@ final class SqlCreateTable extends SqlDdl {
   String toString() =>
       'SqlCreateTable(${name.joined}, columns: $columns, '
       'provider: ${provider?.joined}, comment: $comment, '
-      'location: $location, properties: $properties, query: $query, '
+      'location: $location, properties: $properties, options: $options, '
+      'partitionBy: $partitionBy, bucketSpec: $bucketSpec, query: $query, '
       'ifNotExists: $ifNotExists)';
+}
+
+/// One `PARTITIONED BY` field.
+sealed class SqlPartitionField {
+  /// Allows subclass construction.
+  const SqlPartitionField();
+}
+
+/// A typed partition column, `name type`.
+final class SqlPartitionColumn extends SqlPartitionField {
+  /// The decoded column name.
+  final String name;
+
+  /// The column type.
+  final SqlType type;
+
+  /// Creates a typed partition column.
+  const SqlPartitionColumn(this.name, this.type);
+
+  @override
+  String toString() => 'SqlPartitionColumn($name, $type)';
+}
+
+/// An identity or `name(args)` partition transform.
+final class SqlPartitionTransform extends SqlPartitionField {
+  /// The decoded transform name.
+  final String name;
+
+  /// The transform arguments, in source order. Empty for an identity name.
+  final List<SqlExpression> arguments;
+
+  /// Creates a partition transform.
+  const SqlPartitionTransform(this.name, [this.arguments = const []]);
+
+  @override
+  String toString() => 'SqlPartitionTransform($name, $arguments)';
+}
+
+/// `CLUSTERED BY (...) [SORTED BY (...)] INTO n BUCKETS`.
+final class SqlBucketSpec {
+  /// The clustering column names.
+  final List<String> columns;
+
+  /// The `SORTED BY` keys, in source order.
+  final List<SqlBucketSort> sortedBy;
+
+  /// The bucket count.
+  final int buckets;
+
+  /// Creates a bucket specification.
+  const SqlBucketSpec(
+    this.columns, {
+    this.sortedBy = const [],
+    required this.buckets,
+  });
+
+  @override
+  String toString() =>
+      'SqlBucketSpec($columns, sortedBy: $sortedBy, buckets: $buckets)';
+}
+
+/// One `name [ASC|DESC]` bucket sort key.
+final class SqlBucketSort {
+  /// The decoded column name.
+  final String name;
+
+  /// The sort direction.
+  final SqlSortDirection direction;
+
+  /// Creates a bucket sort key.
+  const SqlBucketSort(
+    this.name, [
+    this.direction = SqlSortDirection.unspecified,
+  ]);
+
+  @override
+  String toString() => 'SqlBucketSort($name, $direction)';
 }
 
 /// One `name type [NOT NULL] [COMMENT '...']` table column.

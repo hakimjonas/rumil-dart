@@ -158,6 +158,27 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
           ? null
           : firstTextOfKind(childrenOf(locationNode), SqlTok.string);
   final propertiesNode = firstOfKind(children, SqlSyn.propertyList);
+  final optionsNode = firstOfKind(children, SqlSyn.optionsClause);
+  final optionsList =
+      optionsNode == null
+          ? null
+          : firstOfKind(childrenOf(optionsNode), SqlSyn.propertyList);
+  final partitionNode = firstOfKind(children, SqlSyn.partitionBy);
+  final partitionBy = <SqlPartitionField>[];
+  if (partitionNode != null) {
+    for (final child in childrenOf(partitionNode)) {
+      final kind = syntaxKindOf(child);
+      if (kind != SqlSyn.partitionColumn && kind != SqlSyn.partitionTransform) {
+        continue;
+      }
+      final field = _lowerPartitionField(child);
+      if (field == null) return null;
+      partitionBy.add(field);
+    }
+  }
+  final bucketNode = firstOfKind(children, SqlSyn.bucketSpec);
+  final bucketSpec = bucketNode == null ? null : _lowerBucketSpec(bucketNode);
+  if (bucketNode != null && bucketSpec == null) return null;
   final queryNode = firstOfKind(children, SqlSyn.query);
   final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
   if (queryNode != null && query == null) return null;
@@ -170,8 +191,58 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
     location: locationRaw == null ? null : decodeStringLiteral(locationRaw),
     properties:
         propertiesNode == null ? const [] : _lowerProperties(propertiesNode),
+    options: optionsList == null ? const [] : _lowerProperties(optionsList),
+    partitionBy: partitionBy,
+    bucketSpec: bucketSpec,
     query: query,
   );
+}
+
+SqlPartitionField? _lowerPartitionField(SqlGreen node) {
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.partitionColumn:
+      final typeNode = firstOfKind(childrenOf(node), SqlSyn.colType);
+      final column = typeNode == null ? null : _lowerTableColumn(typeNode);
+      return column == null
+          ? null
+          : SqlPartitionColumn(column.name, column.type);
+    case SqlSyn.partitionTransform:
+      final nameNode = firstOfKind(childrenOf(node), SqlSyn.qualifiedName);
+      final name = nameNode == null ? null : _lowerName(nameNode);
+      return name == null ? null : SqlPartitionTransform(name.joined);
+    default:
+      return null;
+  }
+}
+
+SqlBucketSpec? _lowerBucketSpec(SqlGreen node) {
+  final children = childrenOf(node);
+  final columns = <String>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+    final name = _lowerIdentifierName(child);
+    if (name == null) return null;
+    columns.add(name);
+  }
+  final sortedBy = <SqlBucketSort>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.bucketSort) continue;
+    final sortChildren = childrenOf(child);
+    final nameNode = firstOfKind(sortChildren, SqlSyn.identifierName);
+    final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+    if (name == null) return null;
+    final direction =
+        hasKeyword(sortChildren, 'asc')
+            ? SqlSortDirection.ascending
+            : hasKeyword(sortChildren, 'desc')
+            ? SqlSortDirection.descending
+            : SqlSortDirection.unspecified;
+    sortedBy.add(SqlBucketSort(name, direction));
+  }
+  final bucketsText = firstTextOfKind(children, SqlTok.number);
+  final buckets = bucketsText == null ? null : int.tryParse(bucketsText);
+  if (buckets == null) return null;
+  return SqlBucketSpec(columns, sortedBy: sortedBy, buckets: buckets);
 }
 
 SqlCreateView? _lowerCreateView(SqlGreen node, SqlDialect dialect) {

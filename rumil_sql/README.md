@@ -51,7 +51,7 @@ One statement per input, optional trailing `;`.
 | Part | Forms |
 |---|---|
 | Statement | `queryBody [ORDER BY item, ...] [CLUSTER BY expr, ...] [DISTRIBUTE BY expr, ...] [SORT BY item, ...] [LIMIT (ALL \| expr)] [OFFSET expr]`; `WITH [RECURSIVE] name [(column, ...)] [MAX RECURSION LEVEL n] AS (query), ...` before the query |
-| DDL | `CREATE TABLE [IF NOT EXISTS] name [(column type [NOT NULL] [COMMENT '...'], ...)] [USING provider] [COMMENT '...'] [LOCATION '...'] [TBLPROPERTIES (...)] [AS? query]`; `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW [IF NOT EXISTS] name [(name [COMMENT '...'], ...)] [COMMENT '...'] AS query`. Other DDL forms reject |
+| DDL | `CREATE TABLE [IF NOT EXISTS] name [(column type [NOT NULL] [COMMENT '...'], ...)] [USING provider] [OPTIONS (...)] [PARTITIONED BY (field, ...)] [CLUSTERED BY (name, ...) [SORTED BY (name [ASC \| DESC], ...)] INTO n BUCKETS] [LOCATION '...'] [COMMENT '...'] [TBLPROPERTIES (...)] [AS? query]`; `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW [IF NOT EXISTS] name [(name [COMMENT '...'], ...)] [COMMENT '...'] AS query`. Other DDL forms reject |
 | Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY item, ...] [HAVING expr] [WINDOW name AS spec, ...] [QUALIFY expr]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `FROM relation [LATERAL VIEW ...] (SELECT ... [WHERE] [GROUP BY] [HAVING] [WINDOW] [QUALIFY] [ORDER BY] [CLUSTER BY] [DISTRIBUTE BY] [SORT BY] [LIMIT] [OFFSET] \| TRANSFORM/MAP/REDUCE ... [WHERE] [ORDER BY] [CLUSTER BY] [DISTRIBUTE BY] [SORT BY] [LIMIT] [OFFSET])*`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| PIVOT \| UNPIVOT \| TABLESAMPLE ... \| ORDER BY \| CLUSTER BY \| DISTRIBUTE BY \| SORT BY \| LIMIT ... [OFFSET ...] \| OFFSET ...` and the `\|` spelling; a leading `all` followed by a comma is the column `all`, not the quantifier |
 | Transform | `SELECT TRANSFORM (expression, ...)`, `MAP expression, ...`, or `REDUCE expression, ...`, each with `[ROW FORMAT SERDE '...' [WITH SERDEPROPERTIES (...)] \| ROW FORMAT DELIMITED [FIELDS TERMINATED BY ... [ESCAPED BY ...]] [COLLECTION ITEMS TERMINATED BY ...] [MAP KEYS TERMINATED BY ...] [LINES TERMINATED BY ...] [NULL DEFINED AS ...]] [RECORDWRITER '...'] USING 'script' [AS (name, ...) \| AS (name type, ...) \| AS ((...))] [ROW FORMAT ...] [RECORDREADER '...']`, then the same optional `FROM`/`WHERE`/`GROUP BY`/`HAVING`/`WINDOW` clauses as a SELECT body. The `DISTINCT`/`ALL` quantifier, the SERDE format, and a non-newline `LINES TERMINATED BY` reject at parse time |
 | Inline table | `VALUES (expr [AS name], ...), ... [AS? tableAlias [(column, ...)]]`; the table alias, the column list, and a `USING` column list accept `IDENTIFIER('...')` with the single-part rule; a row item may be an aliased expression, and the alias is dropped from the row value |
@@ -119,7 +119,7 @@ dart test
 results, and parser suites. `tool/l0.dart`, `tool/oracle.dart`, and
 `tool/grammar_matrix.dart` reproduce the L0 table, the Spark-oracle parity
 tables, and the grammar matrix in `CONFORMANCE.md`; `tool/differential.py`
-reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 535
+reproduces the secondary SQLGlot/SQLFluff cross-check. `test/corpus/` holds 542
 queries copied from Apache Spark's SQL test inputs; see
 `test/corpus/README.md` for the file mapping.
 

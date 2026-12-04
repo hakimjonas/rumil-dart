@@ -171,6 +171,24 @@ enum SqlSyn {
   /// `LOCATION '...'` on a `CREATE TABLE`.
   locationSpec,
 
+  /// `OPTIONS (...)` on a `CREATE TABLE`.
+  optionsClause,
+
+  /// `PARTITIONED BY (...)` on a `CREATE TABLE`.
+  partitionBy,
+
+  /// One partition field: a typed column or an identity/transform name.
+  partitionColumn,
+
+  /// An identity or `name(args)` partition transform.
+  partitionTransform,
+
+  /// `CLUSTERED BY (...) [SORTED BY (...)] INTO n BUCKETS`.
+  bucketSpec,
+
+  /// One `name [ASC|DESC]` in the bucket `SORTED BY` list.
+  bucketSort,
+
   /// One lexeme: leading trivia children, then the significant token.
   token,
 
