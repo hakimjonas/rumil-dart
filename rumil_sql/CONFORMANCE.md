@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12137 | 212 | 0 | 19 | 99.85% |
+| select | 12368 | 12156 | 212 | 12144 | 212 | 0 | 12 | 99.90% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12427 | 272 | 0 | 3845 | 76.76% |
+| total | 16544 | 16272 | 272 | 12434 | 272 | 0 | 3838 | 76.80% |
 
-SELECT acceptance is 12,137 of 12,368 (98.1%) and parity is 99.85%. The query
-class (SELECT and WITH) is 12,403 true accepts and 216 true rejects of 12,640,
-a parity of 99.83%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.76% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,144 of 12,368 (98.2%) and parity is 99.90%. The query
+class (SELECT and WITH) is 12,410 true accepts and 216 true rejects of 12,640,
+a parity of 99.89%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.80% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1459,22 +1459,67 @@ and false rejects from 3,850 to 3,845. SELECT parity is 99.85%, query parity
 99.83%, and overall parity 76.76%. False accepts stay 0 and the statement
 SHA-256 is unchanged.
 
+## Multi-expression calls and the all column
+
+Spark's `functionArgument` is `expression | namedArgumentExpression`, and
+`expression` includes `*` and `qualifier.*`. A call therefore takes any number
+of arguments, each of which may be a star:
+
+```text
+SELECT count(a, b), count(DISTINCT a, b)
+SELECT count(testData.*, testData.*), count(DISTINCT testData.*, testData.*)
+SELECT concat_ws(',', *)
+```
+
+A single `*` or `qualifier.*` argument keeps `SqlFunctionCall.star` true with an
+empty `arguments` list, as before. A star in a comma-separated list is an
+ordinary argument: `star` is false and `arguments` holds `SqlStar` values with
+their qualifiers. `count(a, b)` is a `SqlFunctionCall` with two `SqlColumn`
+arguments and `distinct` false; `count(DISTINCT a, b)` sets `distinct` true. No
+new AST node is needed.
+
+`selectClause` takes `ALL` as the quantifier unless a comma follows. With a
+comma, `all` is the first select item:
+
+```text
+SELECT all, city, count(*) FROM t GROUP BY all, city
+SELECT ALL city FROM t
+```
+
+The first form has `SqlQuantifier.none` and `SqlColumn(all)`; the second has
+`SqlQuantifier.all` and `SqlColumn(city)`. A word after `ALL` that is not a
+comma leaves the quantifier in place, so `SELECT all FROM t` keeps the parse it
+had before this increment.
+
+Deltas: `unclosed selectItem` fell from 3 to 0 and `udf` from 2 to 0. The five
+target statements parse: `count.sql:3`, `count.sql:4`, `udf/udf-count.sql:3`,
+`udf/udf-count.sql:4`, and `group-by-all.sql:3`. Two more labelled accepts clear
+as direct consequences of the same grammar: `selectExcept.sql:31`
+(`concat_ws(',', *)`) because a star can now follow a comma in an argument list,
+and `order-by-all.sql:17` because its outer select list starts with
+`SELECT all,`. `order-by-all.sql:17` carried a `subquery` first cause, but its
+subquery already parsed; the outer select item was the blocker, so this is not a
+subquery implementation. SELECT true accepts moved from 12,137 to 12,144 and
+false rejects from 19 to 12; WITH is unchanged at 266/2; the `other` class is
+unchanged at 24/461. Overall true accepts moved from 12,427 to 12,434 and false
+rejects from 3,845 to 3,838. SELECT parity is 99.90%, query parity 99.89%, and
+overall parity 76.80%. False accepts stay 0 and the statement SHA-256 is
+unchanged.
+
 ## False rejects
 
-The parser rejects 3,845 statements that Spark's parser accepts: 19 SELECT,
+The parser rejects 3,838 statements that Spark's parser accepts: 12 SELECT,
 2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `unclosed selectItem` | 3 | `count.sql:3` |
-| `subquery` | 3 | `order-by-all.sql:17` |
 | `symbol .` | 2 | `identifier-clause.sql:126` |
+| `subquery` | 2 | `postgreSQL/join.sql:180` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| `udf` | 2 | `udf/udf-count.sql:3` |
-| other | 7 | |
-| total | 19 | |
+| other | 6 | |
+| total | 12 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1483,8 +1528,8 @@ the CTE query grammar. The `TRANSFORM ... USING` body, the FROM-first main
 query, and the four dynamic `IDENTIFIER(...)` forms now parse, so six
 statements left this list. `transform`, `join`, `lateral view`, and
 `tablesample` are 0 as first causes. Inline-table names and aliased rows also
-parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0, and
-`adjacent strings` is 0. The
+parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0,
+`adjacent strings` is 0, `unclosed selectItem` is 0, and `udf` is 0. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -2036,7 +2081,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.85%, 0 false accepts, 19 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.90%, 0 false accepts, 12 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -2086,9 +2131,11 @@ cases are the fourth check. The full language is the finish line.
      semi-structured path, `EXTRACT`, the complex type grammar, the transform
      clause, lateral views, table sampling, the FROM-first query form, the
      query-level result clauses, inline-table names and row aliases, `QUALIFY`,
-     and the lowercase `d`/`f` numeric suffixes are closed.
-   - Implement the next causes in order: `unclosed selectItem` (3),
-     subqueries (3), and the `IN (*)` predicate forms (2).
+     adjacent string literals, multi-expression function calls with star
+     arguments, the `all` column, and the lowercase `d`/`f` numeric suffixes are
+     closed.
+   - Implement the next causes in order: the remaining subqueries (2), the
+     `symbol .` dereference forms (2), and the `IN (*)` predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -2096,23 +2143,27 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The largest remaining SELECT
-first causes are `unclosed selectItem` (3) and `subquery` (3). Set operations,
+first causes are `symbol .` (2), `subquery` (2), and `predicate` (2). Set
+operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 `UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
 complex type grammar, the transform clause, lateral views, table sampling, the
 FROM-first query form, the query-level result clauses, inline-table names and
-row aliases, `QUALIFY`, adjacent string literals, and the lowercase `d`/`f`
-numeric suffixes are complete.
+row aliases, `QUALIFY`, adjacent string literals, multi-expression calls with
+star arguments, the `all` column, and the lowercase `d`/`f` numeric suffixes are
+complete.
 
 ## Known gaps
 
-The parser implements a query with `SELECT [ALL | DISTINCT]`, `FROM` relation
+The parser implements a query with `SELECT [ALL | DISTINCT]` (where `all` is a
+column name when a comma follows), `FROM` relation
 lists with joins, `WHERE`, `GROUP BY` with grouping analytics (`ROLLUP`,
 `CUBE`, `GROUPING SETS`, and the `WITH`/suffix forms), `HAVING`, set operations
 (`UNION`/`INTERSECT`/`EXCEPT`/`MINUS` with `ALL`/`DISTINCT`), binary
-`X'...'` literals, function calls with `WITHIN GROUP`/`FILTER`/`OVER`, window
+`X'...'` literals, function calls with multiple arguments (each optionally a
+`*`/`qualifier.*` star) and `WITHIN GROUP`/`FILTER`/`OVER`, window
 frames and named `WINDOW` clauses, sort items with `NULLS FIRST`/`LAST`,
 lambdas, named function and table-function arguments, subscripts
 (`base[index]`) and field dereference (`base.field`), row constructors
@@ -2804,6 +2855,28 @@ The 5 new corpus files bring the corpus to 509 files and 108 upstream sources;
 implemented, 14 partial, 154 missing, and 1 out-of-scope rule. The lexer is
 unchanged at 320 tested and 159 implemented. The statement SHA-256 did not
 change. False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS.
+
+Increment 41 accepted multi-expression function calls and the `all` column.
+Spark's `functionArgument` is an `expression`, and `expression` includes the
+star forms, so a call takes any number of arguments, each of which may be `*`
+or `qualifier.*`. A single star argument keeps `SqlFunctionCall.star` true with
+an empty argument list; a star in a comma-separated list is an ordinary
+`SqlStar` argument. `selectClause` takes `ALL` as the quantifier unless a comma
+follows, where `all` is the first select item. The `unclosed selectItem` first
+cause fell from 3 to 0 and `udf` from 2 to 0: `count.sql:3`, `count.sql:4`,
+`udf/udf-count.sql:3`, `udf/udf-count.sql:4`, and `group-by-all.sql:3` parse.
+Two more labelled accepts clear as direct consequences: `selectExcept.sql:31`
+(`concat_ws(',', *)`) and `order-by-all.sql:17` (its outer select list starts
+with `SELECT all,`). SELECT true accepts moved from 12,137 to 12,144 and false
+rejects from 19 to 12; WITH is unchanged at 266/2; the `other` class is
+unchanged at 24/461. Overall true accepts moved from 12,427 to 12,434 and false
+rejects from 3,845 to 3,838. SELECT parity is 99.90%, query parity 99.89%, and
+overall parity 76.80%. The 5 new corpus files bring the corpus to 514 files and
+110 upstream sources; `udf/udf-count.sql` and `group-by-all.sql` are the new
+sources. The parser status is unchanged at 114 tested, 2 implemented, 14
+partial, 154 missing, and 1 out-of-scope rule. The lexer is unchanged at 320
+tested and 159 implemented. The statement SHA-256 did not change. False accepts
+remain 0. The gate has 21 FAIL check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

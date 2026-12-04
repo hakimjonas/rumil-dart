@@ -27,7 +27,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/comments.sql` | `comments-bracketed.sql`, `comments-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/comparator.sql` | `binary-literal-compare.sql` |
 | `core/src/test/resources/sql-tests/inputs/conditional-functions.sql` | `case-searched.sql` |
-| `core/src/test/resources/sql-tests/inputs/count.sql` | `count-distinct-args.sql`, `count-distinct-decimal.sql`, `count-distinct-multi.sql`, `count-empty-args.sql` |
+| `core/src/test/resources/sql-tests/inputs/count.sql` | `count-distinct-args.sql`, `count-distinct-decimal.sql`, `count-distinct-multi.sql`, `count-empty-args.sql`, `count-multi-expression-distinct.sql`, `count-multi-expression.sql` |
 | `core/src/test/resources/sql-tests/inputs/cte-nested.sql` | `cte-column-alias-shadow.sql`, `cte-from-subquery.sql`, `cte-in-subquery.sql`, `cte-nested-definition.sql`, `cte-nested-shadow.sql`, `cte-scalar-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/cte-recursion.sql` | `cte-recursive-basic.sql`, `cte-recursive-column-alias.sql`, `cte-recursive-limit-all.sql`, `cte-recursive-max-level-no-columns.sql`, `cte-recursive-max-level.sql`, `cte-recursive-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/cte.sql` | `cte-exists-shadow.sql`, `cte-scalar-self-reference.sql`, `cte-self-reference.sql` |
@@ -40,6 +40,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/generators-resolution-edge-cases.sql` | `multi-alias-case-generator.sql`, `multi-alias-column-references.sql`, `multi-alias-group-by.sql`, `multi-alias-having.sql`, `multi-alias-multiple-generators.sql`, `multi-alias-non-generator.sql`, `multi-alias-ordinals.sql`, `multi-alias-shadowing-aggregate.sql`, `multi-alias-shadowing.sql`, `multi-alias-table-column-aggregate.sql`, `multi-alias-table-column.sql` |
 | `core/src/test/resources/sql-tests/inputs/generators.sql` | `complex-array-lowercase.sql`, `multi-alias-elem.sql`, `multi-alias-null-column.sql`, `multi-alias-null.sql`, `multi-alias-outer-elem.sql`, `multi-alias-outer-null-column.sql`, `multi-alias-outer-null.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-analytics.sql` | `group-analytics-cube-function.sql`, `group-analytics-cube-suffix.sql`, `group-analytics-grouping-sets-nested.sql`, `group-analytics-grouping-sets-suffix.sql`, `group-analytics-rollup-function.sql`, `group-analytics-rollup-suffix.sql` |
+| `core/src/test/resources/sql-tests/inputs/group-by-all.sql` | `select-all-column.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-filter.sql` | `filter-count.sql`, `filter-distinct.sql`, `filter-multiple.sql`, `filter-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by.sql` | `struct-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/group-by-ordinal.sql` | `group-by-negative.sql`, `group-by-ordinal-alias.sql`, `group-by-ordinal-cube.sql`, `group-by-ordinal-order.sql`, `group-by-ordinal.sql` |
@@ -117,6 +118,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/windowFrameCoercion.sql` | `window-type-coercion.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/postgreSQL/udf-aggregates_part2.sql` | `lateral-view-udf-aggregate.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/postgreSQL/udf-case.sql` | `simple-case-udf-divide.sql`, `simple-case-udf-nested.sql`, `simple-case-udf-string.sql` |
+| `core/src/test/resources/sql-tests/inputs/udf/udf-count.sql` | `count-multi-expression-udf-distinct.sql`, `count-multi-expression-udf.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/udf-pivot.sql` | `pivot-udf.sql` |
 | `core/src/test/resources/sql-tests/inputs/udtf/udtf.sql` | `named-arguments-udtf-duplicate.sql`, `udtf-partition-order-lateral.sql`, `udtf-partition-order-partition.sql`, `udtf-partition-order-single-partition.sql`, `udtf-single-partition-lateral.sql`, `udtf-single-partition-partition.sql`, `udtf-single-partition-with-single.sql`, `udtf-table-partition-order-desc.sql`, `udtf-table-partition-order-lateral.sql`, `udtf-table-partition-order.sql`, `udtf-table-single-partition.sql` |
 | `core/src/test/resources/sql-tests/inputs/union.sql` | `setop-organization.sql`, `setop-parentheses.sql`, `setop-union.sql` |

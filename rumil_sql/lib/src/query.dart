@@ -867,10 +867,28 @@ final class SqlGrammar {
 
   SqlGreenParser get _setQuantifier => _keyword('all') | _keyword('distinct');
 
+  /// Whether the next significant token is a comma.
+  late final Parser<ParseError, bool> _commaAhead =
+      (triviaRun.thenSkip(symbolToken(',')).lookAhead.map((_) => true)) |
+      succeed<ParseError, bool>(false);
+
+  /// `ALL` as the select quantifier, unless a comma follows. With a comma the
+  /// word is the first select item, as in `SELECT all, city FROM t`.
+  late final SqlGreenParser _selectAllQuantifier = _keyword('all').flatMap(
+    (word) => _commaAhead.flatMap(
+      (comma) =>
+          comma
+              ? failure<ParseError, SqlGreen>(
+                CustomError('all column', Location.zero),
+              )
+              : succeed<ParseError, SqlGreen>(word),
+    ),
+  );
+
   /// `SELECT [ALL | DISTINCT] item, ...`
   late final SqlGreenParser selectClause = sqlNode(SqlSyn.selectClause, [
     singlePart(_keyword('select')),
-    optionalPart(_keyword('distinct') | _keyword('all')),
+    optionalPart(_keyword('distinct') | _selectAllQuantifier),
     selectItems,
   ]);
 

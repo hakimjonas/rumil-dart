@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 12139,
-        "partial": 232,
+        "success": 12146,
+        "partial": 225,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12405,
-      "partial": 234,
+      "success": 12412,
+      "partial": 227,
       "failure": 8,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,7 +82,7 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 234,
+      "total": 227,
       "top": [
         {
           "boundary": "skipped region",
@@ -90,15 +90,15 @@
         },
         {
           "boundary": ")",
-          "count": 31
+          "count": 30
         },
         {
           "boundary": ",",
-          "count": 20
+          "count": 18
         },
         {
           "boundary": "end of input",
-          "count": 20
+          "count": 16
         },
         {
           "boundary": "from",
@@ -128,7 +128,7 @@
       "other": 7
     },
     "partialReasons": {
-      "total": 234,
+      "total": 227,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -136,7 +136,7 @@
         },
         {
           "label": "selectItem: expression",
-          "count": 67
+          "count": 65
         },
         {
           "label": "statement: expression",
@@ -151,20 +151,16 @@
           "count": 8
         },
         {
-          "label": "selectItem: )",
-          "count": 8
-        },
-        {
           "label": "fromClause: join criteria",
           "count": 7
         },
         {
-          "label": "whereClause: expression",
+          "label": "selectItem: )",
           "count": 6
         },
         {
-          "label": "functionCall: )",
-          "count": 5
+          "label": "whereClause: expression",
+          "count": 6
         },
         {
           "label": "fromClause: relation",
@@ -173,6 +169,10 @@
         {
           "label": "relation: )",
           "count": 4
+        },
+        {
+          "label": "functionCall: )",
+          "count": 2
         },
         {
           "label": "statement: set operation",
@@ -192,19 +192,19 @@
         }
       ],
       "other": 2,
-      "endOfInputTotal": 20,
+      "endOfInputTotal": 16,
       "endOfInputByConstruct": [
         {
           "construct": "selectItem",
-          "count": 8
-        },
-        {
-          "construct": "functionCall",
-          "count": 4
+          "count": 6
         },
         {
           "construct": "relation",
           "count": 4
+        },
+        {
+          "construct": "functionCall",
+          "count": 2
         },
         {
           "construct": "caseExpr",
@@ -225,7 +225,7 @@
       ]
     },
     "partialCauses": {
-      "total": 234,
+      "total": 227,
       "top": [
         {
           "cause": "interval",
@@ -248,12 +248,12 @@
           "count": 7
         },
         {
-          "cause": "subquery",
+          "cause": "tablesample",
           "count": 7
         },
         {
-          "cause": "tablesample",
-          "count": 7
+          "cause": "subquery",
+          "count": 6
         },
         {
           "cause": "join",
@@ -288,18 +288,14 @@
           "count": 3
         }
       ],
-      "other": 58
+      "other": 52
     },
     "endOfInputByCause": {
-      "total": 20,
+      "total": 16,
       "byCause": [
         {
           "cause": "transform",
           "count": 4
-        },
-        {
-          "cause": "udf",
-          "count": 3
         },
         {
           "cause": "interval",
@@ -307,10 +303,6 @@
         },
         {
           "cause": "subquery",
-          "count": 2
-        },
-        {
-          "cause": "unclosed selectItem",
           "count": 2
         },
         {
@@ -335,6 +327,10 @@
         },
         {
           "cause": "typed literal",
+          "count": 1
+        },
+        {
+          "cause": "udf",
           "count": 1
         },
         {
@@ -576,11 +572,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 12137,
+        "trueAccept": 12144,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 19,
-        "parity": 0.9984637774902976
+        "falseReject": 12,
+        "parity": 0.9990297542043984
       },
       "with": {
         "total": 272,
@@ -647,11 +643,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12427,
+      "trueAccept": 12434,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 3845,
-      "parity": 0.7675894584139265
+      "falseReject": 3838,
+      "parity": 0.7680125725338491
     },
     "composition": {
       "accepted": {
@@ -949,22 +945,6 @@
       },
       {
         "file": "count.sql",
-        "index": 3,
-        "class": "select",
-        "statement": "\n\n-- count with multiple expressions\nSELECT count(a, b), count(b, a), count(testData.*, testData.*) FROM testData",
-        "spark": "4\t4\t4",
-        "ours": "reject"
-      },
-      {
-        "file": "count.sql",
-        "index": 4,
-        "class": "select",
-        "statement": "\n\n-- distinct count with multiple expressions\nSELECT\n  count(DISTINCT a, b), count(DISTINCT b, a), count(DISTINCT *), count(DISTINCT testData.*, testData.*)\nFROM testData",
-        "spark": "3\t3\t3\t3",
-        "ours": "reject"
-      },
-      {
-        "file": "count.sql",
         "index": 13,
         "class": "set",
         "statement": "\n\n-- legacy behavior: allow calling function count without parameters\nset spark.sql.legacy.allowParameterlessCount=true",
@@ -1020,14 +1000,6 @@
         "ours": "reject"
       },
       {
-        "file": "group-by-all.sql",
-        "index": 3,
-        "class": "select",
-        "statement": "\n\n-- a column named \"all\" would still work\nselect all, city, count(*) from (select country as all, city, id from data) group by all, city",
-        "spark": "China\tHangzhou\t1",
-        "ours": "reject"
-      },
-      {
         "file": "identifier-clause.sql",
         "index": 1,
         "class": "select",
@@ -1065,6 +1037,30 @@
         "class": "select",
         "statement": "\nSELECT 1 AS IDENTIFIER('col1')",
         "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "pipe-operators.sql",
+        "index": 252,
+        "class": "select",
+        "statement": "\n\n-- The AGGREGATE GROUP BY list cannot be empty.\ntable other\n|> aggregate group by",
+        "spark": "org.apache.spark.sql.catalyst.ExtendedAnalysisException",
+        "ours": "reject"
+      },
+      {
+        "file": "pipe-operators.sql",
+        "index": 267,
+        "class": "select",
+        "statement": "\n\n-- Multiple WINDOW clauses are not supported in the pipe operator SELECT clause.\ntable windowTestData\n|> select cate, val, sum(val) over w1, first_value(cate) over w2\n   window w1 as (partition by c…",
+        "spark": "org.apache.spark.sql.AnalysisException",
+        "ours": "reject"
+      },
+      {
+        "file": "postgreSQL/join.sql",
+        "index": 180,
+        "class": "select",
+        "statement": "\n-- select * from (select f1 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1,\n--   lateral (values(x)) ss2(y);\n select * from ((select f1/2 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1) j,\n  …",
+        "spark": "0.0\t0\t0.0",
         "ours": "reject"
       }
     ],

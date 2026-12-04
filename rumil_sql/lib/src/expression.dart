@@ -1449,15 +1449,20 @@ final class SqlExpressions {
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
-  late final SqlGreenParser _functionArgs =
-      sqlNode(SqlSyn.functionArgs, [singlePart(starExpressionParser)]) |
-      _argumentList.map(
-        (children) => GreenTree<SqlTok, SqlSyn>(SqlSyn.functionArgs, children),
-      );
+  /// A function argument list. A single argument `*` or `qualifier.*` keeps
+  /// the call's star form; a star in a comma-separated list is one argument.
+  late final SqlGreenParser _functionArgs = _argumentList.map(
+    (children) => GreenTree<SqlTok, SqlSyn>(SqlSyn.functionArgs, children),
+  );
+
+  /// One argument in a comma-separated list: a `*`/`qualifier.*` star is a
+  /// function argument because Spark's `expression` includes `star`.
+  late final SqlGreenParser _functionArgumentOrStar =
+      starExpressionParser | functionArgumentParser;
 
   late final SqlGreenListParser _argumentList = greenSeq([
-    singlePart(functionArgumentParser),
-    manyParts(pairParts(symbolToken(','), recovering(functionArgumentParser))),
+    singlePart(_functionArgumentOrStar),
+    manyParts(pairParts(symbolToken(','), recovering(_functionArgumentOrStar))),
   ]);
 
   /// `*` or `qualifier.*`, with an optional `EXCEPT (...)` clause.

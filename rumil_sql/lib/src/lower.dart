@@ -2321,7 +2321,12 @@ SqlExpression? _lowerFunctionCall(List<SqlGreen> children, SqlDialect dialect) {
   var arguments = const <SqlExpression>[];
   if (args != null) {
     final argChildren = childrenOf(args);
-    star = firstOfKind(argChildren, SqlSyn.starExpr) != null;
+    // A single `*`/`qualifier.*` argument is the star form. In a
+    // comma-separated list a star is an ordinary argument (`count(t.*, t.*)`)
+    // and keeps its place in [arguments].
+    star =
+        argChildren.length == 1 &&
+        syntaxKindOf(argChildren.single) == SqlSyn.starExpr;
     if (!star) arguments = _lowerArguments(argChildren, dialect);
   }
   final withinGroup = firstOfKind(children, SqlSyn.withinGroupClause);
