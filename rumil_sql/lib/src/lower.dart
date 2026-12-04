@@ -295,7 +295,13 @@ SqlDrop? _lowerDrop(SqlGreen node, SqlDialect dialect) {
 SqlCreateView? _lowerCreateView(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
-  final name = nameNode == null ? null : _lowerName(nameNode);
+  final liteNode = firstOfKind(children, SqlSyn.identifierLiteName);
+  final name =
+      nameNode != null
+          ? _lowerName(nameNode)
+          : liteNode != null
+          ? _lowerIdentifierLiteNameNode(liteNode, dialect)
+          : null;
   if (name == null) return null;
   final columns = <SqlViewColumn>[];
   for (final child in children) {
@@ -325,6 +331,22 @@ SqlCreateView? _lowerCreateView(SqlGreen node, SqlDialect dialect) {
       commentNode == null
           ? null
           : firstTextOfKind(childrenOf(commentNode), SqlTok.string);
+  final schemaNode = firstOfKind(children, SqlSyn.schemaBinding);
+  final schemaMode = schemaNode == null ? null : _lowerSchemaMode(schemaNode);
+  final collationNode = firstOfKind(children, SqlSyn.collationSpec);
+  final collationNameNode =
+      collationNode == null
+          ? null
+          : firstOfKind(childrenOf(collationNode), SqlSyn.identifierName);
+  final collation =
+      collationNameNode == null
+          ? null
+          : _lowerIdentifierName(collationNameNode);
+  final tblPropertiesNode = firstOfKind(children, SqlSyn.tblProperties);
+  final propertiesList =
+      tblPropertiesNode == null
+          ? null
+          : firstOfKind(childrenOf(tblPropertiesNode), SqlSyn.propertyList);
   final queryNode = firstOfKind(children, SqlSyn.query);
   final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
   if (query == null) return null;
@@ -333,11 +355,30 @@ SqlCreateView? _lowerCreateView(SqlGreen node, SqlDialect dialect) {
     query,
     orReplace: hasKeyword(children, 'or') && hasKeyword(children, 'replace'),
     global: hasKeyword(children, 'global'),
-    temporary: hasKeyword(children, 'temporary'),
+    temporary:
+        hasKeyword(children, 'temporary') || hasKeyword(children, 'temp'),
     ifNotExists: hasKeyword(children, 'if'),
     columns: columns,
     comment: commentRaw == null ? null : decodeStringLiteral(commentRaw),
+    schemaMode: schemaMode,
+    collation: collation,
+    properties:
+        propertiesList == null ? const [] : _lowerProperties(propertiesList),
   );
+}
+
+SqlSchemaMode? _lowerSchemaMode(SqlGreen node) {
+  final children = childrenOf(node);
+  if (hasKeyword(children, 'binding')) return SqlSchemaMode.binding;
+  if (hasKeyword(children, 'compensation')) {
+    return SqlSchemaMode.compensation;
+  }
+  if (hasKeyword(children, 'evolution')) {
+    return hasKeyword(children, 'type')
+        ? SqlSchemaMode.typeEvolution
+        : SqlSchemaMode.evolution;
+  }
+  return null;
 }
 
 SqlColumnDefinition? _lowerTableColumn(SqlGreen node) {

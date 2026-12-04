@@ -872,8 +872,10 @@ Future<OracleReport?> _run() async {
   final excludedConfigVariants = <Map<String, Object?>>[];
   var singlePipeEnabled = true;
   var bangEqualsNot = false;
+  var viewSchemaBindingEnabled = true;
   var pipeExclusions = 0;
   var bangExclusions = 0;
+  var viewSchemaExclusions = 0;
   String? currentFile;
 
   for (final match in matches) {
@@ -881,6 +883,7 @@ Future<OracleReport?> _run() async {
       currentFile = match.statement.file;
       singlePipeEnabled = true;
       bangEqualsNot = false;
+      viewSchemaBindingEnabled = true;
     }
     final text = match.statement.text;
     final toggle = RegExp(
@@ -923,6 +926,34 @@ Future<OracleReport?> _run() async {
         'class': match.statement.kind.label,
         'statement': _preview(text),
         'reason': 'bangEqualsNot=true',
+      });
+      perStatement.writeln(
+        jsonEncode({
+          'file': match.statement.file,
+          'index': match.statement.index,
+          'class': match.statement.kind.label,
+          'label': 'config-variant',
+          'ours': 'excluded',
+        }),
+      );
+      continue;
+    }
+    final viewSchemaToggle = RegExp(
+      r'set\s+spark\.sql\.legacy\.viewSchemaBindingMode\s*=\s*(true|false)',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (viewSchemaToggle != null) {
+      viewSchemaBindingEnabled =
+          viewSchemaToggle.group(1)!.toLowerCase() == 'true';
+    } else if (!viewSchemaBindingEnabled &&
+        RegExp(r'\bwith\s+schema\b', caseSensitive: false).hasMatch(text)) {
+      viewSchemaExclusions++;
+      excludedConfigVariants.add({
+        'file': match.statement.file,
+        'index': match.statement.index,
+        'class': match.statement.kind.label,
+        'statement': _preview(text),
+        'reason': 'viewSchemaBindingMode=false',
       });
       perStatement.writeln(
         jsonEncode({
@@ -1017,6 +1048,13 @@ Future<OracleReport?> _run() async {
     stderr.writeln(
       'expected exactly 5 bangEqualsNot config-region exclusions, '
       'found $bangExclusions',
+    );
+    return null;
+  }
+  if (viewSchemaExclusions != 4) {
+    stderr.writeln(
+      'expected exactly 4 viewSchemaBindingMode config-region exclusions, '
+      'found $viewSchemaExclusions',
     );
     return null;
   }

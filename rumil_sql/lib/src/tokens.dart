@@ -174,6 +174,15 @@ enum SqlSyn {
   /// `LOCATION '...'` on a `CREATE TABLE`.
   locationSpec,
 
+  /// `WITH SCHEMA (BINDING | COMPENSATION | EVOLUTION | TYPE EVOLUTION)`.
+  schemaBinding,
+
+  /// `DEFAULT COLLATION name`.
+  collationSpec,
+
+  /// `TBLPROPERTIES (...)`.
+  tblProperties,
+
   /// `OPTIONS (...)` on a `CREATE TABLE`.
   optionsClause,
 

@@ -66,18 +66,20 @@ final class SqlDdlGrammar {
     ),
   ]);
 
-  /// `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW [IF NOT EXISTS] name
-  /// [(columns)] [COMMENT '...'] AS query`.
+  /// `CREATE [OR REPLACE] [GLOBAL TEMPORARY] VIEW [IF NOT EXISTS] name
+  /// [(columns)] [COMMENT '...'] [WITH SCHEMA ...]
+  /// [DEFAULT COLLATION name] [TBLPROPERTIES (...)] AS query`.
   late final SqlGreenParser createView = sqlNode(SqlSyn.createView, [
     singlePart(_keyword('create')),
     optionalListPart(
       greenSeq([singlePart(_keyword('or')), singlePart(_keyword('replace'))]),
     ),
-    optionalPart(_keyword('global')),
-    optionalPart(_keyword('temporary')),
+    optionalListPart(
+      greenSeq([optionalPart(_keyword('global')), singlePart(_temporary)]),
+    ),
     singlePart(_keyword('view')),
     optionalListPart(_ifNotExists),
-    singlePart(expressions.qualifiedNameParser),
+    singlePart(_objectName),
     optionalListPart(
       greenSeq([
         singlePart(symbolToken('(')),
@@ -86,9 +88,75 @@ final class SqlDdlGrammar {
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]),
     ),
-    optionalPart(commentSpec),
+    manyParts(singlePart(_viewClause)),
     singlePart(_keyword('as')),
     singlePart(grammar.query),
+  ]).flatMap(_validatedCreateView);
+
+  /// A temporary view name is unqualified, so a dotted name is rejected.
+  Parser<ParseError, SqlGreen> _validatedCreateView(SqlGreen green) {
+    final children = _childrenOf(green);
+    final temporary = children.any((child) {
+      final word = significantText(child)?.toLowerCase();
+      return word == 'temporary' || word == 'temp';
+    });
+    if (!temporary) return succeed<ParseError, SqlGreen>(green);
+    for (final child in children) {
+      if (child is! GreenTree<SqlTok, SqlSyn>) continue;
+      if (child.kind == SqlSyn.identifierLiteName &&
+          GreenNodeOps.toSource(child).contains('.')) {
+        return failure<ParseError, SqlGreen>(
+          CustomError('temporary view name', Location.zero),
+        );
+      }
+      if (child.kind == SqlSyn.qualifiedName &&
+          child.children
+                  .where(
+                    (part) =>
+                        part is GreenTree<SqlTok, SqlSyn> &&
+                        part.kind == SqlSyn.identifierName,
+                  )
+                  .length >
+              1) {
+        return failure<ParseError, SqlGreen>(
+          CustomError('temporary view name', Location.zero),
+        );
+      }
+    }
+    return succeed<ParseError, SqlGreen>(green);
+  }
+
+  /// One view clause. The grammar allows these in any order before `AS`.
+  late final SqlGreenParser _viewClause =
+      commentSpec | schemaBinding | collationSpec | _tblProperties;
+
+  /// `WITH SCHEMA (BINDING | COMPENSATION | EVOLUTION | TYPE EVOLUTION)`.
+  late final SqlGreenParser schemaBinding = sqlNode(SqlSyn.schemaBinding, [
+    singlePart(_keyword('with')),
+    singlePart(_keyword('schema')),
+    _viewSchemaMode,
+  ]);
+
+  late final SqlGreenListParser _viewSchemaMode =
+      greenSeq([singlePart(_keyword('binding'))]) |
+      greenSeq([singlePart(_keyword('compensation'))]) |
+      greenSeq([singlePart(_keyword('evolution'))]) |
+      greenSeq([
+        singlePart(_keyword('type')),
+        singlePart(_keyword('evolution')),
+      ]);
+
+  /// `DEFAULT COLLATION name`.
+  late final SqlGreenParser collationSpec = sqlNode(SqlSyn.collationSpec, [
+    singlePart(_keyword('default')),
+    singlePart(_keyword('collation')),
+    singlePart(expressions.identifierNameParser),
+  ]);
+
+  /// `TBLPROPERTIES (...)`.
+  late final SqlGreenParser _tblProperties = sqlNode(SqlSyn.tblProperties, [
+    singlePart(_keyword('tblproperties')),
+    singlePart(grammar.propertyListParser),
   ]);
 
   /// `DROP TABLE`, `DROP VIEW`, `DROP [TEMPORARY] FUNCTION`,

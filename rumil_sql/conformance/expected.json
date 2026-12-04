@@ -363,9 +363,9 @@
     "matches": 16551,
     "alignment": {
       "matched": 16551,
-      "labelled": 16544,
+      "labelled": 16540,
       "configVariants": {
-        "total": 7,
+        "total": 11,
         "statements": [
           {
             "file": "pipe-operators.sql",
@@ -415,6 +415,34 @@
             "class": "select",
             "statement": "\nselect false is ! true",
             "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "view-schema-binding-config.sql",
+            "index": 2,
+            "class": "ddl",
+            "statement": "\n\n-- 1.a Attempts to use the SCHEMA BINDING clause fail with FEATURE_NOT_ENABLED\nCREATE OR REPLACE VIEW v WITH SCHEMA BINDING AS SELECT 1",
+            "reason": "viewSchemaBindingMode=false"
+          },
+          {
+            "file": "view-schema-binding-config.sql",
+            "index": 3,
+            "class": "ddl",
+            "statement": "\nCREATE OR REPLACE VIEW v WITH SCHEMA COMPENSATION AS SELECT 1",
+            "reason": "viewSchemaBindingMode=false"
+          },
+          {
+            "file": "view-schema-binding-config.sql",
+            "index": 4,
+            "class": "ddl",
+            "statement": "\nCREATE OR REPLACE VIEW v WITH SCHEMA TYPE EVOLUTION AS SELECT 1",
+            "reason": "viewSchemaBindingMode=false"
+          },
+          {
+            "file": "view-schema-binding-config.sql",
+            "index": 5,
+            "class": "ddl",
+            "statement": "\nCREATE OR REPLACE VIEW v WITH SCHEMA EVOLUTION AS SELECT 1",
+            "reason": "viewSchemaBindingMode=false"
           }
         ]
       },
@@ -581,14 +609,14 @@
         "parity": 0.9926470588235294
       },
       "ddl": {
-        "total": 2079,
+        "total": 2075,
         "sparkAccepted": 2055,
-        "sparkRejected": 24,
-        "trueAccept": 1651,
-        "trueReject": 24,
+        "sparkRejected": 20,
+        "trueAccept": 1737,
+        "trueReject": 20,
         "falseAccept": 0,
-        "falseReject": 404,
-        "parity": 0.8056758056758057
+        "falseReject": 318,
+        "parity": 0.8467469879518073
       },
       "dml": {
         "total": 869,
@@ -632,14 +660,14 @@
       }
     },
     "overall": {
-      "total": 16544,
+      "total": 16540,
       "sparkAccepted": 16272,
-      "sparkRejected": 272,
-      "trueAccept": 14096,
-      "trueReject": 272,
+      "sparkRejected": 268,
+      "trueAccept": 14182,
+      "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 2176,
-      "parity": 0.8684719535783365
+      "falseReject": 2090,
+      "parity": 0.873639661426844
     },
     "composition": {
       "accepted": {
@@ -650,7 +678,7 @@
         "plan": 30
       },
       "rejected": {
-        "org.apache.spark.sql.catalyst.parser.ParseException": 272
+        "org.apache.spark.sql.catalyst.parser.ParseException": 268
       }
     },
     "falseAccepts": [],
@@ -1022,10 +1050,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 125,
+        "tested": 127,
         "implemented": 2,
         "partial": 17,
-        "missing": 140,
+        "missing": 138,
         "out-of-scope": 1
       },
       "byClass": {
@@ -1045,10 +1073,10 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 112,
+          "tested": 114,
           "implemented": 1,
           "partial": 14,
-          "missing": 73
+          "missing": 71
         },
         "dml": {
           "rules": 164,
@@ -1073,10 +1101,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 117,
+          "tested": 119,
           "implemented": 2,
           "partial": 17,
-          "missing": 114
+          "missing": 112
         }
       }
     },
@@ -1085,8 +1113,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 330,
-        "implemented": 149,
+        "tested": 333,
+        "implemented": 146,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

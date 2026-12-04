@@ -2417,8 +2417,24 @@ final class SqlColumnDefinition {
       'comment: $comment)';
 }
 
-/// `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW [IF NOT EXISTS] name
-/// [(columns)] [COMMENT '...'] AS query`.
+/// The `WITH SCHEMA` mode of a view.
+enum SqlSchemaMode {
+  /// `WITH SCHEMA BINDING`.
+  binding,
+
+  /// `WITH SCHEMA COMPENSATION`.
+  compensation,
+
+  /// `WITH SCHEMA EVOLUTION`.
+  evolution,
+
+  /// `WITH SCHEMA TYPE EVOLUTION`.
+  typeEvolution,
+}
+
+/// `CREATE [OR REPLACE] [GLOBAL TEMPORARY] VIEW [IF NOT EXISTS] name
+/// [(columns)] [COMMENT '...'] [WITH SCHEMA ...] [DEFAULT COLLATION name]
+/// [TBLPROPERTIES (...)] AS query`.
 final class SqlCreateView extends SqlDdl {
   /// The decoded view name.
   final SqlName name;
@@ -2441,6 +2457,15 @@ final class SqlCreateView extends SqlDdl {
   /// The decoded view `COMMENT`, or null.
   final String? comment;
 
+  /// The `WITH SCHEMA` mode, or null.
+  final SqlSchemaMode? schemaMode;
+
+  /// The decoded `DEFAULT COLLATION` name, or null.
+  final String? collation;
+
+  /// The `TBLPROPERTIES`, in source order.
+  final List<SqlSerdeProperty> properties;
+
   /// The view body.
   final SqlQuery query;
 
@@ -2454,13 +2479,17 @@ final class SqlCreateView extends SqlDdl {
     this.ifNotExists = false,
     this.columns = const [],
     this.comment,
+    this.schemaMode,
+    this.collation,
+    this.properties = const [],
   });
 
   @override
   String toString() =>
       'SqlCreateView(${name.joined}, columns: $columns, comment: $comment, '
-      'query: $query, orReplace: $orReplace, global: $global, '
-      'temporary: $temporary, ifNotExists: $ifNotExists)';
+      'schemaMode: $schemaMode, collation: $collation, '
+      'properties: $properties, query: $query, orReplace: $orReplace, '
+      'global: $global, temporary: $temporary, ifNotExists: $ifNotExists)';
 }
 
 /// One name in a view column list, with an optional `COMMENT`.
