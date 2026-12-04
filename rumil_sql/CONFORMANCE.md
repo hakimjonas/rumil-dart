@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12148 | 212 | 0 | 8 | 99.94% |
+| select | 12368 | 12156 | 212 | 12153 | 212 | 0 | 3 | 99.98% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12438 | 272 | 0 | 3834 | 76.83% |
+| total | 16544 | 16272 | 272 | 12443 | 272 | 0 | 3829 | 76.86% |
 
-SELECT acceptance is 12,148 of 12,368 (98.2%) and parity is 99.94%. The query
-class (SELECT and WITH) is 12,414 true accepts and 216 true rejects of 12,640,
-a parity of 99.92%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.83% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,153 of 12,368 (98.3%) and parity is 99.98%. The query
+class (SELECT and WITH) is 12,419 true accepts and 216 true rejects of 12,640,
+a parity of 99.96%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.86% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1568,9 +1568,49 @@ true accepts moved from 12,436 to 12,438 and false rejects from 3,836 to 3,834.
 SELECT parity is 99.94%, query parity 99.92%, and overall parity 76.83%. False
 accepts stay 0 and the statement SHA-256 is unchanged.
 
+## The remaining SELECT singletons
+
+Five of the six single-statement SELECT causes are parser forms, each
+independent:
+
+- **Identifier-lite table-function name.** `functionName` includes
+  `IDENTIFIER(expression)`. The ordinary `IDENTIFIER('arg')` table function is
+  tried first, so a single argument list keeps its old shape. When the ordinary
+  form fails and another `(` follows, the identifier-lite name form parses
+  `SELECT * FROM IDENTIFIER('ra' || 'nge')(0, 1)`: the name is the written
+  expression source text `'ra' || 'nge'` and the arguments are `0, 1`.
+  `IDENTIFIER('range')(0, 1)` resolves the name `range`.
+- **Identifier-lite alias.** `AS` takes an `identifierName`, so
+  `SELECT 1 AS IDENTIFIER('col1')` is the item `1` with alias `col1`. The
+  single-part rule still rejects `AS IDENTIFIER('a.b')`.
+- **Pipe `AGGREGATE group by`.** The pipe aggregate grammar makes the
+  expression list optional, and `by` is a non-reserved word, so
+  `table other |> aggregate group by` parses as `group` with bare alias `by`
+  and an empty grouping list. This matches the pinned analysis error, which
+  reports the unresolved column `group`. `aggregate group by a` still parses as
+  a node with no items and grouping `[a]`.
+- **Repeated pipe `WINDOW` clauses.** The pipe SELECT right side parses
+  `windowClause*`; the builder rejects the second clause at analysis, but the
+  parser accepts it. Both clauses are lowered into `windows` in source order. A
+  single clause keeps its existing shape.
+- **Parenthesized star.** `(*)` is a parenthesized star expression, lowered to
+  `SqlStar`; `SELECT *` keeps `SqlStarItem`.
+
+Deltas: five of the six statements parse. `identifier-clause.sql:1` remains
+blocked: it is a Hive variable template (`SET hivevar:colname = 'c'` then
+`${colname}`) that Spark substitutes before parsing. That is a session
+substitution feature, not a parser form, so it is recorded as a known gap. SELECT
+true accepts moved from 12,148 to 12,153 and false rejects from 8 to 3; WITH is
+unchanged at 266/2; the `other` class is unchanged at 24/461. Overall true
+accepts moved from 12,438 to 12,443 and false rejects from 3,834 to 3,829.
+SELECT parity is 99.98%, query parity 99.96%, and overall parity 76.86%. No
+already-accepted statement changed its AST: a diff over the 12,440 baseline
+`Success` statements found 0 changes. False accepts stay 0 and the statement
+SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,834 statements that Spark's parser accepts: 8 SELECT,
+The parser rejects 3,829 statements that Spark's parser accepts: 3 SELECT,
 2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1578,8 +1618,8 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | Cause | Statements | Sample |
 |---|---:|---|
 | `subquery` | 2 | `postgreSQL/join.sql:180` |
-| other | 6 | |
-| total | 8 | |
+| other | 1 | `identifier-clause.sql:1` (hivevar template) |
+| total | 3 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1590,7 +1630,10 @@ statements left this list. `transform`, `join`, `lateral view`, and
 `tablesample` are 0 as first causes. Inline-table names and aliased rows also
 parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0,
 `adjacent strings` is 0, `unclosed selectItem` is 0, `udf` is 0,
-`symbol .` is 0, and `predicate` is 0. The
+`symbol .` is 0, `predicate` is 0, and the five singleton causes
+`parenthesized`, `function identifier`, `identifier by`, `identifier window`,
+and `function select` are 0. `symbol $` is 1: `identifier-clause.sql:1` is a
+Hive variable template that Spark substitutes before parsing. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -2142,7 +2185,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.94%, 0 false accepts, 8 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.98%, 0 false accepts, 3 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -2196,7 +2239,7 @@ cases are the fourth check. The full language is the finish line.
      arguments, the `all` column, identifier-lite multipart names, and the
      lowercase `d`/`f` numeric suffixes are closed.
    - Implement the next causes in order: the remaining subqueries (2) and the
-     six singleton causes.
+     Hive variable template (1).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -2204,7 +2247,8 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The largest remaining SELECT
-first cause is `subquery` (2), followed by six singletons. Set operations,
+first cause is `subquery` (2), followed by the Hive variable template. Set
+operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
@@ -2213,8 +2257,10 @@ semi-structured colon path, `EXTRACT`, the complex type grammar, the transform
 clause, lateral views, table sampling, the FROM-first query form, the
 query-level result clauses, inline-table names and row aliases, `QUALIFY`,
 adjacent string literals, multi-expression calls with star arguments, the `all`
-column, identifier-lite multipart names, and the lowercase `d`/`f` numeric
-suffixes are complete.
+column, identifier-lite multipart names and aliases, identifier-lite
+table-function names, pipe aggregate `group by` aliases, repeated pipe `WINDOW`
+clauses, parenthesized star items, and the lowercase `d`/`f` numeric suffixes
+are complete.
 
 ## Known gaps
 
@@ -2250,6 +2296,10 @@ organization.
 Not implemented:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
+- Hive variable substitution (`SET hivevar:name = value` then `${name}`). The
+  parser sees the raw template; Spark substitutes it before parsing. The
+  `identifier-clause.sql:1` statement is the only labelled SELECT statement in
+  this class.
 - `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - The `ARRAY`/`MAP` constructors. The complex *types* (`ARRAY<...>`,
@@ -2982,6 +3032,32 @@ existing row. The parser status is unchanged at 114 tested, 2 implemented, 14
 partial, 154 missing, and 1 out-of-scope rule. The lexer is unchanged at 320
 tested and 159 implemented. The statement SHA-256 did not change. False accepts
 remain 0. The gate has 21 FAIL check rows and 14 PASS.
+
+Increment 44 parsed five of the six remaining single-statement SELECT causes.
+The forms are independent. An identifier-lite table-function name accepts
+`IDENTIFIER(expression)(args)` when the ordinary one-argument table function
+fails and another `(` follows; its name is the written expression source text.
+An `AS` alias accepts an `identifierName`, so `AS IDENTIFIER('col1')` is the
+alias `col1`. The pipe `AGGREGATE group by` form parses `group` with the bare
+alias `by`, because `by` is a non-reserved word and the grouping list is
+optional in the grammar; this matches the pinned analysis error. The pipe SELECT
+right side accepts repeated `WINDOW` clauses and lowers all of them in source
+order; the builder rejects the second at analysis. A parenthesized `(*)` lowers
+to `SqlStar`. The sixth cause, `identifier-clause.sql:1`, is a Hive variable
+template (`SET hivevar:colname = 'c'` then `${colname}`) that Spark substitutes
+before parsing; it is a session feature, not a parser form, so it is recorded as
+a known gap. SELECT true accepts moved from 12,148 to 12,153 and false rejects
+from 8 to 3 (the subquery 2 and the hivevar template); WITH is unchanged at
+266/2; the `other` class is unchanged at 24/461. Overall true accepts moved from
+12,438 to 12,443 and false rejects from 3,834 to 3,829. SELECT parity is 99.98%,
+query parity 99.96%, and overall parity 76.86%. The 5 new corpus files bring the
+corpus to 523 files and 110 upstream sources; `identifier-clause.sql`,
+`pipe-operators.sql`, and `selectExcept.sql` keep their existing rows. No
+already-accepted statement changed its AST: a diff over the 12,440 baseline
+`Success` statements found 0 changes. The parser status is unchanged at 114
+tested, 2 implemented, 14 partial, 154 missing, and 1 out-of-scope rule. The
+lexer is unchanged at 320 tested and 159 implemented. The statement SHA-256 did
+not change. False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

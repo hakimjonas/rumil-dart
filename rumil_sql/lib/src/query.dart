@@ -234,10 +234,14 @@ final class SqlGrammar {
   }
 
   /// `SELECT ... [GROUP BY ...] [WINDOW ...]`; no FROM or HAVING.
+  ///
+  /// Spark's parser accepts repeated WINDOW clauses in the pipe SELECT right
+  /// side even though the builder rejects the second one at analysis. The
+  /// repeated clauses are parsed and lowered in source order.
   late final SqlGreenParser _pipeSelectRight = sqlNode(SqlSyn.pipeSelect, [
     singlePart(selectClause),
     optionalPart(groupByClause),
-    optionalPart(expressions.windowClauseParser),
+    manyParts(singlePart(expressions.windowClauseParser)),
   ]);
 
   /// `EXTEND namedExpressionSeq`.
@@ -1165,17 +1169,35 @@ final class SqlGrammar {
       sqlNode(SqlSyn.inlineRow, [singlePart(expressions.expression)]);
 
   /// A table-valued function call with an optional alias.
-  late final SqlGreenParser _tableFunction = sqlNode(SqlSyn.tableFunction, [
-    singlePart(_tableFunctionName),
-    singlePart(symbolToken('(')),
-    optionalPart(
-      sqlNode(SqlSyn.functionArgs, [
-        optionalListPart(expressions.functionArgumentListParser),
-      ]),
-    ),
-    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
-    optionalPart(tableAliasParser),
-  ]);
+  ///
+  /// The ordinary name is tried first, so `IDENTIFIER('arg')` stays a table
+  /// function named `IDENTIFIER` with one argument. Only when that form fails
+  /// does the identifier-lite name form try `IDENTIFIER(expression)(args)`.
+  late final SqlGreenParser _tableFunction =
+      _tableFunctionWith(_tableFunctionName).flatMap(
+        (green) => _parenAhead.flatMap(
+          (open) =>
+              open
+                  ? failure<ParseError, SqlGreen>(
+                    CustomError('table function name', Location.zero),
+                  )
+                  : succeed<ParseError, SqlGreen>(green),
+        ),
+      ) |
+      _tableFunctionWith(expressions.identifierLiteNameParser);
+
+  SqlGreenParser _tableFunctionWith(SqlGreenParser name) =>
+      sqlNode(SqlSyn.tableFunction, [
+        singlePart(name),
+        singlePart(symbolToken('(')),
+        optionalPart(
+          sqlNode(SqlSyn.functionArgs, [
+            optionalListPart(expressions.functionArgumentListParser),
+          ]),
+        ),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        optionalPart(tableAliasParser),
+      ]);
 
   /// A table-function name.
   ///

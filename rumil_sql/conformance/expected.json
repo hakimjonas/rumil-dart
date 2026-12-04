@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 12150,
-        "partial": 221,
+        "success": 12155,
+        "partial": 216,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12416,
-      "partial": 223,
+      "success": 12421,
+      "partial": 218,
       "failure": 8,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,19 +82,19 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 223,
+      "total": 218,
       "top": [
         {
           "boundary": "skipped region",
-          "count": 123
+          "count": 122
         },
         {
           "boundary": ")",
-          "count": 27
+          "count": 25
         },
         {
           "boundary": ",",
-          "count": 18
+          "count": 17
         },
         {
           "boundary": "end of input",
@@ -121,14 +121,14 @@
           "count": 4
         },
         {
-          "boundary": "window",
-          "count": 3
+          "boundary": "except",
+          "count": 2
         }
       ],
       "other": 7
     },
     "partialReasons": {
-      "total": 223,
+      "total": 218,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -136,15 +136,15 @@
         },
         {
           "label": "selectItem: expression",
-          "count": 64
+          "count": 61
         },
         {
           "label": "statement: expression",
-          "count": 23
+          "count": 22
         },
         {
           "label": "relation: relation",
-          "count": 12
+          "count": 11
         },
         {
           "label": "groupByClause: expression",
@@ -156,7 +156,7 @@
         },
         {
           "label": "selectItem: )",
-          "count": 6
+          "count": 7
         },
         {
           "label": "whereClause: expression",
@@ -179,15 +179,15 @@
           "count": 2
         },
         {
-          "label": "windowSpec: )",
-          "count": 2
-        },
-        {
           "label": "caseExpr: )",
           "count": 1
         },
         {
           "label": "castExpr: )",
+          "count": 1
+        },
+        {
+          "label": "fromClause: )",
           "count": 1
         }
       ],
@@ -196,7 +196,7 @@
       "endOfInputByConstruct": [
         {
           "construct": "selectItem",
-          "count": 6
+          "count": 7
         },
         {
           "construct": "relation",
@@ -217,15 +217,11 @@
         {
           "construct": "fromClause",
           "count": 1
-        },
-        {
-          "construct": "windowSpec",
-          "count": 1
         }
       ]
     },
     "partialCauses": {
-      "total": 223,
+      "total": 218,
       "top": [
         {
           "cause": "interval",
@@ -280,15 +276,15 @@
           "count": 4
         },
         {
-          "cause": "identifier by",
+          "cause": "shift",
           "count": 3
         },
         {
-          "cause": "identifier window",
+          "cause": "symbol !",
           "count": 3
         }
       ],
-      "other": 50
+      "other": 45
     },
     "endOfInputByCause": {
       "total": 16,
@@ -572,11 +568,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 12148,
+        "trueAccept": 12153,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 8,
-        "parity": 0.999353169469599
+        "falseReject": 3,
+        "parity": 0.9997574385510997
       },
       "with": {
         "total": 272,
@@ -643,11 +639,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12438,
+      "trueAccept": 12443,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 3834,
-      "parity": 0.7682543520309478
+      "falseReject": 3829,
+      "parity": 0.7685565764023211
     },
     "composition": {
       "accepted": {
@@ -1008,51 +1004,11 @@
         "ours": "reject"
       },
       {
-        "file": "identifier-clause.sql",
-        "index": 24,
-        "class": "select",
-        "statement": "\nSELECT * FROM IDENTIFIER('ra' || 'nge')(0, 1)",
-        "spark": "0",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 130,
-        "class": "select",
-        "statement": "\nSELECT 1 AS IDENTIFIER('col1')",
-        "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "pipe-operators.sql",
-        "index": 252,
-        "class": "select",
-        "statement": "\n\n-- The AGGREGATE GROUP BY list cannot be empty.\ntable other\n|> aggregate group by",
-        "spark": "org.apache.spark.sql.catalyst.ExtendedAnalysisException",
-        "ours": "reject"
-      },
-      {
-        "file": "pipe-operators.sql",
-        "index": 267,
-        "class": "select",
-        "statement": "\n\n-- Multiple WINDOW clauses are not supported in the pipe operator SELECT clause.\ntable windowTestData\n|> select cate, val, sum(val) over w1, first_value(cate) over w2\n   window w1 as (partition by c…",
-        "spark": "org.apache.spark.sql.AnalysisException",
-        "ours": "reject"
-      },
-      {
         "file": "postgreSQL/join.sql",
         "index": 180,
         "class": "select",
         "statement": "\n-- select * from (select f1 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1,\n--   lateral (values(x)) ss2(y);\n select * from ((select f1/2 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1) j,\n  …",
         "spark": "0.0\t0\t0.0",
-        "ours": "reject"
-      },
-      {
-        "file": "selectExcept.sql",
-        "index": 32,
-        "class": "select",
-        "statement": "\n\n-- This is just SELECT *\nSELECT (*) FROM v1",
-        "spark": "1\t2\tNULL\t4\t5",
         "ours": "reject"
       },
       {

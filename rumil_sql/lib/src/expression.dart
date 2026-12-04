@@ -71,7 +71,6 @@ const Set<String> aliasStopWords = {
   'as',
   'asc',
   'between',
-  'by',
   'cluster',
   'cross',
   'desc',
@@ -1266,6 +1265,11 @@ final class SqlExpressions {
       _rowConstructor |
       sqlNode(SqlSyn.parenExpr, [
         singlePart(symbolToken('(')),
+        singlePart(starExpressionParser),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.parenExpr, [
+        singlePart(symbolToken('(')),
         singlePart(defer(() => expression)),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]);
@@ -1392,6 +1396,9 @@ final class SqlExpressions {
     singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
+
+  /// `IDENTIFIER(expression)` used as a function or table-function name.
+  SqlGreenParser get identifierLiteNameParser => _identifierLiteName;
 
   /// `IDENTIFIER(expression)` used as a function name.
   late final SqlGreenParser _identifierLiteName =
@@ -1685,10 +1692,11 @@ final class SqlExpressions {
     return succeed<ParseError, SqlGreen>(green);
   });
 
-  /// `AS name`.
+  /// `AS name`, where the name may be a bare or backticked identifier or an
+  /// `IDENTIFIER('...')` literal with the single-part rule.
   late final SqlGreenParser asAliasParser = sqlNode(SqlSyn.alias, [
     singlePart(_keyword('as')),
-    singlePart(identifierToken()),
+    singlePart(identifierNameParser),
   ]);
 
   /// A bare name that is not a clause keyword.

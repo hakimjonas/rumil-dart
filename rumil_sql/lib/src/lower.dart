@@ -992,12 +992,7 @@ SqlName? _lowerName(SqlGreen node) {
   return parts.isEmpty ? null : SqlName(parts);
 }
 
-String? _lowerAlias(List<SqlGreen> children) {
-  final alias = firstOfKind(children, SqlSyn.alias);
-  if (alias == null) return null;
-  final text = firstTextOfKind(childrenOf(alias), SqlTok.identifier);
-  return text == null ? null : decodeIdentifier(text);
-}
+String? _lowerAlias(List<SqlGreen> children) => _lowerAliasNode(children);
 
 SqlFrom? _lowerFrom(List<SqlGreen> clauses, SqlDialect dialect) {
   final from = firstOfKind(clauses, SqlSyn.fromClause);
@@ -1252,7 +1247,13 @@ SqlInlineTable? _lowerInlineTable(SqlGreen node, SqlDialect dialect) {
 SqlTableFunction? _lowerTableFunction(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
-  final name = nameNode == null ? null : _lowerName(nameNode);
+  final liteNode = firstOfKind(children, SqlSyn.identifierLiteName);
+  final name =
+      nameNode != null
+          ? _lowerName(nameNode)
+          : liteNode != null
+          ? _lowerIdentifierLiteNameNode(liteNode, dialect)
+          : null;
   if (name == null) return null;
   final args = firstOfKind(children, SqlSyn.functionArgs);
   return SqlTableFunction(
@@ -2283,12 +2284,7 @@ SqlTableArgument? _lowerTableArgument(
   );
 }
 
-SqlExpression? _lowerIdentifierLiteCall(
-  List<SqlGreen> children,
-  SqlDialect dialect,
-) {
-  final nameNode = firstOfKind(children, SqlSyn.identifierLiteName);
-  if (nameNode == null) return null;
+SqlName? _lowerIdentifierLiteNameNode(SqlGreen nameNode, SqlDialect dialect) {
   SqlGreen? innerNode;
   for (final child in childrenOf(nameNode)) {
     final kind = syntaxKindOf(child);
@@ -2300,12 +2296,21 @@ SqlExpression? _lowerIdentifierLiteCall(
   if (innerNode == null) return null;
   final inner = lowerExpression(innerNode, dialect);
   if (inner == null) return null;
-  final name =
-      inner is SqlString
-          ? SqlName(
-            inner.value.split('.').where((part) => part.isNotEmpty).toList(),
-          )
-          : SqlName([GreenNodeOps.toSource(innerNode).trim()]);
+  return inner is SqlString
+      ? SqlName(
+        inner.value.split('.').where((part) => part.isNotEmpty).toList(),
+      )
+      : SqlName([GreenNodeOps.toSource(innerNode).trim()]);
+}
+
+SqlExpression? _lowerIdentifierLiteCall(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final nameNode = firstOfKind(children, SqlSyn.identifierLiteName);
+  if (nameNode == null) return null;
+  final name = _lowerIdentifierLiteNameNode(nameNode, dialect);
+  if (name == null) return null;
   final argsNode = firstOfKind(children, SqlSyn.functionArgs);
   return SqlFunctionCall(
     name,
@@ -2435,20 +2440,21 @@ List<SqlNamedWindow> _lowerNamedWindows(
   List<SqlGreen> clauses,
   SqlDialect dialect,
 ) {
-  final clause = firstOfKind(clauses, SqlSyn.windowClause);
-  if (clause == null) return const [];
   final windows = <SqlNamedWindow>[];
-  for (final child in childrenOf(clause)) {
-    if (syntaxKindOf(child) != SqlSyn.namedWindow) continue;
-    final nameNode = firstOfKind(childrenOf(child), SqlSyn.windowName);
-    final specNode =
-        firstOfKind(childrenOf(child), SqlSyn.windowReference) ??
-        firstOfKind(childrenOf(child), SqlSyn.windowDefinition);
-    final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
-    final spec =
-        specNode == null ? null : _lowerWindowSpecNode(specNode, dialect);
-    if (name == null || spec == null) return const [];
-    windows.add(SqlNamedWindow(name, spec));
+  for (final clause in clauses) {
+    if (syntaxKindOf(clause) != SqlSyn.windowClause) continue;
+    for (final child in childrenOf(clause)) {
+      if (syntaxKindOf(child) != SqlSyn.namedWindow) continue;
+      final nameNode = firstOfKind(childrenOf(child), SqlSyn.windowName);
+      final specNode =
+          firstOfKind(childrenOf(child), SqlSyn.windowReference) ??
+          firstOfKind(childrenOf(child), SqlSyn.windowDefinition);
+      final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+      final spec =
+          specNode == null ? null : _lowerWindowSpecNode(specNode, dialect);
+      if (name == null || spec == null) return const [];
+      windows.add(SqlNamedWindow(name, spec));
+    }
   }
   return windows;
 }
