@@ -23,7 +23,7 @@ final class SqlDdlGrammar {
   ///
   /// Both forms share the query and type parsers of [grammar].
   late final SqlGreenParser statement = sqlNode(SqlSyn.ddl, [
-    singlePart(createTable | createView),
+    singlePart(createTable | createView | drop),
   ]);
 
   /// `CREATE TABLE [IF NOT EXISTS] name [(columns)] [USING provider]
@@ -89,6 +89,99 @@ final class SqlDdlGrammar {
     optionalPart(commentSpec),
     singlePart(_keyword('as')),
     singlePart(grammar.query),
+  ]);
+
+  /// `DROP TABLE`, `DROP VIEW`, `DROP [TEMPORARY] FUNCTION`,
+  /// `DROP SCHEMA|DATABASE`, or `DROP TEMPORARY VARIABLE|VAR`.
+  late final SqlGreenParser drop =
+      _dropTable | _dropView | _dropFunction | _dropNamespace | _dropVariable;
+
+  late final SqlGreenParser _dropTable = sqlNode(SqlSyn.drop, [
+    singlePart(_keyword('drop')),
+    singlePart(_keyword('table')),
+    optionalListPart(_ifExists),
+    singlePart(_objectName),
+    optionalPart(_keyword('purge')),
+  ]);
+
+  late final SqlGreenParser _dropView = sqlNode(SqlSyn.drop, [
+    singlePart(_keyword('drop')),
+    singlePart(_keyword('view')),
+    optionalListPart(_ifExists),
+    singlePart(_objectName),
+  ]);
+
+  late final SqlGreenParser _dropFunction = sqlNode(SqlSyn.drop, [
+    singlePart(_keyword('drop')),
+    optionalPart(_temporary),
+    singlePart(_keyword('function')),
+    optionalListPart(_ifExists),
+    singlePart(_objectName),
+  ]).flatMap(_validatedDropFunction);
+
+  /// A temporary function name is unqualified, so a dotted name is rejected.
+  Parser<ParseError, SqlGreen> _validatedDropFunction(SqlGreen green) {
+    final children = _childrenOf(green);
+    final temporary = children.any((child) {
+      final word = significantText(child)?.toLowerCase();
+      return word == 'temporary' || word == 'temp';
+    });
+    if (!temporary) return succeed<ParseError, SqlGreen>(green);
+    for (final child in children) {
+      if (child is! GreenTree<SqlTok, SqlSyn>) continue;
+      if (child.kind == SqlSyn.identifierLiteName &&
+          GreenNodeOps.toSource(child).contains('.')) {
+        return failure<ParseError, SqlGreen>(
+          CustomError('temporary function name', Location.zero),
+        );
+      }
+      if (child.kind == SqlSyn.qualifiedName &&
+          child.children
+                  .where(
+                    (part) =>
+                        part is GreenTree<SqlTok, SqlSyn> &&
+                        part.kind == SqlSyn.identifierName,
+                  )
+                  .length >
+              1) {
+        return failure<ParseError, SqlGreen>(
+          CustomError('temporary function name', Location.zero),
+        );
+      }
+    }
+    return succeed<ParseError, SqlGreen>(green);
+  }
+
+  List<SqlGreen> _childrenOf(SqlGreen green) =>
+      green is GreenTree<SqlTok, SqlSyn> ? green.children : const [];
+
+  late final SqlGreenParser _dropNamespace = sqlNode(SqlSyn.drop, [
+    singlePart(_keyword('drop')),
+    singlePart(_keyword('schema') | _keyword('database')),
+    optionalListPart(_ifExists),
+    singlePart(_objectName),
+    optionalPart(_keyword('cascade') | _keyword('restrict')),
+  ]);
+
+  late final SqlGreenParser _dropVariable = sqlNode(SqlSyn.drop, [
+    singlePart(_keyword('drop')),
+    singlePart(_temporary),
+    singlePart(_keyword('variable') | _keyword('var')),
+    optionalListPart(_ifExists),
+    singlePart(_objectName),
+  ]);
+
+  /// The object name of a DDL statement: an `IDENTIFIER(expression)` reference
+  /// or a multipart name.
+  late final SqlGreenParser _objectName =
+      expressions.identifierLiteNameParser | expressions.qualifiedNameParser;
+
+  late final SqlGreenParser _temporary =
+      _keyword('temporary') | _keyword('temp');
+
+  late final SqlGreenListParser _ifExists = greenSeq([
+    singlePart(_keyword('if')),
+    singlePart(_keyword('exists')),
   ]);
 
   /// `OPTIONS (key value, ...)`.

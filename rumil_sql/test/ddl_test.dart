@@ -34,6 +34,26 @@ void main() {
       expect(table.columns.single.notNull, isTrue);
     });
 
+    test('COMMENT precedes LOCATION', () {
+      final table =
+          ddlOf(
+                'CREATE TABLE t (a INT) USING parquet '
+                "COMMENT 'c' LOCATION '/x'",
+              )
+              as SqlCreateTable;
+      expect(table.comment, 'c');
+      expect(table.location, '/x');
+    });
+
+    test('the reverse LOCATION then COMMENT order does not parse', () {
+      expect(
+        parseSql(
+          'CREATE TABLE t (a INT) USING parquet LOCATION \'/x\' COMMENT \'c\'',
+        ),
+        isNot(isA<Success<ParseError, SqlParsed>>()),
+      );
+    });
+
     test('COMMENT, LOCATION, and TBLPROPERTIES', () {
       final table =
           ddlOf(

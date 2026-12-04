@@ -106,7 +106,9 @@ SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
   if (ddl == null) return null;
   for (final child in childrenOf(ddl)) {
     final kind = syntaxKindOf(child);
-    if (kind == SqlSyn.createTable || kind == SqlSyn.createView) {
+    if (kind == SqlSyn.createTable ||
+        kind == SqlSyn.createView ||
+        kind == SqlSyn.drop) {
       return lowerDdl(child, dialect);
     }
   }
@@ -120,6 +122,8 @@ SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
       return _lowerCreateTable(node, dialect);
     case SqlSyn.createView:
       return _lowerCreateView(node, dialect);
+    case SqlSyn.drop:
+      return _lowerDrop(node, dialect);
     default:
       return null;
   }
@@ -243,6 +247,49 @@ SqlBucketSpec? _lowerBucketSpec(SqlGreen node) {
   final buckets = bucketsText == null ? null : int.tryParse(bucketsText);
   if (buckets == null) return null;
   return SqlBucketSpec(columns, sortedBy: sortedBy, buckets: buckets);
+}
+
+SqlDrop? _lowerDrop(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final liteNode = firstOfKind(children, SqlSyn.identifierLiteName);
+  final name =
+      nameNode != null
+          ? _lowerName(nameNode)
+          : liteNode != null
+          ? _lowerIdentifierLiteNameNode(liteNode, dialect)
+          : null;
+  if (name == null) return null;
+  final kind =
+      hasKeyword(children, 'table')
+          ? SqlDropKind.table
+          : hasKeyword(children, 'view')
+          ? SqlDropKind.view
+          : hasKeyword(children, 'function')
+          ? SqlDropKind.function
+          : hasKeyword(children, 'schema')
+          ? SqlDropKind.schema
+          : hasKeyword(children, 'database')
+          ? SqlDropKind.database
+          : hasKeyword(children, 'variable') || hasKeyword(children, 'var')
+          ? SqlDropKind.variable
+          : null;
+  if (kind == null) return null;
+  final behavior =
+      hasKeyword(children, 'cascade')
+          ? SqlDropBehavior.cascade
+          : hasKeyword(children, 'restrict')
+          ? SqlDropBehavior.restrict
+          : null;
+  return SqlDrop(
+    kind,
+    name,
+    ifExists: hasKeyword(children, 'if'),
+    purge: hasKeyword(children, 'purge'),
+    temporary:
+        hasKeyword(children, 'temporary') || hasKeyword(children, 'temp'),
+    behavior: behavior,
+  );
 }
 
 SqlCreateView? _lowerCreateView(SqlGreen node, SqlDialect dialect) {

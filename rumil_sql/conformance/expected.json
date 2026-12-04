@@ -584,11 +584,11 @@
         "total": 2079,
         "sparkAccepted": 2055,
         "sparkRejected": 24,
-        "trueAccept": 890,
+        "trueAccept": 1651,
         "trueReject": 24,
         "falseAccept": 0,
-        "falseReject": 1165,
-        "parity": 0.43963443963443966
+        "falseReject": 404,
+        "parity": 0.8056758056758057
       },
       "dml": {
         "total": 869,
@@ -635,11 +635,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 13335,
+      "trueAccept": 14096,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 2937,
-      "parity": 0.8224734042553191
+      "falseReject": 2176,
+      "parity": 0.8684719535783365
     },
     "composition": {
       "accepted": {
@@ -655,22 +655,6 @@
     },
     "falseAccepts": [],
     "falseRejects": [
-      {
-        "file": "alias-resolution-edge-cases.sql",
-        "index": 8,
-        "class": "ddl",
-        "statement": "\n\nDROP TABLE t1",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "alias-resolution-edge-cases.sql",
-        "index": 9,
-        "class": "ddl",
-        "statement": "\nDROP TABLE t2",
-        "spark": "",
-        "ours": "reject"
-      },
       {
         "file": "array.sql",
         "index": 58,
@@ -793,10 +777,26 @@
       },
       {
         "file": "change-column.sql",
+        "index": 13,
+        "class": "ddl",
+        "statement": "\nALTER TABLE test_change CHANGE c COMMENT ''",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
         "index": 14,
         "class": "other",
         "statement": "\nDESC test_change",
         "spark": "a                   \tint                 \tthis is column a",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 15,
+        "class": "ddl",
+        "statement": "\n\n-- Don't change anything.\nALTER TABLE test_change CHANGE a TYPE INT",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -1022,19 +1022,19 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 123,
+        "tested": 125,
         "implemented": 2,
-        "partial": 16,
-        "missing": 143,
+        "partial": 17,
+        "missing": 140,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 105,
+          "tested": 106,
           "implemented": 1,
           "partial": 13,
-          "missing": 27
+          "missing": 26
         },
         "with": {
           "rules": 20,
@@ -1045,38 +1045,38 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 110,
+          "tested": 112,
           "implemented": 1,
-          "partial": 13,
-          "missing": 76
+          "partial": 14,
+          "missing": 73
         },
         "dml": {
           "rules": 164,
-          "tested": 106,
+          "tested": 107,
           "implemented": 1,
           "partial": 13,
-          "missing": 44
+          "missing": 43
         },
         "set": {
           "rules": 146,
-          "tested": 105,
+          "tested": 106,
           "implemented": 1,
           "partial": 13,
-          "missing": 27
+          "missing": 26
         },
         "describe": {
           "rules": 150,
-          "tested": 105,
+          "tested": 106,
           "implemented": 1,
-          "partial": 13,
-          "missing": 31
+          "partial": 14,
+          "missing": 29
         },
         "other": {
           "rules": 250,
-          "tested": 115,
+          "tested": 117,
           "implemented": 2,
-          "partial": 16,
-          "missing": 117
+          "partial": 17,
+          "missing": 114
         }
       }
     },
@@ -1085,8 +1085,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 324,
-        "implemented": 155,
+        "tested": 330,
+        "implemented": 149,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

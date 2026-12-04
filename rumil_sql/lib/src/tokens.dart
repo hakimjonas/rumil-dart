@@ -162,6 +162,9 @@ enum SqlSyn {
   /// `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW ...`.
   createView,
 
+  /// A `DROP` statement.
+  drop,
+
   /// One name in a view column list, with an optional `COMMENT`.
   viewColumn,
 

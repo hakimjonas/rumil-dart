@@ -2186,6 +2186,72 @@ sealed class SqlDdl {
   const SqlDdl();
 }
 
+/// The object kind of a `DROP` statement.
+enum SqlDropKind {
+  /// `DROP TABLE`.
+  table,
+
+  /// `DROP VIEW`.
+  view,
+
+  /// `DROP [TEMPORARY] FUNCTION`.
+  function,
+
+  /// `DROP SCHEMA`.
+  schema,
+
+  /// `DROP DATABASE`.
+  database,
+
+  /// `DROP TEMPORARY VARIABLE`/`VAR`.
+  variable,
+}
+
+/// The optional `CASCADE` or `RESTRICT` on a `DROP`.
+enum SqlDropBehavior {
+  /// `CASCADE`.
+  cascade,
+
+  /// `RESTRICT`.
+  restrict,
+}
+
+/// `DROP TABLE|VIEW|FUNCTION|SCHEMA|DATABASE|VARIABLE ...`.
+final class SqlDrop extends SqlDdl {
+  /// The object kind.
+  final SqlDropKind kind;
+
+  /// The decoded object name.
+  final SqlName name;
+
+  /// Whether `IF EXISTS` was written.
+  final bool ifExists;
+
+  /// Whether `PURGE` was written (tables only).
+  final bool purge;
+
+  /// Whether `TEMPORARY` (or `TEMP`) was written.
+  final bool temporary;
+
+  /// The optional `CASCADE`/`RESTRICT` choice.
+  final SqlDropBehavior? behavior;
+
+  /// Creates a `DROP` statement.
+  const SqlDrop(
+    this.kind,
+    this.name, {
+    this.ifExists = false,
+    this.purge = false,
+    this.temporary = false,
+    this.behavior,
+  });
+
+  @override
+  String toString() =>
+      'SqlDrop(${kind.name}, ${name.joined}, ifExists: $ifExists, '
+      'purge: $purge, temporary: $temporary, behavior: $behavior)';
+}
+
 /// `CREATE TABLE [IF NOT EXISTS] name (columns) [USING provider] ...`.
 final class SqlCreateTable extends SqlDdl {
   /// The decoded table name.
@@ -2271,7 +2337,8 @@ final class SqlPartitionTransform extends SqlPartitionField {
   /// The decoded transform name.
   final String name;
 
-  /// The transform arguments, in source order. Empty for an identity name.
+  /// The transform arguments, in source order. Empty for an identity name;
+  /// the parser does not produce apply-transform arguments yet.
   final List<SqlExpression> arguments;
 
   /// Creates a partition transform.
