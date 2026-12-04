@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12153 | 212 | 0 | 3 | 99.98% |
+| select | 12368 | 12156 | 212 | 12155 | 212 | 0 | 1 | 99.99% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12443 | 272 | 0 | 3829 | 76.86% |
+| total | 16544 | 16272 | 272 | 12445 | 272 | 0 | 3827 | 76.87% |
 
-SELECT acceptance is 12,153 of 12,368 (98.3%) and parity is 99.98%. The query
-class (SELECT and WITH) is 12,419 true accepts and 216 true rejects of 12,640,
-a parity of 99.96%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.86% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
+class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
+a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.87% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1608,18 +1608,46 @@ already-accepted statement changed its AST: a diff over the 12,440 baseline
 `Success` statements found 0 changes. False accepts stay 0 and the statement
 SHA-256 is unchanged.
 
+## Parenthesized joins with a subquery input
+
+A parenthesized relation whose first relation is an aliased subquery now
+parses:
+
+```text
+select * from ((select f1/2 as x from int4_tbl) ss1
+               join int4_tbl i4 on x = f1) j,
+   lateral (select x) ss2(y)
+```
+
+The subquery-relation branch requires a real close paren now. When the alias
+follows the subquery inside the outer parentheses, that branch fails and the
+parenthesized-relation branch parses the join and then the alias `j`. The AST is
+`SqlAliasedRelation(SqlJoin(inner, SqlSubquery(... AS ss1), SqlTable(... AS
+i4), ON ...) AS j)`, followed by `SqlLateralRelation(SqlSubquery(... AS
+ss2(y)))`. A bare subquery relation and a plain parenthesized join keep their
+existing shapes.
+
+Deltas: `subquery` fell from 2 to 0. `postgreSQL/join.sql:180` and
+`udf/postgreSQL/udf-join.sql:178` parse. SELECT true accepts moved from 12,153
+to 12,155 and false rejects from 3 to 1; WITH is unchanged at 266/2; the `other`
+class is unchanged at 24/461. Overall true accepts moved from 12,443 to 12,445
+and false rejects from 3,829 to 3,827. SELECT parity is 99.99%, query parity
+99.98%, and overall parity 76.87%. No existing subquery shape changed: an AST
+diff over the 12,445 baseline `Success` statements found 0 changes. False
+accepts stay 0 and the statement SHA-256 is unchanged. The remaining SELECT
+false reject is the blocked Hive variable template.
+
 ## False rejects
 
-The parser rejects 3,829 statements that Spark's parser accepts: 3 SELECT,
+The parser rejects 3,827 statements that Spark's parser accepts: 1 SELECT,
 2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `subquery` | 2 | `postgreSQL/join.sql:180` |
 | other | 1 | `identifier-clause.sql:1` (hivevar template) |
-| total | 3 | |
+| total | 1 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1630,9 +1658,9 @@ statements left this list. `transform`, `join`, `lateral view`, and
 `tablesample` are 0 as first causes. Inline-table names and aliased rows also
 parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0,
 `adjacent strings` is 0, `unclosed selectItem` is 0, `udf` is 0,
-`symbol .` is 0, `predicate` is 0, and the five singleton causes
-`parenthesized`, `function identifier`, `identifier by`, `identifier window`,
-and `function select` are 0. `symbol $` is 1: `identifier-clause.sql:1` is a
+`symbol .` is 0, `subquery` is 0, `predicate` is 0, and the five singleton
+causes `parenthesized`, `function identifier`, `identifier by`,
+`identifier window`, and `function select` are 0. `symbol $` is 1: `identifier-clause.sql:1` is a
 Hive variable template that Spark substitutes before parsing. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
@@ -2185,7 +2213,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.98%, 0 false accepts, 3 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.99%, 0 false accepts, 1 false reject | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -2238,17 +2266,15 @@ cases are the fourth check. The full language is the finish line.
      adjacent string literals, multi-expression function calls with star
      arguments, the `all` column, identifier-lite multipart names, and the
      lowercase `d`/`f` numeric suffixes are closed.
-   - Implement the next causes in order: the remaining subqueries (2) and the
-     Hive variable template (1).
+   - Implement the next cause: the Hive variable template (1).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
 4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
 
 The increments overlap because a statement can carry several gaps. The cause
-counts are a first-gap view, not a partition. The largest remaining SELECT
-first cause is `subquery` (2), followed by the Hive variable template. Set
-operations,
+counts are a first-gap view, not a partition. The only remaining SELECT cause
+is the Hive variable template. Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
@@ -3056,6 +3082,27 @@ corpus to 523 files and 110 upstream sources; `identifier-clause.sql`,
 already-accepted statement changed its AST: a diff over the 12,440 baseline
 `Success` statements found 0 changes. The parser status is unchanged at 114
 tested, 2 implemented, 14 partial, 154 missing, and 1 out-of-scope rule. The
+lexer is unchanged at 320 tested and 159 implemented. The statement SHA-256 did
+not change. False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS.
+
+Increment 45 parsed a parenthesized relation whose first relation is an aliased
+subquery, `((SELECT ...) ss1 JOIN ...) j`. The subquery-relation branch now
+requires a real close paren; when the alias follows the subquery inside the
+outer parentheses, that branch fails and the parenthesized-relation branch
+parses the join and the outer alias. The two statements are
+`postgreSQL/join.sql:180` and `udf/postgreSQL/udf-join.sql:178`; their ASTs are
+`SqlAliasedRelation(SqlJoin(inner, SqlSubquery(... AS ss1), SqlTable(... AS
+i4), ON ...) AS j)` followed by a `SqlLateralRelation(SqlSubquery(... AS
+ss2(y)))`. The `subquery` first cause fell from 2 to 0. SELECT true accepts
+moved from 12,153 to 12,155 and false rejects from 3 to 1 (the blocked Hive
+variable template); WITH is unchanged at 266/2; the `other` class is unchanged
+at 24/461. Overall true accepts moved from 12,443 to 12,445 and false rejects
+from 3,829 to 3,827. SELECT parity is 99.99%, query parity 99.98%, and overall
+parity 76.87%. The 2 new corpus files bring the corpus to 525 files and 112
+upstream sources; `postgreSQL/join.sql` and `udf/postgreSQL/udf-join.sql` are
+the new sources. No existing subquery shape changed: an AST diff over the 12,445
+baseline `Success` statements found 0 changes. The parser status is unchanged at
+114 tested, 2 implemented, 14 partial, 154 missing, and 1 out-of-scope rule. The
 lexer is unchanged at 320 tested and 159 implemented. The statement SHA-256 did
 not change. False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS.
 

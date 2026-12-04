@@ -1108,7 +1108,9 @@ final class SqlGrammar {
   late final SqlGreenParser _subqueryPrimary = sqlNode(SqlSyn.relationPrimary, [
     singlePart(symbolToken('(')),
     singlePart(defer(() => query)),
-    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    // A real close paren is required so a parenthesized join whose first
+    // relation is a subquery falls through to `_parenRelationPrimary`.
+    singlePart(symbolToken(')')),
     _samplePart,
     optionalPart(tableAliasParser),
   ]);

@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 12155,
-        "partial": 216,
+        "success": 12157,
+        "partial": 214,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12421,
-      "partial": 218,
+      "success": 12423,
+      "partial": 216,
       "failure": 8,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,7 +82,7 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 218,
+      "total": 216,
       "top": [
         {
           "boundary": "skipped region",
@@ -98,7 +98,7 @@
         },
         {
           "boundary": "end of input",
-          "count": 16
+          "count": 14
         },
         {
           "boundary": "from",
@@ -128,7 +128,7 @@
       "other": 7
     },
     "partialReasons": {
-      "total": 218,
+      "total": 216,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -167,11 +167,11 @@
           "count": 4
         },
         {
-          "label": "relation: )",
-          "count": 4
+          "label": "functionCall: )",
+          "count": 2
         },
         {
-          "label": "functionCall: )",
+          "label": "relation: )",
           "count": 2
         },
         {
@@ -192,18 +192,18 @@
         }
       ],
       "other": 2,
-      "endOfInputTotal": 16,
+      "endOfInputTotal": 14,
       "endOfInputByConstruct": [
         {
           "construct": "selectItem",
           "count": 7
         },
         {
-          "construct": "relation",
-          "count": 4
+          "construct": "functionCall",
+          "count": 2
         },
         {
-          "construct": "functionCall",
+          "construct": "relation",
           "count": 2
         },
         {
@@ -221,7 +221,7 @@
       ]
     },
     "partialCauses": {
-      "total": 218,
+      "total": 216,
       "top": [
         {
           "cause": "interval",
@@ -242,10 +242,6 @@
         {
           "cause": "tablesample",
           "count": 7
-        },
-        {
-          "cause": "subquery",
-          "count": 6
         },
         {
           "cause": "join",
@@ -276,6 +272,10 @@
           "count": 4
         },
         {
+          "cause": "subquery",
+          "count": 4
+        },
+        {
           "cause": "shift",
           "count": 3
         },
@@ -287,7 +287,7 @@
       "other": 45
     },
     "endOfInputByCause": {
-      "total": 16,
+      "total": 14,
       "byCause": [
         {
           "cause": "transform",
@@ -295,10 +295,6 @@
         },
         {
           "cause": "interval",
-          "count": 2
-        },
-        {
-          "cause": "subquery",
           "count": 2
         },
         {
@@ -310,7 +306,7 @@
           "count": 1
         },
         {
-          "cause": "identifier format",
+          "cause": "identifier row",
           "count": 1
         },
         {
@@ -568,11 +564,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 12153,
+        "trueAccept": 12155,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 3,
-        "parity": 0.9997574385510997
+        "falseReject": 1,
+        "parity": 0.9999191461836999
       },
       "with": {
         "total": 272,
@@ -639,11 +635,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12443,
+      "trueAccept": 12445,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 3829,
-      "parity": 0.7685565764023211
+      "falseReject": 3827,
+      "parity": 0.7686774661508704
     },
     "composition": {
       "accepted": {
@@ -1001,22 +997,6 @@
         "class": "select",
         "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
         "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "postgreSQL/join.sql",
-        "index": 180,
-        "class": "select",
-        "statement": "\n-- select * from (select f1 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1,\n--   lateral (values(x)) ss2(y);\n select * from ((select f1/2 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1) j,\n  …",
-        "spark": "0.0\t0\t0.0",
-        "ours": "reject"
-      },
-      {
-        "file": "udf/postgreSQL/udf-join.sql",
-        "index": 178,
-        "class": "select",
-        "statement": "\n-- select * from (select f1 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1,\n--   lateral (values(x)) ss2(y);\nselect * from ((select f1/2 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1) j,\n  l…",
-        "spark": "0.0\t0\t0.0",
         "ours": "reject"
       }
     ],
