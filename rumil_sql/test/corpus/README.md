@@ -18,10 +18,13 @@ recursively.
 
 | Upstream file | Corpus files |
 |---|---|
-| `core/src/test/resources/sql-tests/inputs/array.sql` | `complex-array-cast.sql`, `complex-array-string.sql`, `subscript-array.sql`, `subscript-array-literal.sql`, `subscript-array-negative.sql`, `subscript-array-nested.sql` |
+| `core/src/test/resources/sql-tests/inputs/alias-resolution-edge-cases.sql` | `ddl-create-table-columns.sql` |
+| `core/src/test/resources/sql-tests/inputs/array.sql` | `complex-array-cast.sql`, `ddl-create-view-as-query.sql`, `complex-array-string.sql`, `subscript-array.sql`, `subscript-array-literal.sql`, `subscript-array-negative.sql`, `subscript-array-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/binary.sql` | `binary-literal-empty.sql`, `binary-literal-long.sql` |
 | `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql`, `shift-and-precedence.sql`, `shift-left-associative.sql`, `shift-left.sql`, `shift-precedence-additive.sql`, `shift-right-array.sql`, `shift-right-map.sql`, `shift-right-unsigned-array.sql`, `shift-right-unsigned.sql`, `shift-right.sql` |
 | `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql`, `subscript-cast.sql` |
+| `core/src/test/resources/sql-tests/inputs/change-column.sql` | `ddl-create-table-using.sql`, `ddl-create-view-columns.sql` |
+| `core/src/test/resources/sql-tests/inputs/charvarchar.sql` | `ddl-create-table-as-select.sql` |
 | `core/src/test/resources/sql-tests/inputs/collations-basic.sql` | `collate-expression.sql`, `collate-type.sql` |
 | `core/src/test/resources/sql-tests/inputs/columnresolution-negative.sql` | `join-multiple.sql` |
 | `core/src/test/resources/sql-tests/inputs/comments.sql` | `comments-bracketed.sql`, `comments-nested.sql` |
@@ -33,6 +36,8 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/cte.sql` | `cte-exists-shadow.sql`, `cte-scalar-self-reference.sql`, `cte-self-reference.sql` |
 | `core/src/test/resources/sql-tests/inputs/cross-join.sql` | `join-cross.sql`, `join-parenthesized.sql` |
 | `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
+| `core/src/test/resources/sql-tests/inputs/describe-query.sql` | `ddl-create-table-column-comment.sql` |
+| `core/src/test/resources/sql-tests/inputs/double-quoted-identifiers.sql` | `ddl-create-view-column-comment.sql` |
 | `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
 | `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
 | `core/src/test/resources/sql-tests/inputs/extract.sql` | `extract-abbreviation.sql`, `extract-arithmetic.sql`, `extract-function-source.sql`, `extract-function.sql`, `extract-interval-negative.sql`, `extract-interval.sql`, `extract-not-supported.sql`, `extract-units.sql` |
@@ -81,6 +86,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/aggregates_part2.sql` | `lateral-view-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/boolean.sql` | `predicate-is-not-false.sql`, `predicate-is-true.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/case.sql` | `simple-case-divide.sql`, `simple-case-nested.sql`, `simple-case-string.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/create_view.sql` | `ddl-create-view-or-replace.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql`, `predicate-having-distinct.sql`, `simple-case-grouping.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/join.sql` | `parenthesized-join-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/select_distinct.sql` | `predicate-is-distinct.sql` |
@@ -90,6 +96,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/qualify.sql` | `qualify-count.sql`, `qualify-group-alias.sql`, `qualify-group-having.sql`, `qualify-rank-alias.sql`, `qualify-rank-window.sql`, `qualify-simple.sql`, `qualify-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql`, `predicate-bang.sql` |
 | `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `in-wildcard-select.sql`, `in-wildcard-where.sql`, `parenthesized-star.sql`, `star-except-qualified.sql`, `star-except.sql` |
+| `core/src/test/resources/sql-tests/inputs/show-create-table.sql` | `ddl-create-table-location.sql`, `ddl-create-table-tblproperties.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-compatibility-functions.sql` | `lowercase-suffix-ifnull.sql`, `lowercase-suffix-nullif.sql`, `lowercase-suffix-nvl.sql`, `lowercase-suffix-nvl2.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-udf.sql` | `lateral-view-udf-generator.sql` |
 | `core/src/test/resources/sql-tests/inputs/st-functions.sql` | `complex-geography-any.sql`, `complex-geography-srid.sql`, `complex-geometry-any.sql`, `complex-geometry-srid.sql` |

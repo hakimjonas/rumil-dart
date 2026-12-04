@@ -153,6 +153,24 @@ enum SqlSyn {
   /// Root of one statement. Children: statement, optional `;`, EOF token.
   document,
 
+  /// A `CREATE TABLE` or `CREATE VIEW` statement.
+  ddl,
+
+  /// `CREATE TABLE ...`.
+  createTable,
+
+  /// `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW ...`.
+  createView,
+
+  /// One name in a view column list, with an optional `COMMENT`.
+  viewColumn,
+
+  /// `USING name` on a `CREATE TABLE`.
+  tableProvider,
+
+  /// `LOCATION '...'` on a `CREATE TABLE`.
+  locationSpec,
+
   /// One lexeme: leading trivia children, then the significant token.
   token,
 

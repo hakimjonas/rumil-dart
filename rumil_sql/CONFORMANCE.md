@@ -127,19 +127,20 @@ false reject is the reverse.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | select | 12368 | 12156 | 212 | 12155 | 212 | 0 | 1 | 99.99% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
-| ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
+| ddl | 2079 | 2055 | 24 | 878 | 24 | 0 | 1177 | 43.39% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12445 | 272 | 0 | 3827 | 76.87% |
+| total | 16544 | 16272 | 272 | 13323 | 272 | 0 | 2949 | 82.17% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
-a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.87% because the parser does not attempt the 3,904 labelled
-non-query statements and rejects almost all of them. The labelled corpus is
-16,544 after excluding the two config-region pipe statements and the five
+a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The DDL
+class now accepts 878 of its 2,079 labelled statements and rejects all 24 Spark
+rejects, a parity of 43.39%. The overall parity is 82.17%; the parser still does
+not attempt most of the non-query statements. The labelled corpus is 16,544
+after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
 
 The class fix moves `TABLE`, `VALUES`, and parenthesized query statements from
@@ -1637,19 +1638,63 @@ diff over the 12,445 baseline `Success` statements found 0 changes. False
 accepts stay 0 and the statement SHA-256 is unchanged. The remaining SELECT
 false reject is the blocked Hive variable template.
 
+## CREATE TABLE and CREATE VIEW foundation
+
+The first DDL subset is:
+
+```text
+CREATE TABLE [IF NOT EXISTS] name
+    [(column type [NOT NULL] [COMMENT '...'], ...)]
+    [USING provider]
+    [COMMENT '...'] [LOCATION '...'] [TBLPROPERTIES (...)]
+    [AS? query]
+
+CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW [IF NOT EXISTS] name
+    [(name [COMMENT '...'], ...)]
+    [COMMENT '...']
+    AS query
+```
+
+The table name and provider are multipart names, so the identifier-lite parts
+work. The column type is the existing `dataType` parser; the table-column rule
+does not accept the `! NULL` spelling, matching the pinned parser suite. The
+column list, `USING`, comments, location, table properties, and the `AS` query
+are optional where the grammar makes them optional.
+
+The AST adds `SqlCreateTable` and `SqlCreateView` under `SqlDdl`, with the name,
+the flags, the columns (`SqlColumnDefinition` or `SqlViewColumn`), the provider,
+the comment, the location, the properties, and the query. `SqlParsed.ddl`
+carries the DDL AST; `SqlParsed.ast` stays the query AST. The document parser
+tries the DDL subset first and then the query, so a query statement keeps its
+path and AST.
+
+Subset size: **878** of the 2,079 labelled DDL statements, split into 563
+`CREATE VIEW` and 315 `CREATE TABLE` statements. The rest of the DDL class
+(1,177 statements) uses forms outside this subset: partitioned, clustered,
+bucketed, row-format, stored-as, external, temporary-table, replace-table, and
+`LIKE` tables, constraints, and the column `DEFAULT`/`GENERATED`/`IDENTITY`
+options. The DDL class has 0 false accepts and keeps all 24 Spark rejects.
+Deltas: DDL true accepts 0 -> 878; overall true accepts 12,445 -> 13,323 and
+false rejects 3,827 -> 2,949; overall parity 76.87% -> 82.17%. The query class
+is unchanged.
+
 ## False rejects
 
-The parser rejects 3,827 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
-non-query classes are not implemented, so every accepted statement in them is a
-false reject. The SELECT causes are the distance to the query-class gate:
+The parser rejects 2,949 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 1,177 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The DML, SET,
+DESCRIBE, and other classes are not implemented; the DDL class is implemented
+for the 878-statement foundation and rejects the rest. The SELECT causes are the
+distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
 | other | 1 | `identifier-clause.sql:1` (hivevar template) |
 | total | 1 | |
 
-A statement can carry several gaps; the causes are the first partial cause from
+The 1,177 DDL false rejects are the forms outside the foundation subset:
+partitioned, clustered, bucketed, row-format, stored-as, external,
+temporary-table, replace-table, and `LIKE` tables, constraints, and the column
+`DEFAULT`/`GENERATED`/`IDENTITY` options. A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. The 2 WITH false rejects are the two multi-INSERT DML bodies outside
 the CTE query grammar. The `TRANSFORM ... USING` body, the FROM-first main
@@ -1660,8 +1705,9 @@ parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0,
 `adjacent strings` is 0, `unclosed selectItem` is 0, `udf` is 0,
 `symbol .` is 0, `subquery` is 0, `predicate` is 0, and the five singleton
 causes `parenthesized`, `function identifier`, `identifier by`,
-`identifier window`, and `function select` are 0. `symbol $` is 1: `identifier-clause.sql:1` is a
-Hive variable template that Spark substitutes before parsing. The
+`identifier window`, and `function select` are 0. `symbol $` is 1:
+`identifier-clause.sql:1` is a Hive variable template that Spark substitutes
+before parsing. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -1734,26 +1780,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 114 |
+| Tested | 119 |
 | Implemented, untested | 2 |
 | Partial | 14 |
-| Missing | 154 |
+| Missing | 149 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 104 | 1 | 13 | 28 | 71.92% |
+| select | 146 | 105 | 1 | 13 | 27 | 72.60% |
 | with | 20 | 12 | 0 | 4 | 4 | 60.00% |
-| ddl | 200 | 105 | 1 | 13 | 81 | 53.00% |
-| dml | 164 | 104 | 1 | 13 | 46 | 64.02% |
-| set | 146 | 104 | 1 | 13 | 28 | 71.92% |
-| describe | 150 | 104 | 1 | 13 | 32 | 70.00% |
-| other | 250 | 106 | 2 | 14 | 128 | 43.20% |
+| ddl | 200 | 110 | 1 | 13 | 76 | 55.50% |
+| dml | 164 | 106 | 1 | 13 | 44 | 65.24% |
+| set | 146 | 105 | 1 | 13 | 27 | 72.60% |
+| describe | 150 | 105 | 1 | 13 | 31 | 70.67% |
+| other | 250 | 111 | 2 | 14 | 123 | 45.20% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 28 missing rules, mostly hints and the expression forms
-listed under the false rejects. The DDL row has 81 missing rules; DML 46;
-other 128.
+overlap. The select row has 27 missing rules, mostly hints and the expression
+forms listed under the false rejects. The DDL row has 76 missing rules; DML 44;
+other 123.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -1813,7 +1859,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 1 | partial | other |
+| `statement` | 92 | 3 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -1831,9 +1877,9 @@ instead of tested.
 | `clusterBySpec` | 1 | 0 | missing | ddl, other |
 | `bucketSpec` | 1 | 0 | missing | other |
 | `skewSpec` | 1 | 0 | missing | other |
-| `locationSpec` | 1 | 0 | missing | ddl, other |
+| `locationSpec` | 1 | 1 | tested | ddl, other |
 | `schemaBinding` | 1 | 0 | missing | ddl, other |
-| `commentSpec` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `commentSpec` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `singleQuery` | 1 | 1 | tested |  |
 | `query` | 1 | 0 | partial | ddl, describe, dml, other, select, set, with |
 | `insertInto` | 6 | 0 | missing | dml, other |
@@ -1848,7 +1894,7 @@ instead of tested.
 | `describeColName` | 1 | 0 | missing | other |
 | `ctes` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `namedQuery` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
-| `tableProvider` | 1 | 0 | missing | ddl, dml, other |
+| `tableProvider` | 1 | 1 | tested | ddl, dml, other |
 | `createTableClauses` | 1 | 0 | missing | other |
 | `propertyList` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `property` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
@@ -1930,8 +1976,8 @@ instead of tested.
 | `identifierSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `orderedIdentifierList` | 1 | 0 | missing | other |
 | `orderedIdentifier` | 1 | 0 | missing | other |
-| `identifierCommentList` | 1 | 0 | missing | ddl, other |
-| `identifierComment` | 1 | 0 | missing | ddl, other |
+| `identifierCommentList` | 1 | 1 | tested | ddl, other |
+| `identifierComment` | 1 | 1 | tested | ddl, other |
 | `relationPrimary` | 7 | 5 | partial | ddl, describe, dml, other, select, set |
 | `optionsClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `identifiedByClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
@@ -2076,8 +2122,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 320 |
-| Implemented, untested | 159 |
+| Tested | 321 |
+| Implemented, untested | 158 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -2110,11 +2156,13 @@ Increment 34 moved `BERNOULLI`, `BUCKET`, `REPEATABLE`, `SYSTEM`, `TABLESAMPLE`,
 and `TARGET` from the sample tests. Increment 37 moved `CURRENT_TIME`,
 `CURRENT_TIMESTAMP`, and `SCHEMA` because the inline-table test source contains
 `current_timestamp()` and `schema.table`. Increment 39 moved `FLOAT` because the
-lowercase-suffix test source contains `FLOAT(1.23)`. The missing list is
+lowercase-suffix test source contains `FLOAT(1.23)`. Increment 46 moved
+`TBLPROPERTIES` because the DDL test and corpus sources contain it. The missing
+list is
 corrected to `QUESTION`;
 increment 28 had already moved the three shift tokens to tested.
 
-**tested** (320)
+**tested** (321)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -2145,14 +2193,14 @@ ROW, ROWS, SCHEMA, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, S
 SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHOW, SINGLE, SLASH,
 SIMILARITY, SOME, SORT, SORTED,
 SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
-STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM, TABLE, TABLES, TABLESAMPLE, TARGET, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
+STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM, TABLE, TABLES, TABLESAMPLE, TBLPROPERTIES, TARGET, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
 TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRY_CAST, TYPE, UNBOUNDED,
 UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UPDATE, USE, USER, USING, VALUE, VALUES, VAR, VARCHAR,
 VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT,
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (159)
+**implemented** (158)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -2178,7 +2226,7 @@ RESET, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK,
 SCHEMAS, SECURITY, SESSION_USER, SHORT,
 SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, STORED,
 STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM_PATH, SYSTEM_TIME,
-SYSTEM_VERSION, TBLPROPERTIES, TIMEDIFF, TIMESTAMPADD,
+SYSTEM_VERSION, TIMEDIFF, TIMESTAMPADD,
 TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, TRUNCATE,
 UNARCHIVE, UNCACHE, UNLOCK, UNSET, UNTIL, VARIABLE,
 WATERMARK, WHILE
@@ -2215,7 +2263,7 @@ check passes.
 |---|---|---|---|
 | SELECT parity | 100%, zero false accepts and rejects | 99.99%, 0 false accepts, 1 false reject | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
-| DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
+| DDL parity | 100%, zero false accepts and rejects | 43.39%, 0 false accepts, 1,177 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
@@ -2268,7 +2316,11 @@ cases are the fourth check. The full language is the finish line.
      lowercase `d`/`f` numeric suffixes are closed.
    - Implement the next cause: the Hive variable template (1).
    - Add parser-suite reject cases as each construct lands.
-2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
+2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected. The
+   `CREATE TABLE`/`CREATE VIEW` foundation accepts 878 and rejects all 24 Spark
+   rejects; 1,177 accepted statements remain outside the subset (partitioned,
+   clustered, bucketed, row-format, external, temporary-table, replace-table,
+   and `LIKE` tables, constraints, and column `DEFAULT`/`GENERATED`/`IDENTITY`).
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
 4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
 
@@ -2321,7 +2373,10 @@ organization.
 
 Not implemented:
 
-- DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
+- The rest of DDL (partitioned, clustered, bucketed, row-format, external,
+  temporary-table, replace-table, and `LIKE` tables, constraints, and column
+  `DEFAULT`/`GENERATED`/`IDENTITY`), DML, `SET`, `DESCRIBE`/`SHOW`, and all
+  other commands.
 - Hive variable substitution (`SET hivevar:name = value` then `${name}`). The
   parser sees the raw template; Spark substitutes it before parsing. The
   `identifier-clause.sql:1` statement is the only labelled SELECT statement in
@@ -3105,6 +3160,34 @@ baseline `Success` statements found 0 changes. The parser status is unchanged at
 114 tested, 2 implemented, 14 partial, 154 missing, and 1 out-of-scope rule. The
 lexer is unchanged at 320 tested and 159 implemented. The statement SHA-256 did
 not change. False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS.
+
+Increment 46 started the DDL class with the `CREATE TABLE`/`CREATE VIEW`
+foundation. The subset is `CREATE TABLE [IF NOT EXISTS] name [(column type
+[NOT NULL] [COMMENT '...'], ...)] [USING provider] [COMMENT '...'] [LOCATION
+'...'] [TBLPROPERTIES (...)] [AS? query]` and `CREATE [OR REPLACE] [GLOBAL]
+[TEMPORARY] VIEW [IF NOT EXISTS] name [(name [COMMENT '...'], ...)] [COMMENT
+'...'] AS query`. The table name and provider reuse the multipart name parser;
+the column type reuses the existing `dataType` parser; the table-column rule
+rejects the `! NULL` spelling that the parser suite rejects. The AST adds
+`SqlCreateTable` and `SqlCreateView` under `SqlDdl`, carried on the new
+`SqlParsed.ddl` field; the document parser tries the DDL subset and then the
+query, so the query path and AST are unchanged. The subset accepts 878 of the
+2,079 labelled DDL statements (563 views, 315 tables) and all 24 Spark DDL
+rejects stay rejected. The remaining 1,177 DDL false rejects are the forms
+outside the foundation (partitioned, clustered, bucketed, row-format, external,
+temporary-table, replace-table, and `LIKE` tables, constraints, and column
+`DEFAULT`/`GENERATED`/`IDENTITY`). The DDL parity is 43.39%. Overall true
+accepts moved from 12,445 to 13,323 and false rejects from 3,827 to 2,949;
+overall parity is 82.17%. The 10 corpus files are a representative sample of the
+subset forms, not all 878 accepted statements; they bring the corpus to 535
+files and 119 upstream sources. The parser matrix moved five rules to tested
+(`commentSpec`, `locationSpec`, `tableProvider`, `identifierComment`,
+`identifierCommentList`) and marked three `statement` alternatives implemented;
+the summary is 119 tested, 2 implemented, 14 partial, 149 missing, and 1
+out-of-scope. The lexer moved `TBLPROPERTIES` to tested from the DDL test and
+corpus sources, so it is 321 tested and 158 implemented. The statement SHA-256
+did not change. False accepts remain 0. The gate has 21 FAIL check rows and 14
+PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

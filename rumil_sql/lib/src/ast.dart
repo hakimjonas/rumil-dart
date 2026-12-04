@@ -2180,6 +2180,147 @@ final class SqlWith extends SqlQueryBody {
           : 'SqlWith($ctes, $body)';
 }
 
+/// A parsed non-query statement.
+sealed class SqlDdl {
+  /// Allows subclass construction.
+  const SqlDdl();
+}
+
+/// `CREATE TABLE [IF NOT EXISTS] name (columns) [USING provider] ...`.
+final class SqlCreateTable extends SqlDdl {
+  /// The decoded table name.
+  final SqlName name;
+
+  /// Whether `IF NOT EXISTS` was written.
+  final bool ifNotExists;
+
+  /// The column definitions, in source order. Empty when no list was written.
+  final List<SqlColumnDefinition> columns;
+
+  /// The `USING` provider, or null.
+  final SqlName? provider;
+
+  /// The decoded table `COMMENT`, or null.
+  final String? comment;
+
+  /// The decoded `LOCATION`, or null.
+  final String? location;
+
+  /// The `TBLPROPERTIES`, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// The `AS query` body, or null.
+  final SqlQuery? query;
+
+  /// Creates a `CREATE TABLE` statement.
+  const SqlCreateTable(
+    this.name, {
+    this.ifNotExists = false,
+    this.columns = const [],
+    this.provider,
+    this.comment,
+    this.location,
+    this.properties = const [],
+    this.query,
+  });
+
+  @override
+  String toString() =>
+      'SqlCreateTable(${name.joined}, columns: $columns, '
+      'provider: ${provider?.joined}, comment: $comment, '
+      'location: $location, properties: $properties, query: $query, '
+      'ifNotExists: $ifNotExists)';
+}
+
+/// One `name type [NOT NULL] [COMMENT '...']` table column.
+final class SqlColumnDefinition {
+  /// The decoded column name.
+  final String name;
+
+  /// The column type.
+  final SqlType type;
+
+  /// Whether `NOT NULL` was written.
+  final bool notNull;
+
+  /// The decoded `COMMENT`, or null.
+  final String? comment;
+
+  /// Creates a table column.
+  const SqlColumnDefinition(
+    this.name,
+    this.type, {
+    this.notNull = false,
+    this.comment,
+  });
+
+  @override
+  String toString() =>
+      'SqlColumnDefinition($name, $type, notNull: $notNull, '
+      'comment: $comment)';
+}
+
+/// `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW [IF NOT EXISTS] name
+/// [(columns)] [COMMENT '...'] AS query`.
+final class SqlCreateView extends SqlDdl {
+  /// The decoded view name.
+  final SqlName name;
+
+  /// Whether `OR REPLACE` was written.
+  final bool orReplace;
+
+  /// Whether `GLOBAL` was written.
+  final bool global;
+
+  /// Whether `TEMPORARY` was written.
+  final bool temporary;
+
+  /// Whether `IF NOT EXISTS` was written.
+  final bool ifNotExists;
+
+  /// The column names and comments, in source order. Empty when absent.
+  final List<SqlViewColumn> columns;
+
+  /// The decoded view `COMMENT`, or null.
+  final String? comment;
+
+  /// The view body.
+  final SqlQuery query;
+
+  /// Creates a `CREATE VIEW` statement.
+  const SqlCreateView(
+    this.name,
+    this.query, {
+    this.orReplace = false,
+    this.global = false,
+    this.temporary = false,
+    this.ifNotExists = false,
+    this.columns = const [],
+    this.comment,
+  });
+
+  @override
+  String toString() =>
+      'SqlCreateView(${name.joined}, columns: $columns, comment: $comment, '
+      'query: $query, orReplace: $orReplace, global: $global, '
+      'temporary: $temporary, ifNotExists: $ifNotExists)';
+}
+
+/// One name in a view column list, with an optional `COMMENT`.
+final class SqlViewColumn {
+  /// The decoded column name.
+  final String name;
+
+  /// The decoded `COMMENT`, or null.
+  final String? comment;
+
+  /// Creates a view column.
+  const SqlViewColumn(this.name, {this.comment});
+
+  @override
+  String toString() => 'SqlViewColumn($name, comment: $comment)';
+}
+
 /// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.
 final class SqlQuery {
   /// The query body.

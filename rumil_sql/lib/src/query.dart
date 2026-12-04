@@ -31,6 +31,7 @@ library;
 import 'package:rumil/rumil.dart';
 
 import 'ast.dart';
+import 'ddl.dart';
 import 'expression.dart';
 import 'lexer.dart';
 import 'lower.dart';
@@ -54,9 +55,12 @@ final class SqlGrammar {
   /// The expression grammar used by this statement grammar.
   late final SqlExpressions expressions;
 
+  /// The DDL statement subset.
+  late final SqlDdlGrammar ddl = SqlDdlGrammar(this);
+
   /// One statement and the trailing input, if any.
   late final SqlGreenParser document = sqlNode(SqlSyn.document, [
-    singlePart(query),
+    singlePart(ddl.statement | query),
     optionalPart(symbolToken(';')),
     singlePart(
       syncUntil<SqlTok, SqlSyn>(eofToken(), const <String>{}, SqlTok.error),
@@ -574,6 +578,9 @@ final class SqlGrammar {
       ]),
     ),
   ]);
+
+  /// The `(key=value, ...)` property list, shared with the DDL TBLPROPERTIES.
+  SqlGreenParser get propertyListParser => _propertyList;
 
   late final SqlGreenParser _propertyList = sqlNode(SqlSyn.propertyList, [
     singlePart(symbolToken('(')),

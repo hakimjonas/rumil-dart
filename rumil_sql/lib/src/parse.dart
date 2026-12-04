@@ -18,6 +18,7 @@ final class SqlParsed {
     required this.dialect,
     required this.green,
     required this.ast,
+    this.ddl,
   });
 
   /// The input that was parsed.
@@ -30,12 +31,15 @@ final class SqlParsed {
   /// holds for every `Success` and `Partial` result.
   final SqlGreen green;
 
-  /// The lowered query, or null when the parse was `Partial`.
+  /// The lowered query, or null for a DDL statement or a `Partial` parse.
   ///
   /// The AST is a second pass over [green]; it is not produced alongside it.
   /// A partial tree can contain recovery markers and missing tokens, so its
   /// AST is not offered rather than offered half-built.
   final SqlQuery? ast;
+
+  /// The lowered DDL statement, or null for a query or a `Partial` parse.
+  final SqlDdl? ddl;
 
   /// A position-aware view over [green].
   late final SqlRed red = RedTree<SqlTok, SqlSyn>(green, source);
@@ -88,6 +92,7 @@ Result<ParseError, SqlParsed> parseSql(
           dialect: dialect,
           green: value,
           ast: lowerDocument(value, dialect),
+          ddl: lowerDdlDocument(value, dialect),
         ),
         consumed,
       );

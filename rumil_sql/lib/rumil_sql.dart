@@ -1,8 +1,9 @@
 /// Spark SQL parsing built on Rumil.
 ///
 /// Two outputs from one parse path: a lossless green concrete syntax tree
-/// ([SqlGreen]) and a typed AST ([SqlQuery]) lowered from it. One statement
-/// per input, from the SELECT subset documented in `SPIKE.md`.
+/// ([SqlGreen]) and a typed AST ([SqlQuery] for a query, [SqlDdl] for the DDL
+/// subset) lowered from it. One statement per input, from the subset
+/// documented in `SPIKE.md`.
 ///
 /// ```dart
 /// import 'package:rumil_sql/rumil_sql.dart';

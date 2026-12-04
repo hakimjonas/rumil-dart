@@ -100,6 +100,139 @@ SqlQuery? lowerDocument(SqlGreen document, SqlDialect dialect) {
   return query == null ? null : lowerQuery(query, dialect);
 }
 
+/// Lower a DDL statement from [document], or null when it is a query.
+SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
+  final ddl = firstOfKind(childrenOf(document), SqlSyn.ddl);
+  if (ddl == null) return null;
+  for (final child in childrenOf(ddl)) {
+    final kind = syntaxKindOf(child);
+    if (kind == SqlSyn.createTable || kind == SqlSyn.createView) {
+      return lowerDdl(child, dialect);
+    }
+  }
+  return null;
+}
+
+/// Lower one `CREATE TABLE` or `CREATE VIEW` node.
+SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.createTable:
+      return _lowerCreateTable(node, dialect);
+    case SqlSyn.createView:
+      return _lowerCreateView(node, dialect);
+    default:
+      return null;
+  }
+}
+
+SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final name = nameNode == null ? null : _lowerName(nameNode);
+  if (name == null) return null;
+  final columnsNode = firstOfKind(children, SqlSyn.colTypeList);
+  final columns = <SqlColumnDefinition>[];
+  if (columnsNode != null) {
+    for (final child in childrenOf(columnsNode)) {
+      if (syntaxKindOf(child) != SqlSyn.colType) continue;
+      final column = _lowerTableColumn(child);
+      if (column == null) return null;
+      columns.add(column);
+    }
+  }
+  final providerNode = firstOfKind(children, SqlSyn.tableProvider);
+  final providerNameNode =
+      providerNode == null
+          ? null
+          : firstOfKind(childrenOf(providerNode), SqlSyn.qualifiedName);
+  final provider =
+      providerNameNode == null ? null : _lowerName(providerNameNode);
+  final commentNode = firstOfKind(children, SqlSyn.commentSpec);
+  final commentRaw =
+      commentNode == null
+          ? null
+          : firstTextOfKind(childrenOf(commentNode), SqlTok.string);
+  final locationNode = firstOfKind(children, SqlSyn.locationSpec);
+  final locationRaw =
+      locationNode == null
+          ? null
+          : firstTextOfKind(childrenOf(locationNode), SqlTok.string);
+  final propertiesNode = firstOfKind(children, SqlSyn.propertyList);
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+  if (queryNode != null && query == null) return null;
+  return SqlCreateTable(
+    name,
+    ifNotExists: hasKeyword(children, 'if'),
+    columns: columns,
+    provider: provider,
+    comment: commentRaw == null ? null : decodeStringLiteral(commentRaw),
+    location: locationRaw == null ? null : decodeStringLiteral(locationRaw),
+    properties:
+        propertiesNode == null ? const [] : _lowerProperties(propertiesNode),
+    query: query,
+  );
+}
+
+SqlCreateView? _lowerCreateView(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final name = nameNode == null ? null : _lowerName(nameNode);
+  if (name == null) return null;
+  final columns = <SqlViewColumn>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.viewColumn) continue;
+    final columnChildren = childrenOf(child);
+    final columnNameNode = firstOfKind(columnChildren, SqlSyn.identifierName);
+    final columnName =
+        columnNameNode == null ? null : _lowerIdentifierName(columnNameNode);
+    if (columnName == null) return null;
+    final columnCommentNode = firstOfKind(columnChildren, SqlSyn.commentSpec);
+    final columnCommentRaw =
+        columnCommentNode == null
+            ? null
+            : firstTextOfKind(childrenOf(columnCommentNode), SqlTok.string);
+    columns.add(
+      SqlViewColumn(
+        columnName,
+        comment:
+            columnCommentRaw == null
+                ? null
+                : decodeStringLiteral(columnCommentRaw),
+      ),
+    );
+  }
+  final commentNode = firstOfKind(children, SqlSyn.commentSpec);
+  final commentRaw =
+      commentNode == null
+          ? null
+          : firstTextOfKind(childrenOf(commentNode), SqlTok.string);
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+  if (query == null) return null;
+  return SqlCreateView(
+    name,
+    query,
+    orReplace: hasKeyword(children, 'or') && hasKeyword(children, 'replace'),
+    global: hasKeyword(children, 'global'),
+    temporary: hasKeyword(children, 'temporary'),
+    ifNotExists: hasKeyword(children, 'if'),
+    columns: columns,
+    comment: commentRaw == null ? null : decodeStringLiteral(commentRaw),
+  );
+}
+
+SqlColumnDefinition? _lowerTableColumn(SqlGreen node) {
+  final column = _lowerTransformColumn(node);
+  if (column == null) return null;
+  return SqlColumnDefinition(
+    column.name,
+    column.type,
+    notNull: column.notNull,
+    comment: column.comment,
+  );
+}
+
 /// Lower a `query` node: a body plus the query-level organization.
 SqlQuery? lowerQuery(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);

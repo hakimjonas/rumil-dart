@@ -710,6 +710,27 @@ final class SqlExpressions {
     manyParts(pairParts(symbolToken(','), colTypeParser)),
   ]);
 
+  /// A DDL table column: `name type [NOT NULL] [COMMENT '...']`.
+  ///
+  /// Spark's `colDefinition` does not accept the `! NULL` spelling here, so
+  /// the shared `colType` rule (which allows it for transform output and
+  /// struct fields) is not used.
+  late final SqlGreenParser tableColumnParser = sqlNode(SqlSyn.colType, [
+    singlePart(identifierNameParser),
+    singlePart(typeNameParser),
+    optionalListPart(
+      greenSeq([singlePart(_keyword('not')), singlePart(_keyword('null'))]),
+    ),
+    optionalPart(_fieldComment),
+  ]);
+
+  /// `tableColumn, tableColumn, ...`
+  late final SqlGreenParser tableColumnListParser =
+      sqlNode(SqlSyn.colTypeList, [
+        singlePart(tableColumnParser),
+        manyParts(pairParts(symbolToken(','), tableColumnParser)),
+      ]);
+
   /// `ARRAY<dataType>`.
   ///
   /// The body is required: a bare `ARRAY` is not a type. Spark's builder

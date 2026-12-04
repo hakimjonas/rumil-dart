@@ -584,11 +584,11 @@
         "total": 2079,
         "sparkAccepted": 2055,
         "sparkRejected": 24,
-        "trueAccept": 0,
+        "trueAccept": 878,
         "trueReject": 24,
         "falseAccept": 0,
-        "falseReject": 2055,
-        "parity": 0.011544011544011544
+        "falseReject": 1177,
+        "parity": 0.43386243386243384
       },
       "dml": {
         "total": 869,
@@ -635,11 +635,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12445,
+      "trueAccept": 13323,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 3827,
-      "parity": 0.7686774661508704
+      "falseReject": 2949,
+      "parity": 0.8217480657640233
     },
     "composition": {
       "accepted": {
@@ -657,22 +657,6 @@
     "falseRejects": [
       {
         "file": "alias-resolution-edge-cases.sql",
-        "index": 0,
-        "class": "ddl",
-        "statement": "CREATE TABLE t1(col1 INT, col2 STRING)",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "alias-resolution-edge-cases.sql",
-        "index": 1,
-        "class": "ddl",
-        "statement": "\nCREATE TABLE t2(col1 STRUCT<a: STRING>, a STRING)",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "alias-resolution-edge-cases.sql",
         "index": 8,
         "class": "ddl",
         "statement": "\n\nDROP TABLE t1",
@@ -684,22 +668,6 @@
         "index": 9,
         "class": "ddl",
         "statement": "\nDROP TABLE t2",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 0,
-        "class": "ddl",
-        "statement": "-- test cases for array functions\n\ncreate temporary view data as select * from values\n  (\"one\", array(11, 12, 13), array(array(111, 112, 113), array(121, 122, 123))),\n  (\"two\", array(21, 22, 23), arra…",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 4,
-        "class": "ddl",
-        "statement": "\n\n\ncreate temporary view primitive_arrays as select * from values (\n  array(true),\n  array(2Y, 1Y),\n  array(2S, 1S),\n  array(2, 1),\n  array(2L, 1L),\n  array(9223372036854775809, 9223372036854775808),\n…",
         "spark": "",
         "ours": "reject"
       },
@@ -720,14 +688,6 @@
         "ours": "reject"
       },
       {
-        "file": "bitwise.sql",
-        "index": 20,
-        "class": "ddl",
-        "statement": "\n\n-- test for bit_xor\n--\nCREATE OR REPLACE TEMPORARY VIEW bitwise_test AS SELECT * FROM VALUES\n  (1, 1, 1, 1L),\n  (2, 3, 4, null),\n  (7, 7, 7, 3L) AS bitwise_test(b1, b2, b3, b4)",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
         "file": "cast.sql",
         "index": 37,
         "class": "other",
@@ -741,14 +701,6 @@
         "class": "other",
         "statement": "\nDESC FUNCTION EXTENDED boolean",
         "spark": "Class: org.apache.spark.sql.catalyst.expressions.Cast",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 0,
-        "class": "ddl",
-        "statement": "-- Create the origin table\nCREATE TABLE test_change(a INT, b STRING, c INT) using parquet",
-        "spark": "",
         "ours": "reject"
       },
       {
@@ -769,10 +721,26 @@
       },
       {
         "file": "change-column.sql",
+        "index": 4,
+        "class": "ddl",
+        "statement": "\n\n-- Change column name (not supported on v1 table)\nALTER TABLE test_change RENAME COLUMN a TO a1",
+        "spark": "org.apache.spark.sql.AnalysisException",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
         "index": 5,
         "class": "other",
         "statement": "\nDESC test_change",
         "spark": "a                   \tint",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 6,
+        "class": "ddl",
+        "statement": "\n\n-- Change column dataType (not supported yet)\nALTER TABLE test_change CHANGE a TYPE STRING",
+        "spark": "org.apache.spark.sql.AnalysisException",
         "ours": "reject"
       },
       {
@@ -785,10 +753,42 @@
       },
       {
         "file": "change-column.sql",
+        "index": 8,
+        "class": "ddl",
+        "statement": "\n\n-- Change column position (not supported yet)\nALTER TABLE test_change CHANGE a AFTER b",
+        "spark": "org.apache.spark.sql.AnalysisException",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 9,
+        "class": "ddl",
+        "statement": "\nALTER TABLE test_change CHANGE b FIRST",
+        "spark": "org.apache.spark.sql.AnalysisException",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
         "index": 10,
         "class": "other",
         "statement": "\nDESC test_change",
         "spark": "a                   \tint",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 11,
+        "class": "ddl",
+        "statement": "\n\n-- Change column comment\nALTER TABLE test_change CHANGE a COMMENT 'this is column a'",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "change-column.sql",
+        "index": 12,
+        "class": "ddl",
+        "statement": "\nALTER TABLE test_change CHANGE b COMMENT '#*02?`'",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -1022,19 +1022,19 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 114,
+        "tested": 119,
         "implemented": 2,
         "partial": 14,
-        "missing": 154,
+        "missing": 149,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 104,
+          "tested": 105,
           "implemented": 1,
           "partial": 13,
-          "missing": 28
+          "missing": 27
         },
         "with": {
           "rules": 20,
@@ -1045,38 +1045,38 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 105,
+          "tested": 110,
           "implemented": 1,
           "partial": 13,
-          "missing": 81
+          "missing": 76
         },
         "dml": {
           "rules": 164,
-          "tested": 104,
+          "tested": 106,
           "implemented": 1,
           "partial": 13,
-          "missing": 46
+          "missing": 44
         },
         "set": {
           "rules": 146,
-          "tested": 104,
+          "tested": 105,
           "implemented": 1,
           "partial": 13,
-          "missing": 28
+          "missing": 27
         },
         "describe": {
           "rules": 150,
-          "tested": 104,
+          "tested": 105,
           "implemented": 1,
           "partial": 13,
-          "missing": 32
+          "missing": 31
         },
         "other": {
           "rules": 250,
-          "tested": 106,
+          "tested": 111,
           "implemented": 2,
           "partial": 14,
-          "missing": 128
+          "missing": 123
         }
       }
     },
@@ -1085,8 +1085,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 320,
-        "implemented": 159,
+        "tested": 321,
+        "implemented": 158,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

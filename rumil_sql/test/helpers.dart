@@ -9,7 +9,11 @@ SqlParsed parseOk(String source) {
   final parsed = result.valueOrNull!;
   expect(GreenNodeOps.toSource(parsed.green), source);
   expect(parsed.errors, isEmpty);
-  expect(parsed.ast, isNotNull, reason: 'lowering produced no statement');
+  expect(
+    parsed.ast != null || parsed.ddl != null,
+    isTrue,
+    reason: 'lowering produced no statement',
+  );
   return parsed;
 }
 
