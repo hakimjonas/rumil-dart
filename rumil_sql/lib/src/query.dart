@@ -459,6 +459,7 @@ final class SqlGrammar {
     optionalPart(groupByClause),
     optionalPart(havingClause),
     optionalPart(expressions.windowClauseParser),
+    optionalPart(qualifyClause),
     singlePart(queryOrganization),
   ]);
 
@@ -778,6 +779,7 @@ final class SqlGrammar {
     optionalPart(groupByClause),
     optionalPart(havingClause),
     optionalPart(expressions.windowClauseParser),
+    optionalPart(qualifyClause),
   ]);
 
   /// `ORDER BY ...`, `LIMIT ...`, and `OFFSET ...` at the query level.
@@ -1809,6 +1811,12 @@ final class SqlGrammar {
   /// `HAVING expr`
   late final SqlGreenParser havingClause = sqlNode(SqlSyn.havingClause, [
     singlePart(_keyword('having')),
+    singlePart(expressions.expression),
+  ]);
+
+  /// `QUALIFY booleanExpression`
+  late final SqlGreenParser qualifyClause = sqlNode(SqlSyn.qualifyClause, [
+    singlePart(_keyword('qualify')),
     singlePart(expressions.expression),
   ]);
 

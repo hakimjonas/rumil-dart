@@ -2998,6 +2998,9 @@ final class SqlSelect extends SqlQueryBody {
   /// The lateral views, in source order.
   final List<SqlLateralView> lateralViews;
 
+  /// The QUALIFY condition, or null.
+  final SqlExpression? qualify;
+
   /// Creates a SELECT body.
   const SqlSelect({
     this.quantifier = SqlQuantifier.none,
@@ -3008,6 +3011,7 @@ final class SqlSelect extends SqlQueryBody {
     this.having,
     this.windows = const [],
     this.lateralViews = const [],
+    this.qualify,
   });
 
   @override
@@ -3015,5 +3019,6 @@ final class SqlSelect extends SqlQueryBody {
       'SqlSelect(quantifier: $quantifier, items: $items, '
       'from: $from, where: $where, groupBy: $groupBy, having: $having, '
       'windows: $windows'
-      '${lateralViews.isEmpty ? '' : ', lateralViews: $lateralViews'})';
+      '${lateralViews.isEmpty ? '' : ', lateralViews: $lateralViews'}'
+      '${qualify == null ? '' : ', qualify: $qualify'})';
 }

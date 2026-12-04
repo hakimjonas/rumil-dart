@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12115 | 212 | 0 | 41 | 99.67% |
+| select | 12368 | 12156 | 212 | 12122 | 212 | 0 | 34 | 99.73% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12405 | 272 | 0 | 3867 | 76.63% |
+| total | 16544 | 16272 | 272 | 12412 | 272 | 0 | 3860 | 76.67% |
 
-SELECT acceptance is 12,115 of 12,368 (98.0%) and parity is 99.67%. The query
-class (SELECT and WITH) is 12,381 true accepts and 216 true rejects of 12,640,
-a parity of 99.66%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.63% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,122 of 12,368 (98.0%) and parity is 99.73%. The query
+class (SELECT and WITH) is 12,388 true accepts and 216 true rejects of 12,640,
+a parity of 99.72%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.67% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -548,8 +548,9 @@ Parse-time validations:
 | Identifier-lite names are single-part | `OVER IDENTIFIER('a.b')` rejects; `` OVER IDENTIFIER('`a.b`') `` yields `a.b` |
 
 `OVER w` with no matching definition is accepted; the analyzer resolves it.
-Empty `OVER ()` and `WINDOW w AS ()` are accepted. `(IGNORE | RESPECT) NULLS`,
-`QUALIFY`, and query-level `CLUSTER`/`DISTRIBUTE`/`SORT` stay out of scope.
+Empty `OVER ()` and `WINDOW w AS ()` are accepted. The `WINDOW` clause is
+implemented in a SELECT and pipe SELECT body; a second `WINDOW` clause in the
+query organization remains out of scope.
 
 Correction B: the identifier-lite check no longer returns early for `WITHIN
 GROUP`, matching `AstBuilder.visitFunctionCall`. `IDENTIFIER('a b') WITHIN
@@ -1364,9 +1365,37 @@ false rejects from 3,882 to 3,867. SELECT parity is 99.67%, query parity
 SHA-256 is unchanged. The two remaining WITH false rejects are the multi-INSERT
 DML bodies.
 
+## QUALIFY
+
+`QUALIFY booleanExpression` follows the optional `WINDOW` clause and precedes
+the query organization in a select body and in a FROM-statement select body:
+
+```text
+selectClause lateralView* whereClause? groupByClause? havingClause?
+windowClause? qualifyClause? queryOrganization
+```
+
+The condition is the full boolean expression, so a comparison, a window
+function call, an aggregate call, and an `AND`/`OR` combination all parse. The
+select aliases and window/aggregate references stay unresolved; the analyzer
+resolves them. A `QUALIFY` with no expression is a located rejection.
+
+The AST adds `SqlSelect.qualify` (`SqlExpression?`), null when the clause is
+absent. `SqlSelect.toString` appends the condition only when it is present, so
+existing strings are unchanged. The FROM-statement select body is a `SqlSelect`
+with `from == null`, so it carries the same field.
+
+Deltas: the `qualify` first cause fell from 7 to 0. The seven accepted
+statements parse: `qualify.sql:1`, `:2`, `:4`, `:5`, `:6`, `:7`, and `:8`.
+SELECT true accepts moved from 12,115 to 12,122 and false rejects from 41 to
+34; WITH is unchanged at 266/2; the `other` class is unchanged at 24/461.
+Overall true accepts moved from 12,405 to 12,412 and false rejects from 3,867
+to 3,860. SELECT parity is 99.73%, query parity 99.72%, and overall parity
+76.67%. False accepts stay 0 and the statement SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,867 statements that Spark's parser accepts: 41 SELECT,
+The parser rejects 3,860 statements that Spark's parser accepts: 34 SELECT,
 2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1375,8 +1404,8 @@ false reject. The SELECT causes are the distance to the query-class gate:
 |---|---:|---|
 | `subquery` | 4 | `order-by-all.sql:17` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| other | 35 | |
-| total | 41 | |
+| other | 28 | |
+| total | 34 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1385,7 +1414,7 @@ the CTE query grammar. The `TRANSFORM ... USING` body, the FROM-first main
 query, and the four dynamic `IDENTIFIER(...)` forms now parse, so six
 statements left this list. `transform`, `join`, `lateral view`, and
 `tablesample` are 0 as first causes. Inline-table names and aliased rows also
-parse, so `inline table` is 0. The
+parse, so `inline table` is 0, and `QUALIFY` is 0. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -1458,26 +1487,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 112 |
+| Tested | 113 |
 | Implemented, untested | 3 |
 | Partial | 14 |
-| Missing | 155 |
+| Missing | 154 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 102 | 2 | 13 | 29 | 71.23% |
+| select | 146 | 103 | 2 | 13 | 28 | 71.92% |
 | with | 20 | 11 | 1 | 4 | 4 | 60.00% |
-| ddl | 200 | 103 | 2 | 13 | 82 | 52.50% |
-| dml | 164 | 102 | 2 | 13 | 47 | 63.41% |
-| set | 146 | 102 | 2 | 13 | 29 | 71.23% |
-| describe | 150 | 102 | 2 | 13 | 33 | 69.33% |
-| other | 250 | 104 | 3 | 14 | 129 | 42.80% |
+| ddl | 200 | 104 | 2 | 13 | 81 | 53.00% |
+| dml | 164 | 103 | 2 | 13 | 46 | 64.02% |
+| set | 146 | 103 | 2 | 13 | 28 | 71.92% |
+| describe | 150 | 103 | 2 | 13 | 32 | 70.00% |
+| other | 250 | 105 | 3 | 14 | 128 | 43.20% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 29 missing rules, mostly hints and the expression forms
-listed under the false rejects. The DDL row has 82 missing rules; DML 47;
-other 129.
+overlap. The select row has 28 missing rules, mostly hints and the expression forms
+listed under the false rejects. The DDL row has 81 missing rules; DML 46;
+other 128.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -1613,7 +1642,7 @@ instead of tested.
 | `assignment` | 1 | 0 | missing | dml, other |
 | `whereClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `havingClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `qualifyClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `qualifyClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `hint` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `hintStatement` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `fromClause` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
@@ -1936,7 +1965,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.67%, 0 false accepts, 41 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.73%, 0 false accepts, 34 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -1944,13 +1973,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 8.17%, 0 false accepts, 461 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 71.23% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 71.92% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 52.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 63.41% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 71.23% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 69.33% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 42.80% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 53.00% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 64.02% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 71.92% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 70.00% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 43.20% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -1985,8 +2014,8 @@ cases are the fourth check. The full language is the finish line.
      row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, the
      semi-structured path, `EXTRACT`, the complex type grammar, the transform
      clause, lateral views, table sampling, the FROM-first query form, the
-     query-level result clauses, and inline-table names and row aliases are
-     closed.
+     query-level result clauses, inline-table names and row aliases, and
+     `QUALIFY` are closed.
    - Implement the next causes in order: subqueries (4) and the `IN (*)`
      predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
@@ -1996,14 +2025,14 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The largest remaining SELECT
-first cause is `qualify` (7). Set operations,
+first cause is `identifier d` (6). Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 `UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
 complex type grammar, the transform clause, lateral views, table sampling, the
-FROM-first query form, the query-level result clauses, and inline-table names
-and row aliases are complete.
+FROM-first query form, the query-level result clauses, inline-table names and
+row aliases, and `QUALIFY` are complete.
 
 ## Known gaps
 
@@ -2026,8 +2055,8 @@ reader/writer strings), lateral views (`LATERAL VIEW [OUTER] generator(...)
 alias [AS columns]`), table sampling (`TABLESAMPLE` with `PERCENT`, `ROWS`,
 `BUCKET ... OUT OF`, `REPEATABLE`, and the pipe form), FROM-first queries
 (`FROM fromClause body*` with select and transform bodies), query-level
-`CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`, parentheses, `TABLE`, `VALUES`,
-query-level
+`CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`, `QUALIFY` after the window
+clause, parentheses, `TABLE`, `VALUES`, query-level
 `ORDER BY`/`LIMIT`/`OFFSET`, and the pipe `ORDER BY`/`LIMIT`/`OFFSET`
 organization.
 
@@ -2035,7 +2064,6 @@ Not implemented:
 
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
 - `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
-- `QUALIFY`.
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - Adjacent string literals and the `ARRAY`/`MAP` constructors. The complex
   *types* (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
@@ -2639,6 +2667,25 @@ The lexer moved to 319 tested and 160 implemented; `CURRENT_TIME`,
 `CURRENT_TIMESTAMP`, and `SCHEMA` moved from the inline-table test source. The
 statement SHA-256 did not change. False accepts remain 0. The gate has 21 FAIL
 check rows and 14 PASS.
+
+Increment 38 added the `QUALIFY booleanExpression` clause after the optional
+`WINDOW` clause in a select body and a FROM-statement select body. The
+condition is the full boolean expression; select aliases and
+window/aggregate references stay unresolved for the analyzer. A `QUALIFY` with
+no expression is a located rejection. The AST adds `SqlSelect.qualify`
+(`SqlExpression?`), null when absent; `toString` appends it only when present.
+The `qualify` first cause fell from 7 to 0: the seven accepted statements in
+`qualify.sql` (`:1`, `:2`, `:4`, `:5`, `:6`, `:7`, `:8`) parse. SELECT true
+accepts moved from 12,115 to 12,122 and false rejects from 41 to 34; WITH is
+unchanged at 266/2; the `other` class is unchanged at 24/461. Overall true
+accepts moved from 12,405 to 12,412 and false rejects from 3,867 to 3,860.
+SELECT parity is 99.73%, query parity 99.72%, and overall parity 76.67%. The 7
+new corpus files bring the corpus to 498 files and 107 upstream sources;
+`qualify.sql` is the new source. `qualifyClause` moved from missing to tested:
+the parser status is 113 tested, 3 implemented, 14 partial, 154 missing, and 1
+out-of-scope rule. The lexer is unchanged at 319 tested and 160 implemented.
+The statement SHA-256 did not change. False accepts remain 0. The gate has 21
+FAIL check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

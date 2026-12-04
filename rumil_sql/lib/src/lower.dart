@@ -498,6 +498,7 @@ SqlFromSelectBody? _lowerFromSelectBody(SqlGreen node, SqlDialect dialect) {
     having: _lowerClauseExpression(children, SqlSyn.havingClause, dialect),
     windows: _lowerNamedWindows(children, dialect),
     lateralViews: _lowerLateralViews(children, dialect),
+    qualify: _lowerClauseExpression(children, SqlSyn.qualifyClause, dialect),
   );
   final organization = firstOfKind(children, SqlSyn.queryOrganization);
   final organizationChildren =
@@ -893,6 +894,7 @@ SqlSelect? _lowerSelectBody(SqlGreen statement, SqlDialect dialect) {
     having: _lowerClauseExpression(clauses, SqlSyn.havingClause, dialect),
     windows: _lowerNamedWindows(clauses, dialect),
     lateralViews: _lowerLateralViews(clauses, dialect),
+    qualify: _lowerClauseExpression(clauses, SqlSyn.qualifyClause, dialect),
   );
 }
 

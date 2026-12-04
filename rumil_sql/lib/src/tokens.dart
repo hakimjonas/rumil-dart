@@ -360,6 +360,9 @@ enum SqlSyn {
   /// `HAVING expr`
   havingClause,
 
+  /// `QUALIFY booleanExpression`
+  qualifyClause,
+
   /// `ORDER BY sortItem, sortItem, ...`
   orderByClause,
 
