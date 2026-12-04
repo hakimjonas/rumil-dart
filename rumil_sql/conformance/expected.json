@@ -13,17 +13,17 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 12106,
-        "partial": 265,
+        "success": 12117,
+        "partial": 254,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
       },
       "with": {
         "total": 272,
-        "success": 262,
-        "partial": 5,
-        "failure": 5,
+        "success": 266,
+        "partial": 2,
+        "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
       },
@@ -70,9 +70,9 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12368,
-      "partial": 270,
-      "failure": 9,
+      "success": 12383,
+      "partial": 256,
+      "failure": 8,
       "skipped": 0,
       "roundTripFailures": 0
     },
@@ -82,7 +82,7 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 270,
+      "total": 256,
       "top": [
         {
           "boundary": "skipped region",
@@ -90,15 +90,15 @@
         },
         {
           "boundary": ")",
-          "count": 37
+          "count": 31
         },
         {
           "boundary": "end of input",
-          "count": 37
+          "count": 30
         },
         {
           "boundary": ",",
-          "count": 24
+          "count": 23
         },
         {
           "boundary": "from",
@@ -128,7 +128,7 @@
       "other": 10
     },
     "partialReasons": {
-      "total": 270,
+      "total": 256,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -144,22 +144,14 @@
         },
         {
           "label": "relation: relation",
-          "count": 20
+          "count": 19
         },
         {
           "label": "selectItem: )",
           "count": 18
         },
         {
-          "label": "functionCall: )",
-          "count": 13
-        },
-        {
           "label": "groupByClause: expression",
-          "count": 9
-        },
-        {
-          "label": "relation: )",
           "count": 9
         },
         {
@@ -171,7 +163,15 @@
           "count": 6
         },
         {
+          "label": "functionCall: )",
+          "count": 5
+        },
+        {
           "label": "fromClause: relation",
+          "count": 4
+        },
+        {
+          "label": "relation: )",
           "count": 4
         },
         {
@@ -192,19 +192,19 @@
         }
       ],
       "other": 3,
-      "endOfInputTotal": 37,
+      "endOfInputTotal": 30,
       "endOfInputByConstruct": [
         {
           "construct": "selectItem",
           "count": 18
         },
         {
-          "construct": "relation",
-          "count": 9
+          "construct": "functionCall",
+          "count": 4
         },
         {
-          "construct": "functionCall",
-          "count": 6
+          "construct": "relation",
+          "count": 4
         },
         {
           "construct": "caseExpr",
@@ -225,7 +225,7 @@
       ]
     },
     "partialCauses": {
-      "total": 270,
+      "total": 256,
       "top": [
         {
           "cause": "interval",
@@ -236,12 +236,12 @@
           "count": 42
         },
         {
-          "cause": "inline table",
-          "count": 19
-        },
-        {
           "cause": "symbol |",
           "count": 12
+        },
+        {
+          "cause": "inline table",
+          "count": 9
         },
         {
           "cause": "subquery",
@@ -264,10 +264,6 @@
           "count": 6
         },
         {
-          "cause": "parenthesized",
-          "count": 6
-        },
-        {
           "cause": "adjacent strings",
           "count": 5
         },
@@ -286,17 +282,17 @@
         {
           "cause": "transform",
           "count": 5
+        },
+        {
+          "cause": "groupByClause",
+          "count": 4
         }
       ],
-      "other": 73
+      "other": 71
     },
     "endOfInputByCause": {
-      "total": 37,
+      "total": 30,
       "byCause": [
-        {
-          "cause": "inline table",
-          "count": 8
-        },
         {
           "cause": "identifier d",
           "count": 6
@@ -338,6 +334,10 @@
           "count": 1
         },
         {
+          "cause": "inline table",
+          "count": 1
+        },
+        {
           "cause": "symbol $",
           "count": 1
         },
@@ -352,11 +352,11 @@
       ]
     },
     "failureCauses": {
-      "total": 9,
+      "total": 8,
       "byKeyword": [
         {
           "keyword": "CTE",
-          "count": 5
+          "count": 4
         },
         {
           "keyword": "select",
@@ -584,21 +584,21 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 12104,
+        "trueAccept": 12115,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 52,
-        "parity": 0.9957956015523933
+        "falseReject": 41,
+        "parity": 0.9966849935316947
       },
       "with": {
         "total": 272,
         "sparkAccepted": 268,
         "sparkRejected": 4,
-        "trueAccept": 262,
+        "trueAccept": 266,
         "trueReject": 4,
         "falseAccept": 0,
-        "falseReject": 6,
-        "parity": 0.9779411764705882
+        "falseReject": 2,
+        "parity": 0.9926470588235294
       },
       "ddl": {
         "total": 2079,
@@ -655,11 +655,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12390,
+      "trueAccept": 12405,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 3882,
-      "parity": 0.7653529980657641
+      "falseReject": 3867,
+      "parity": 0.7662596711798839
     },
     "composition": {
       "accepted": {
@@ -1045,22 +1045,6 @@
       },
       {
         "file": "identifier-clause.sql",
-        "index": 22,
-        "class": "select",
-        "statement": "\n\n-- Function reference\nSELECT IDENTIFIER('COAL' || 'ESCE')(NULL, 1)",
-        "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 23,
-        "class": "select",
-        "statement": "\nSELECT IDENTIFIER('abs')(c1) FROM VALUES(-1) AS T(c1)",
-        "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
         "index": 24,
         "class": "select",
         "statement": "\nSELECT * FROM IDENTIFIER('ra' || 'nge')(0, 1)",
@@ -1069,10 +1053,26 @@
       },
       {
         "file": "identifier-clause.sql",
-        "index": 88,
+        "index": 126,
         "class": "select",
-        "statement": "\nSELECT `IDENTIFIER`('abs')(c1) FROM VALUES(-1) AS T(c1)",
-        "spark": "org.apache.spark.sql.AnalysisException",
+        "statement": "\nSELECT * FROM IDENTIFIER('s').IDENTIFIER('tab')",
+        "spark": "org.apache.spark.sql.catalyst.ExtendedAnalysisException",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 127,
+        "class": "select",
+        "statement": "\nSELECT * FROM IDENTIFIER('s').tab",
+        "spark": "org.apache.spark.sql.catalyst.ExtendedAnalysisException",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 130,
+        "class": "select",
+        "statement": "\nSELECT 1 AS IDENTIFIER('col1')",
+        "spark": "1",
         "ours": "reject"
       }
     ],
@@ -1161,8 +1161,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 316,
-        "implemented": 163,
+        "tested": 319,
+        "implemented": 160,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

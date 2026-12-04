@@ -868,6 +868,7 @@ final class SqlExpressions {
       _specialFunction |
       _structExpr |
       _extract |
+      _identifierLiteCall |
       _nameOrCall;
 
   late final SqlGreenParser _numberLiteral = sqlNode(SqlSyn.numberLiteral, [
@@ -1352,6 +1353,45 @@ final class SqlExpressions {
     singlePart(defer<ParseError, SqlGreen>(() => _comparison)),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
+
+  /// `IDENTIFIER(expression)` used as a function name.
+  late final SqlGreenParser _identifierLiteName =
+      sqlNode(SqlSyn.identifierLiteName, [
+        singlePart(_identifierLitePrefix),
+        singlePart(symbolToken('(')),
+        singlePart(defer<ParseError, SqlGreen>(() => expression)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  late final SqlGreenParser _identifierLitePrefix =
+      _keyword('identifier') |
+      identifierToken().flatMap((green) {
+        final raw = significantText(green);
+        if (raw == null) {
+          return failure<ParseError, SqlGreen>(
+            CustomError('identifier-lite prefix', Location.zero),
+          );
+        }
+        final name =
+            raw.length >= 2 && raw.startsWith('`') && raw.endsWith('`')
+                ? raw.substring(1, raw.length - 1).replaceAll('``', '`')
+                : raw;
+        if (name.toUpperCase() != 'IDENTIFIER') {
+          return failure<ParseError, SqlGreen>(
+            CustomError('identifier-lite prefix', Location.zero),
+          );
+        }
+        return succeed<ParseError, SqlGreen>(green);
+      });
+
+  /// `IDENTIFIER(expression)(arguments)`, the identifier-lite function call.
+  late final SqlGreenParser _identifierLiteCall =
+      sqlNode(SqlSyn.identifierLiteCall, [
+        singlePart(_identifierLiteName),
+        singlePart(symbolToken('(')),
+        optionalPart(_functionArgs),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
 
   late final SqlGreenParser _nameOrCall = qualifiedNameParser.flatMap(
     (name) => _callWith(name) | succeed<ParseError, SqlGreen>(name),

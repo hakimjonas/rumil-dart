@@ -53,6 +53,7 @@ void main() {
               isA<SqlWith>(),
               isA<SqlTransform>(),
               isA<SqlFromStatement>(),
+              isA<SqlInlineTableQuery>(),
             ),
           );
         }

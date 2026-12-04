@@ -563,6 +563,12 @@ enum SqlSyn {
   /// `IDENTIFIER('...')`.
   identifierName,
 
+  /// `IDENTIFIER(expression)` used as a function name.
+  identifierLiteName,
+
+  /// A function call whose name is an [identifierLiteName].
+  identifierLiteCall,
+
   /// A type name with optional numeric parameters.
   typeName,
 

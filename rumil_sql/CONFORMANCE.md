@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12104 | 212 | 0 | 52 | 99.58% |
-| with | 272 | 268 | 4 | 262 | 4 | 0 | 6 | 97.79% |
+| select | 12368 | 12156 | 212 | 12115 | 212 | 0 | 41 | 99.67% |
+| with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12390 | 272 | 0 | 3882 | 76.54% |
+| total | 16544 | 16272 | 272 | 12405 | 272 | 0 | 3867 | 76.63% |
 
-SELECT acceptance is 12,104 of 12,368 (97.9%) and parity is 99.58%. The query
-class (SELECT and WITH) is 12,366 true accepts and 216 true rejects of 12,640,
-a parity of 99.54%; WITH contributes 4 true rejects and 6 false rejects. The
-overall parity is 76.54% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,115 of 12,368 (98.0%) and parity is 99.67%. The query
+class (SELECT and WITH) is 12,381 true accepts and 216 true rejects of 12,640,
+a parity of 99.66%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.63% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1325,28 +1325,67 @@ to 12,104 and false rejects from 58 to 52; WITH is unchanged at 262/6; the
 99.58%, query parity 99.54%, and overall parity 76.54%. False accepts stay 0
 and the statement SHA-256 is unchanged.
 
+## Inline tables
+
+The inline-table relation now accepts the identifier-lite forms and aliased row
+expressions:
+
+- The table alias and column list use the identifier-lite form:
+  `VALUES (1, 2) AS IDENTIFIER('my_table')(IDENTIFIER('c1'), IDENTIFIER('c2'))`.
+  The single-part rule still rejects `IDENTIFIER('schema.table')`. A `USING`
+  column list accepts the same form: `USING (IDENTIFIER('c1'))`.
+- A row item is a named expression, so `VALUES ("one", 1 AS one)` and the
+  multi-row forms parse. The builder strips the aliases from the row values,
+  and the AST does the same; the row values stay positional.
+- A function call whose name is the identifier-lite form parses:
+  `IDENTIFIER('abs')(c1)` is a `SqlFunctionCall` named `abs`, and
+  `VALUES(IDENTIFIER(1)())` is a call whose name is the source text `1`. The
+  parser does not evaluate the name expression; a non-literal name keeps its
+  source text, and the analyzer resolves or rejects it. The backticked variant
+  `` `IDENTIFIER`('abs')(c1) `` is accepted the same way.
+
+The narrow eager evaluation is unchanged: only a string literal cast to an
+integer type is checked. `VALUES(CAST('3' AS INT))` parses;
+`VALUES(3, CAST('nan' AS INT))` rejects. Foldable failures outside that check
+remain a known gap.
+
+Deltas: the `inline table` first cause fell from 10 to 0. The ten accepted
+statements parse: six in `identifier-clause.sql` (`:23`, `:88`, `:102`, `:103`,
+`:121`, `:131`) and four in `inline-table.sql` (`:8`, `:24`, `:25`, `:26`).
+Secondary clears also land: `identifier-clause.sql:22` (an identifier-lite
+function name with a concatenated string) and the four WITH forms
+`identifier-clause.sql:117`, `:118`, `:119`, and `:132` (dynamic
+identifier-lite function, table, and column names). The SELECT gain is 11 and
+the WITH gain is 4. SELECT true accepts moved from 12,104 to 12,115 and false
+rejects from 52 to 41; WITH moved from 262/6 to 266/2; the `other` class is
+unchanged at 24/461. Overall true accepts moved from 12,390 to 12,405 and
+false rejects from 3,882 to 3,867. SELECT parity is 99.67%, query parity
+99.66%, and overall parity 76.63%. False accepts stay 0 and the statement
+SHA-256 is unchanged. The two remaining WITH false rejects are the multi-INSERT
+DML bodies.
+
 ## False rejects
 
-The parser rejects 3,882 statements that Spark's parser accepts: 52 SELECT,
-6 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
+The parser rejects 3,867 statements that Spark's parser accepts: 41 SELECT,
+2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `inline table` | 10 | `identifier-clause.sql:23` |
 | `subquery` | 4 | `order-by-all.sql:17` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| other | 36 | |
-| total | 52 | |
+| other | 35 | |
+| total | 41 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
-overlap. The 6 WITH false rejects are outside the CTE query grammar: two
-multi-INSERT DML bodies and four dynamic `IDENTIFIER(...)` forms. The
-`TRANSFORM ... USING` body and the FROM-first main query now parse, so the
-seventh and eighth statements left this list. `transform`, `join`,
-`lateral view`, and `tablesample` are 0 as first causes. The
+overlap. The 2 WITH false rejects are the two multi-INSERT DML bodies outside
+the CTE query grammar. The `TRANSFORM ... USING` body, the FROM-first main
+query, and the four dynamic `IDENTIFIER(...)` forms now parse, so six
+statements left this list. `transform`, `join`, `lateral view`, and
+`tablesample` are 0 as first causes. Inline-table names and aliased rows also
+parse, so `inline table` is 0. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -1761,8 +1800,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 316 |
-| Implemented, untested | 163 |
+| Tested | 319 |
+| Implemented, untested | 160 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -1792,17 +1831,21 @@ tests, and increment 32 moved `COLLECTION`, `DELIMITED`, `ESCAPED`, `FORMAT`,
 Increment 33 moved `UNIQUE` and `VIEWS` because the new lateral-view test source
 contains `unique2` and `lateralViews`; the exact-substring rule promotes them.
 Increment 34 moved `BERNOULLI`, `BUCKET`, `REPEATABLE`, `SYSTEM`, `TABLESAMPLE`,
-and `TARGET` from the sample tests. The missing list is corrected to `QUESTION`;
+and `TARGET` from the sample tests. Increment 37 moved `CURRENT_TIME`,
+`CURRENT_TIMESTAMP`, and `SCHEMA` because the inline-table test source contains
+`current_timestamp()` and `schema.table`. The missing list is corrected to
+`QUESTION`;
 increment 28 had already moved the three shift tokens to tested.
 
-**tested** (316)
+**tested** (319)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
 ASC, ASTERISK, AT, BANG, BETWEEN, BERNOULLI, BINARY, BINARY_HEX, BOOLEAN, BOTH, BUCKET, BY, BYTE, CACHE,
 CALL, CASE, CAST, CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLOSE, CLUSTER, COLLATE,
 COLLATION, COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPUTE, CONCAT_PIPE,
-CONDITION, CONTAINS, CONTINUE, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATE, DATA, DATE,
+CONDITION, CONTAINS, CONTINUE, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATE, CURRENT_TIME,
+CURRENT_TIMESTAMP, DATA, DATE,
 DATEADD, DAY, DAYS, DEC, DECIMAL, DEFAULT, DEFINED, DELIMITED, DELETE, DESC, DESCRIBE, DETERMINISTIC,
 DIRECTORY, DISTANCE,
 DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE, ESCAPED,
@@ -1821,7 +1864,7 @@ PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION, PRECEDING, PRIMARY, P
 QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER,
 RECORDREADER, RECORDWRITER, RECURSION, RECURSIVE, REDUCE, REPEATABLE,
 REFERENCES, REPEAT, REPLACE, RESPECT, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
-ROW, ROWS, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES,
+ROW, ROWS, SCHEMA, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES,
 SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHOW, SINGLE, SLASH,
 SIMILARITY, SOME, SORT, SORTED,
 SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING,
@@ -1832,7 +1875,7 @@ VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WIT
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (163)
+**implemented** (160)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -1840,7 +1883,7 @@ BACKQUOTED_IDENTIFIER, BEGIN, BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL,
 BIGINT, BIGINT_LITERAL, BINDING, BRACKETED_COMMENT, BUCKETS, CALLED, CASCADE,
 CATALOG, CATALOGS, CLEAR, CLUSTERED, CODEGEN, COLLATIONS, COMPACT,
 COMPACTIONS, COMPENSATION, CONCATENATE, CONSTRAINT, COST, CURRENT_DATABASE,
-CURRENT_PATH, CURRENT_SCHEMA, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR,
+CURRENT_PATH, CURRENT_SCHEMA, CURRENT_USER, CURSOR,
 DATABASE, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DBPROPERTIES,
 DECIMAL_VALUE, DECLARE, DEFAULT_PATH, DEFINER, DELAY, DFS,
 DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL,
@@ -1854,7 +1897,7 @@ NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NORELY,
 OUTPUTFORMAT, OVERLAPS, OVERWRITE, PARTITIONED, PARTITIONS,
 PRINCIPALS, PROCEDURE, PROCEDURES, PURGE, READS, REAL,
 REFRESH, RELY, RENAME, REPAIR,
-RESET, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMA,
+RESET, RESTRICT, RETURNS, REVOKE, ROLE, ROLES, ROLLBACK,
 SCHEMAS, SECURITY, SESSION_USER, SHORT,
 SIMPLE_COMMENT, SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, STORED,
 STRATIFY, STREAM, STREAMING, STRING_LITERAL, SYSTEM_PATH, SYSTEM_TIME,
@@ -1893,8 +1936,8 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.58%, 0 false accepts, 52 false rejects | FAIL |
-| WITH parity | 100%, zero false accepts and rejects | 97.79%, 0 false accepts, 6 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.67%, 0 false accepts, 41 false rejects | FAIL |
+| WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
@@ -1941,10 +1984,11 @@ cases are the fourth check. The full language is the finish line.
      analytics, lambdas and named arguments, subscripts and field dereference,
      row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, the
      semi-structured path, `EXTRACT`, the complex type grammar, the transform
-     clause, lateral views, table sampling, the FROM-first query form, and the
-     query-level result clauses are closed.
-   - Implement the next causes in order: inline table (10), subqueries (4), and
-     the `IN (*)` predicate forms (2).
+     clause, lateral views, table sampling, the FROM-first query form, the
+     query-level result clauses, and inline-table names and row aliases are
+     closed.
+   - Implement the next causes in order: subqueries (4) and the `IN (*)`
+     predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -1952,13 +1996,14 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The largest remaining SELECT
-first cause is inline table (10). Set operations,
+first cause is `qualify` (7). Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 `UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
 complex type grammar, the transform clause, lateral views, table sampling, the
-FROM-first query form, and the query-level result clauses are complete.
+FROM-first query form, the query-level result clauses, and inline-table names
+and row aliases are complete.
 
 ## Known gaps
 
@@ -2568,6 +2613,32 @@ out-of-scope rule because the clauses are optional parts of the already-tested
 The lexer is unchanged at 316 tested and 163 implemented. The statement SHA-256
 did not change. False accepts remain 0. The gate has 21 FAIL check rows and 14
 PASS.
+
+Increment 37 added the inline-table identifier-lite forms and aliased row
+expressions. A table alias, column list, and `USING` column list accept
+`IDENTIFIER('...')` with the single-part rule; a row item is a named
+expression, so `VALUES ("one", 1 AS one)` and multi-row forms parse and the
+aliases are dropped from the row values, matching the builder. A function call
+whose name is `IDENTIFIER(expression)` parses; a string-literal name resolves
+to a `SqlName`, a non-literal name keeps its source text, and the analyzer
+resolves or rejects it. The backticked `` `IDENTIFIER`('abs')(c1) `` variant is
+accepted the same way. The narrow eager inline-table evaluation is unchanged.
+The `inline table` first cause fell from 10 to 0: the ten accepted statements
+parse (six in `identifier-clause.sql`, four in `inline-table.sql`), and
+`identifier-clause.sql:22` plus the four WITH forms `:117`, `:118`, `:119`, and
+`:132` clear as secondary effects. SELECT true accepts moved from 12,104 to
+12,115 and false rejects from 52 to 41; WITH moved from 262/6 to 266/2; the
+`other` class is unchanged at 24/461. Overall true accepts moved from 12,390 to
+12,405 and false rejects from 3,882 to 3,867. SELECT parity is 99.67%, query
+parity 99.66%, and overall parity 76.63%. The 10 new corpus files bring the
+corpus to 491 files and 106 upstream sources; both sources already had rows.
+The parser status is unchanged at 112 tested, 3 implemented, 14 partial, 155
+missing, and 1 out-of-scope rule because the changes are in the already-tested
+`inlineTable`, `functionName`, `identifierList`, and `namedExpression` rules.
+The lexer moved to 319 tested and 160 implemented; `CURRENT_TIME`,
+`CURRENT_TIMESTAMP`, and `SCHEMA` moved from the inline-table test source. The
+statement SHA-256 did not change. False accepts remain 0. The gate has 21 FAIL
+check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

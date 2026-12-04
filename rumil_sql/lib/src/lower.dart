@@ -57,6 +57,7 @@ const Set<SqlSyn> expressionKinds = {
   SqlSyn.semiStructuredExtract,
   SqlSyn.lambda,
   SqlSyn.functionCall,
+  SqlSyn.identifierLiteCall,
 };
 
 /// The syntax-node kind of [green], or null for leaves.
@@ -1228,7 +1229,15 @@ SqlInlineTable? _lowerInlineTable(SqlGreen node, SqlDialect dialect) {
   final rows = <List<SqlExpression>>[];
   for (final child in children) {
     if (syntaxKindOf(child) != SqlSyn.inlineRow) continue;
-    rows.add(_lowerExpressions(childrenOf(child), dialect));
+    final row = <SqlExpression>[];
+    for (final item in childrenOf(child)) {
+      final expression =
+          syntaxKindOf(item) == SqlSyn.namedExpression
+              ? _lowerFirstExpression(childrenOf(item), dialect)
+              : lowerExpression(item, dialect);
+      if (expression != null) row.add(expression);
+    }
+    rows.add(row);
   }
   return SqlInlineTable(rows, _lowerTableAlias(children));
 }
@@ -1250,7 +1259,11 @@ SqlTableAlias? _lowerTableAlias(List<SqlGreen> children) {
   final alias = firstOfKind(children, SqlSyn.tableAlias);
   if (alias == null) return null;
   final aliasChildren = childrenOf(alias);
-  final name = firstTextOfKind(aliasChildren, SqlTok.identifier);
+  final nameNode = firstOfKind(aliasChildren, SqlSyn.identifierName);
+  final name =
+      nameNode != null
+          ? _lowerIdentifierName(nameNode)
+          : firstTextOfKind(aliasChildren, SqlTok.identifier);
   if (name == null) return null;
   return SqlTableAlias(
     decodeIdentifier(name),
@@ -1262,6 +1275,11 @@ List<String> _lowerColumnNames(SqlGreen? node) {
   if (node == null) return const [];
   final names = <String>[];
   for (final child in childrenOf(node)) {
+    if (syntaxKindOf(child) == SqlSyn.identifierName) {
+      final name = _lowerIdentifierName(child);
+      if (name != null) names.add(name);
+      continue;
+    }
     final token = significantToken(child);
     if (token != null && token.kind == SqlTok.identifier) {
       names.add(decodeIdentifier(token.text));
@@ -1827,6 +1845,8 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       return _lowerSemiStructuredExtract(children, dialect);
     case SqlSyn.functionCall:
       return _lowerFunctionCall(children, dialect);
+    case SqlSyn.identifierLiteCall:
+      return _lowerIdentifierLiteCall(children, dialect);
     case SqlSyn.tableArgument:
       return _lowerTableArgument(children, dialect);
     case SqlSyn.lambda:
@@ -2248,6 +2268,39 @@ SqlTableArgument? _lowerTableArgument(
     orderBy:
         orderNode == null ? const [] : _lowerSortKeysIn(orderNode, dialect),
     singlePartition: hasKeyword(partitioningChildren, 'with'),
+  );
+}
+
+SqlExpression? _lowerIdentifierLiteCall(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final nameNode = firstOfKind(children, SqlSyn.identifierLiteName);
+  if (nameNode == null) return null;
+  SqlGreen? innerNode;
+  for (final child in childrenOf(nameNode)) {
+    final kind = syntaxKindOf(child);
+    if (kind != null && expressionKinds.contains(kind)) {
+      innerNode = child;
+      break;
+    }
+  }
+  if (innerNode == null) return null;
+  final inner = lowerExpression(innerNode, dialect);
+  if (inner == null) return null;
+  final name =
+      inner is SqlString
+          ? SqlName(
+            inner.value.split('.').where((part) => part.isNotEmpty).toList(),
+          )
+          : SqlName([GreenNodeOps.toSource(innerNode).trim()]);
+  final argsNode = firstOfKind(children, SqlSyn.functionArgs);
+  return SqlFunctionCall(
+    name,
+    arguments:
+        argsNode == null
+            ? const []
+            : _lowerArguments(childrenOf(argsNode), dialect),
   );
 }
 

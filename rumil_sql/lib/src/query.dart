@@ -1145,8 +1145,10 @@ final class SqlGrammar {
   late final SqlGreenParser _inlineRow =
       sqlNode(SqlSyn.inlineRow, [
         singlePart(symbolToken('(')),
-        singlePart(expressions.expression),
-        manyParts(pairParts(symbolToken(','), expressions.expression)),
+        singlePart(expressions.namedExpressionParser),
+        manyParts(
+          pairParts(symbolToken(','), expressions.namedExpressionParser),
+        ),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]) |
       sqlNode(SqlSyn.inlineRow, [singlePart(expressions.expression)]);
@@ -1292,13 +1294,31 @@ final class SqlGrammar {
   late final SqlGreenParser tableAliasParser =
       sqlNode(SqlSyn.tableAlias, [
         singlePart(_keyword('as')),
-        singlePart(strictIdentifierToken()),
+        singlePart(_tableAliasName),
         optionalPart(columnList),
       ]) |
       sqlNode(SqlSyn.tableAlias, [
         singlePart(_implicitTableAliasName),
         optionalPart(columnList),
       ]);
+
+  /// An explicit alias name: a strict identifier or `IDENTIFIER('...')`.
+  ///
+  /// The identifier-lite form is resolved with the single-part rule; a bare
+  /// strict non-reserved word (`join`, `left`, ...) is not an alias.
+  late final SqlGreenParser _tableAliasName = expressions.identifierNameParser
+      .flatMap((green) {
+        final text = _identifierNameText(green);
+        if (text == null || text.startsWith('`')) {
+          return succeed<ParseError, SqlGreen>(green);
+        }
+        if (strictNonReservedWords.contains(text.toLowerCase())) {
+          return failure<ParseError, SqlGreen>(
+            CustomError('table alias', Location.zero),
+          ).expect('table alias');
+        }
+        return succeed<ParseError, SqlGreen>(green);
+      });
 
   /// A table alias name without `AS`: strict, and not a clause word.
   ///
@@ -1381,8 +1401,8 @@ final class SqlGrammar {
   /// `(name, name, ...)` used by table aliases and `USING`.
   late final SqlGreenParser columnList = sqlNode(SqlSyn.columnList, [
     singlePart(symbolToken('(')),
-    singlePart(identifierToken()),
-    manyParts(pairParts(symbolToken(','), identifierToken())),
+    singlePart(expressions.identifierNameParser),
+    manyParts(pairParts(symbolToken(','), expressions.identifierNameParser)),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
 
@@ -1935,6 +1955,10 @@ int _identifierCount(SqlGreen green) {
     if (node is GreenToken<SqlTok, SqlSyn>) {
       if (node.kind == SqlTok.identifier) count++;
     } else if (node is GreenTree<SqlTok, SqlSyn>) {
+      if (node.kind == SqlSyn.identifierName) {
+        count++;
+        return;
+      }
       for (final child in node.children) {
         walk(child);
       }
