@@ -128,21 +128,22 @@ false reject is the reverse.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | select | 12368 | 12156 | 212 | 12155 | 212 | 0 | 1 | 99.99% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
-| ddl | 2075 | 2055 | 20 | 1737 | 20 | 0 | 318 | 84.67% |
+| ddl | 2075 | 2055 | 20 | 1933 | 20 | 0 | 122 | 94.12% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16540 | 16272 | 268 | 14182 | 268 | 0 | 2090 | 87.36% |
+| total | 16540 | 16272 | 268 | 14378 | 268 | 0 | 1894 | 88.55% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
 a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The DDL
-class now accepts 1,737 of its 2,075 labelled statements and rejects all 20 Spark
-rejects, a parity of 84.67%. The overall parity is 87.36%; the parser still does
+class now accepts 1,933 of its 2,075 labelled statements and rejects all 20 Spark
+rejects, a parity of 94.12%. The overall parity is 88.55%; the parser still does
 not attempt most of the non-query statements. The labelled corpus is 16,540
-after excluding the two config-region pipe statements and the five
-`bangEqualsNot` statements.
+after excluding the two config-region pipe statements, the five
+`bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
+statements.
 
 The class fix moves `TABLE`, `VALUES`, and parenthesized query statements from
 `other` to `select`. It moves 241 statements, not only the 20 true accepts: 20
@@ -1639,7 +1640,7 @@ diff over the 12,445 baseline `Success` statements found 0 changes. False
 accepts stay 0 and the statement SHA-256 is unchanged. The remaining SELECT
 false reject is the blocked Hive variable template.
 
-## CREATE TABLE, CREATE VIEW, and DROP foundation
+## CREATE TABLE, CREATE VIEW, CREATE FUNCTION, and DROP foundation
 
 The DDL subset is:
 
@@ -1660,6 +1661,18 @@ CREATE [OR REPLACE] [(GLOBAL? TEMPORARY)] VIEW [IF NOT EXISTS] name
      TYPE EVOLUTION) | DEFAULT COLLATION name | TBLPROPERTIES (...))*
     AS query
 
+CREATE [OR REPLACE] [TEMPORARY] FUNCTION [IF NOT EXISTS] name
+    AS 'class' [(USING resource, ...)]
+
+CREATE [OR REPLACE] [TEMPORARY] FUNCTION [IF NOT EXISTS] name
+    (parameter type [NOT NULL] [DEFAULT expression] [COMMENT '...'], ...)
+    [RETURNS (dataType | TABLE [(colTypeList)])]
+    [LANGUAGE SQL | SPECIFIC name | DETERMINISTIC | NOT DETERMINISTIC |
+     NO SQL | CONTAINS SQL | READS SQL DATA | MODIFIES SQL DATA |
+     RETURNS NULL ON NULL INPUT | CALLED ON NULL INPUT | COMMENT '...' |
+     SQL SECURITY INVOKER | SQL SECURITY DEFINER | DEFAULT COLLATION name]*
+    RETURN (query | expression)
+
 DROP TABLE [IF EXISTS] name [PURGE]
 DROP VIEW [IF EXISTS] name
 DROP [TEMPORARY] FUNCTION [IF EXISTS] name
@@ -1667,48 +1680,60 @@ DROP SCHEMA|DATABASE [IF EXISTS] name [CASCADE|RESTRICT]
 DROP TEMPORARY VARIABLE|VAR [IF EXISTS] name
 ```
 
-The table name, view name, and DROP object name are multipart names, so the
-identifier-lite parts work. An `IDENTIFIER(expression)` name is accepted as a
+The table name, view name, function name, and DROP object name are multipart
+names, so the identifier-lite parts work. An `IDENTIFIER(expression)` name is accepted as a
 whole name: a string literal splits on dots, and a non-literal expression keeps
 its source text. A temporary view name is unqualified, so a dotted temporary
 view name is rejected. The view flags are `(GLOBAL? TEMPORARY)?`: `GLOBAL`
-requires `TEMPORARY`, and both `TEMPORARY` and `TEMP` are accepted. The view
+requires `TEMPORARY`, and both `TEMPORARY` and `TEMP` are accepted. The function
+flags are `[OR REPLACE] [TEMPORARY]`; a temporary function name is unqualified,
+so a dotted temporary function name is rejected by the same rule as
+`DROP TEMPORARY FUNCTION`. The view
 clauses before `AS` are accepted in any order: `COMMENT`, `WITH SCHEMA`,
 `DEFAULT COLLATION`, and `TBLPROPERTIES`. The table clauses are accepted in the
 order above: **`COMMENT` before `LOCATION`**. The reverse table order is not
 accepted; the grammar's free-order table loop is not implemented.
 
-The AST adds `SqlCreateTable`, `SqlCreateView`, and `SqlDrop` under `SqlDdl`.
+The AST adds `SqlCreateTable`, `SqlCreateView`, `SqlCreateFunction`, and
+`SqlDrop` under `SqlDdl`.
 The table carries the name, flags, columns (`SqlColumnDefinition`), provider,
 comment, location, properties, options, partition fields (`SqlPartitionColumn`
 or `SqlPartitionTransform`), the bucket specification (`SqlBucketSpec` with
 `SqlBucketSort` keys), and the query. The view carries the name, flags, columns
 (`SqlViewColumn`), comment, `schemaMode`, `collation`, `properties`, and query.
+`SqlCreateFunction` carries the name, `OR REPLACE`, `TEMPORARY`,
+`IF NOT EXISTS`, the decoded `AS 'class'` name, the `USING` resources, the SQL
+UDF parameters (`SqlFunctionParameter` with `NOT NULL`, `DEFAULT`, and
+`COMMENT`), the `RETURNS` clause (`SqlFunctionTypeReturn` or
+`SqlFunctionTableReturn`, with `inferred` when the table column list is
+omitted), the routine characteristics (`SqlRoutineCharacteristic`), and the
+`RETURN` body (`SqlFunctionQueryBody` or `SqlFunctionExpressionBody`).
 `SqlDrop` carries the object kind, name, `IF EXISTS`, `PURGE`, `TEMPORARY`, and
 the `CASCADE`/`RESTRICT` choice. `SqlParsed.ddl` carries the DDL AST;
 `SqlParsed.ast` stays the query AST. The document parser tries the DDL subset
 first and then the query, so a query statement keeps its path and AST.
 
-Subset size: **1,737** of the 2,075 labelled DDL statements (2,079 minus the 4
-config-variant schema-binding statements). The 1,651 `CREATE`/`DROP` statements
-are joined by **86 of the 87 query-backed view variants**: 43 `TEMP`/`GLOBAL
-TEMP`, 21 `WITH SCHEMA` (binding, compensation, evolution, type evolution), 19
-`DEFAULT COLLATION`, 2 `TBLPROPERTIES`, and 1 identifier-lite view name. The
-remaining **318** DDL false rejects are 196 `CREATE FUNCTION`, 12 `CREATE
-VIEW`/`CREATE TEMP`, 72 `ALTER`, 26 `CREATE SCHEMA`/`DATABASE`, and 12 `CREATE
-TABLE` statements. The 12 view rejects are the 10 datasource temporary views
-(`CREATE TEMPORARY VIEW name USING provider [OPTIONS ...]`) and 2 query
+Subset size: **1,933** of the 2,075 labelled DDL statements (2,079 minus the 4
+config-variant schema-binding statements). The 1,737 earlier `CREATE`/`DROP`
+statements are joined by **196 `CREATE FUNCTION` statements**: 6 `AS 'class'`
+and 190 SQL UDFs. The SQL UDFs carry the plain scalar form, `RETURNS TABLE`
+(with and without a column list), 15 statements with `DEFAULT` parameters, 4
+parameter comments, routine characteristics (16 `CONTAINS SQL`, 2
+`READS SQL DATA`), and identifier-lite parameter names. The remaining **122** DDL false rejects are 12
+`CREATE VIEW`/`CREATE TEMP`, 72 `ALTER`, 26 `CREATE SCHEMA`/`DATABASE`, and 12
+`CREATE TABLE` statements. The 12 view rejects are the 10 datasource temporary
+views (`CREATE TEMPORARY VIEW name USING provider [OPTIONS ...]`) and 2 query
 blockers: `datetime-formatting.sql:0` (a timestamp literal in the query) and
 `identifier-clause.sql:107` (an inline table with `AS (column)` and no table
 alias, a query grammar gap). The DDL class has 0 false accepts and keeps all 20
-Spark DDL rejects. Deltas: DDL true accepts 1,651 -> 1,737; overall true accepts
-14,096 -> 14,182 and false rejects 2,176 -> 2,090; DDL parity 80.57% -> 84.67%,
-overall parity 86.85% -> 87.36%. The query class is unchanged.
+Spark DDL rejects. Deltas: DDL true accepts 1,737 -> 1,933; overall true accepts
+14,182 -> 14,378 and false rejects 2,090 -> 1,894; DDL parity 84.67% -> 94.12%,
+overall parity 87.36% -> 88.55%. The query class is unchanged.
 
 ## False rejects
 
-The parser rejects 2,090 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 318 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The DML, SET,
+The parser rejects 1,894 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 122 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The DML, SET,
 DESCRIBE, and other classes are not implemented; the DDL class is implemented
 for the 878-statement foundation and rejects the rest. The SELECT causes are the
 distance to the query-class gate:
@@ -1718,9 +1743,8 @@ distance to the query-class gate:
 | other | 1 | `identifier-clause.sql:1` (hivevar template) |
 | total | 1 | |
 
-The 318 DDL false rejects are 196 `CREATE FUNCTION`, 12 `CREATE VIEW`/`CREATE
-TEMP`, 72 `ALTER`, 26 `CREATE SCHEMA`/`DATABASE`, and 12 `CREATE TABLE`
-statements. A statement can carry several gaps; the causes are the first partial cause from
+The 122 DDL false rejects are 12 `CREATE VIEW`/`CREATE TEMP`, 72 `ALTER`,
+26 `CREATE SCHEMA`/`DATABASE`, and 12 `CREATE TABLE` statements. A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. The 2 WITH false rejects are the two multi-INSERT DML bodies outside
 the CTE query grammar. The `TRANSFORM ... USING` body, the FROM-first main
@@ -1806,26 +1830,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 127 |
+| Tested | 138 |
 | Implemented, untested | 2 |
-| Partial | 17 |
-| Missing | 138 |
+| Partial | 18 |
+| Missing | 126 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
 | select | 146 | 106 | 1 | 13 | 26 | 73.29% |
 | with | 20 | 12 | 0 | 4 | 4 | 60.00% |
-| ddl | 200 | 114 | 1 | 14 | 71 | 57.50% |
+| ddl | 200 | 125 | 1 | 15 | 59 | 63.00% |
 | dml | 164 | 107 | 1 | 13 | 43 | 65.85% |
 | set | 146 | 106 | 1 | 13 | 26 | 73.29% |
 | describe | 150 | 106 | 1 | 14 | 29 | 71.33% |
-| other | 250 | 119 | 2 | 17 | 112 | 48.40% |
+| other | 250 | 130 | 2 | 18 | 100 | 52.80% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 27 missing rules, mostly hints and the expression
-forms listed under the false rejects. The DDL row has 71 missing rules; DML 43;
-other 112.
+forms listed under the false rejects. The DDL row has 59 missing rules; DML 43;
+other 100.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -1838,7 +1862,11 @@ tested after adding select-item alias lists, and increment 23 moved
 increment 28 moved `shiftOperator` from missing to 3 of 3 tested, and increment
 29 moved `functionTableSubqueryArgument`, `tableArgumentPartitioning`, and
 `functionTableArgument` to tested, and increment 30 moved `ctes` and
-`namedQuery` from missing to tested. The hand
+`namedQuery` from missing to tested, and increment 50 moved `resource`,
+`defaultExpression`, `colDefinitionList`, `colDefinition`,
+`colDefinitionOption` (3 of 5, partial), `routineCharacteristics`,
+`routineLanguage`, `specificName`, `deterministic`, `sqlDataAccess`,
+`nullCall`, and `rightsClause` to tested or partial. The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
 and `strictIdentifier` is 4 of 5. `primaryExpression` is 24 of 30,
@@ -2148,8 +2176,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 333 |
-| Implemented, untested | 146 |
+| Tested | 339 |
+| Implemented, untested | 140 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -2187,28 +2215,30 @@ lowercase-suffix test source contains `FLOAT(1.23)`. Increment 46 moved
 47 moved `BUCKETS`, `CLUSTERED`, and `PARTITIONED` for the same reason.
 Increment 48 moved `CASCADE`, `DATABASE`, `GLOBAL`, `PURGE`, `RESTRICT`, and
 `VARIABLE` from the DROP tests and corpus. Increment 49 moved `BINDING`,
-`COMPENSATION`, and `EVOLUTION` from the view tests and corpus. The missing list
+`COMPENSATION`, and `EVOLUTION` from the view tests and corpus. Increment 50
+moved `CALLED`, `DEFINER`, `INVOKER`, `LANGUAGE`, `READS`, and `RETURNS` from
+the function tests and corpus. The missing list
 is
 corrected to `QUESTION`;
 increment 28 had already moved the three shift tokens to tested.
 
-**tested** (333)
+**tested** (339)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
 ASC, ASTERISK, AT, BANG, BETWEEN, BERNOULLI, BINARY, BINARY_HEX, BINDING, BOOLEAN, BOTH, BUCKET, BUCKETS, BY, BYTE, CACHE,
-CALL, CASCADE, CASE, CAST, CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLOSE, CLUSTER, CLUSTERED, COLLATE,
+CALL, CALLED, CASCADE, CASE, CAST, CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLOSE, CLUSTER, CLUSTERED, COLLATE,
 COLLATION, COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION, COMPUTE, CONCAT_PIPE,
 CONDITION, CONTAINS, CONTINUE, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATE, CURRENT_TIME,
 CURRENT_TIMESTAMP, DATA, DATABASE, DATE,
-DATEADD, DAY, DAYS, DEC, DECIMAL, DEFAULT, DEFINED, DELIMITED, DELETE, DESC, DESCRIBE, DETERMINISTIC,
+DATEADD, DAY, DAYS, DEC, DECIMAL, DEFAULT, DEFINED, DEFINER, DELIMITED, DELETE, DESC, DESCRIBE, DETERMINISTIC,
 DIRECTORY, DISTANCE,
 DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION,
 EXACT, EXCEPT, EXCLUDE, EXISTS, EXIT, EXTEND, EXTENDED, EXTRACT, FALSE, FAT_ARROW,
 FIELDS, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FORMAT, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY,
 GEOMETRY, GLOBAL, GROUP, GROUPING, GT, HAT, HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE,
-ILIKE, IMPORT, IN, INCLUDE, INCREMENT, INDEX, INDEXES, INNER, INPUT, INSENSITIVE,
-INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, IS, ITEMS, JOIN, JSON, KEY, KEYS, LAST,
+ILIKE, IMPORT, IN, INCLUDE, INCREMENT, INDEX, INDEXES, INNER, INPUT, INSENSITIVE, INVOKER,
+INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, IS, ITEMS, JOIN, JSON, KEY, KEYS, LAST, LANGUAGE,
 LATERAL, LEADING, LEAVE, LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST,
 LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND,
 MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, NAME, NATURAL, NEAREST,
@@ -2216,9 +2246,9 @@ NEQ,
 NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN,
 OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, PARTITION, PARTITIONED, PATH,
 PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION, PRECEDING, PRIMARY, PROPERTIES, PURGE,
-QUALIFY, QUARTER, QUERY, RANGE, READ, RECOVER,
+QUALIFY, QUARTER, QUERY, RANGE, READ, READS, RECOVER,
 RECORDREADER, RECORDWRITER, RECURSION, RECURSIVE, REDUCE, REPEATABLE,
-REFERENCES, REPEAT, REPLACE, RESPECT, RESTRICT, RETURN, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
+REFERENCES, REPEAT, REPLACE, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP,
 ROW, ROWS, SCHEMA, SECOND, SECONDS, SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES,
 SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHOW, SINGLE, SLASH,
 SIMILARITY, SOME, SORT, SORTED,
@@ -2293,19 +2323,19 @@ check passes.
 |---|---|---|---|
 | SELECT parity | 100%, zero false accepts and rejects | 99.99%, 0 false accepts, 1 false reject | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
-| DDL parity | 100%, zero false accepts and rejects | 84.67%, 0 false accepts, 318 false rejects | FAIL |
+| DDL parity | 100%, zero false accepts and rejects | 94.12%, 0 false accepts, 122 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
 | Other parity | 100%, zero false accepts and rejects | 8.17%, 0 false accepts, 461 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 71.92% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 53.00% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 64.02% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 71.92% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 70.00% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 43.20% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 63.00% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 65.85% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 73.29% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 71.33% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 52.80% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -2348,9 +2378,9 @@ cases are the fourth check. The full language is the finish line.
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,075 labelled statements (2,079 minus 4 config-variant
    view-schema statements), 2,055 accepted, 20 rejected. The subset accepts
-   1,737 and rejects all 20 Spark rejects; 318 accepted statements remain outside
-   the subset (196 `CREATE FUNCTION`, 12 `CREATE VIEW`/`CREATE TEMP`, 72
-   `ALTER`, 26 `CREATE SCHEMA`/`DATABASE`, and 12 `CREATE TABLE`).
+   1,933 and rejects all 20 Spark rejects; 122 accepted statements remain outside
+   the subset (12 `CREATE VIEW`/`CREATE TEMP`, 72 `ALTER`, 26
+   `CREATE SCHEMA`/`DATABASE`, and 12 `CREATE TABLE`).
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
 4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
 
@@ -2403,8 +2433,8 @@ organization.
 
 Not implemented:
 
-- The rest of DDL (196 `CREATE FUNCTION`, 12 `CREATE VIEW`/`CREATE TEMP`, 72
-  `ALTER`, 26 `CREATE SCHEMA`/`DATABASE`, and 12 `CREATE TABLE`), DML, `SET`,
+- The rest of DDL (12 `CREATE VIEW`/`CREATE TEMP`, 72 `ALTER`, 26
+  `CREATE SCHEMA`/`DATABASE`, and 12 `CREATE TABLE`), DML, `SET`,
   `DESCRIBE`/`SHOW`, and all other commands. The 12 views are the 10 datasource
   temporary views and 2 query-blocked views.
 - Hive variable substitution (`SET hivevar:name = value` then `${name}`). The
@@ -2422,8 +2452,8 @@ Not implemented:
 - `select v:*`; the colon path itself is in scope.
 - DDL `CREATE FUNCTION ... RETURN <lambda>` and a named `TABLE(...)`
   table-function argument (`functionTableReferenceArgument`).
-- DDL collation (`DEFAULT COLLATION`, `CREATE TABLE`/`VIEW ... COLLATE`, and
-  `ALTER ... COLLATE`).
+- DDL collation in `CREATE TABLE ... COLLATE` and `ALTER ... COLLATE`; the
+  view `DEFAULT COLLATION` and the routine characteristic are implemented.
 - Pipe right sides that need a CTE, and the pipe result clauses combined with
   `LIMIT` or `OFFSET` in the same pipe. A pipe right side that is itself a
   FROM statement is invalid syntax, not a gap.
@@ -3300,6 +3330,29 @@ tested, 2 implemented, 17 partial, 138 missing, and 1 out-of-scope;
 `COMPENSATION`, and `EVOLUTION` to tested, so it is 333 tested and 146
 implemented. No query or earlier DDL AST changed. The statement SHA-256 did not
 change. False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS.
+
+Increment 50 added the `CREATE FUNCTION` family: the `AS 'class'` form with
+`USING` resources, and the SQL UDF form with parameters (`NOT NULL`, `DEFAULT`,
+`COMMENT`), `RETURNS dataType` or `RETURNS TABLE [(colTypeList)]`, the eight
+routine characteristics, and a `RETURN` query or expression. `SqlCreateFunction`
+carries the name, `OR REPLACE`, `TEMPORARY`, `IF NOT EXISTS`, the class name,
+resources, parameters, return clause, characteristics, and body. A dotted
+temporary function name rejects. All 196 `CREATE FUNCTION` false rejects parse:
+6 `AS 'class'` and 190 SQL UDFs, including 5 `RETURNS TABLE` statements with no
+column list (the schema is inferred). DDL true accepts moved from 1,737 to 1,933
+and false rejects from 318 to 122; overall true accepts 14,182 -> 14,378 and
+false rejects 2,090 -> 1,894. DDL parity is 94.12% and overall parity 88.55%.
+The 9 new corpus files cover the function sub-forms; they bring the corpus to
+570 files and 133 upstream sources. The parser matrix is 138 tested, 2
+implemented, 18 partial, 126 missing, and 1 out-of-scope; `resource`,
+`defaultExpression`, `colDefinitionList`, `colDefinition`,
+`routineCharacteristics`, `routineLanguage`, `specificName`, `deterministic`,
+`sqlDataAccess`, `nullCall`, and `rightsClause` moved to tested, and
+`colDefinitionOption` moved to 3 of 5 partial. The lexer moved `CALLED`,
+`DEFINER`, `INVOKER`, `LANGUAGE`, `READS`, and `RETURNS` to tested, so it is 339
+tested and 140 implemented. No query or earlier DDL AST changed. The statement
+SHA-256 did not change. False accepts remain 0. The gate has 21 FAIL check rows
+and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

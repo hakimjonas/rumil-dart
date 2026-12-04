@@ -2186,6 +2186,234 @@ sealed class SqlDdl {
   const SqlDdl();
 }
 
+/// `CREATE [OR REPLACE] [TEMPORARY] FUNCTION ...`, either the
+/// `AS 'class'` form or the SQL UDF form.
+final class SqlCreateFunction extends SqlDdl {
+  /// The decoded function name.
+  final SqlName name;
+
+  /// Whether `OR REPLACE` was written.
+  final bool orReplace;
+
+  /// Whether `TEMPORARY` (or `TEMP`) was written.
+  final bool temporary;
+
+  /// Whether `IF NOT EXISTS` was written.
+  final bool ifNotExists;
+
+  /// The decoded `AS 'class'` class name, or null for a SQL UDF.
+  final String? className;
+
+  /// The `USING resource` entries, in source order.
+  final List<SqlFunctionResource> resources;
+
+  /// The SQL UDF parameters, in source order.
+  final List<SqlFunctionParameter> parameters;
+
+  /// The `RETURNS` clause, or null when it was omitted.
+  final SqlFunctionReturn? returns;
+
+  /// The routine characteristics, in source order.
+  final List<SqlRoutineCharacteristic> characteristics;
+
+  /// The `RETURN` body, or null for the `AS 'class'` form.
+  final SqlFunctionBody? body;
+
+  /// Creates a `CREATE FUNCTION` statement.
+  const SqlCreateFunction(
+    this.name, {
+    this.orReplace = false,
+    this.temporary = false,
+    this.ifNotExists = false,
+    this.className,
+    this.resources = const [],
+    this.parameters = const [],
+    this.returns,
+    this.characteristics = const [],
+    this.body,
+  });
+
+  @override
+  String toString() =>
+      'SqlCreateFunction(${name.joined}, orReplace: $orReplace, '
+      'temporary: $temporary, ifNotExists: $ifNotExists, '
+      'className: $className, resources: $resources, '
+      'parameters: $parameters, returns: $returns, '
+      'characteristics: $characteristics, body: $body)';
+}
+
+/// One `USING resource` entry: a kind and a path string.
+final class SqlFunctionResource {
+  /// The resource kind, decoded.
+  final String kind;
+
+  /// The decoded path.
+  final String path;
+
+  /// Creates a function resource.
+  const SqlFunctionResource(this.kind, this.path);
+
+  @override
+  String toString() => 'SqlFunctionResource($kind, $path)';
+}
+
+/// One SQL UDF parameter.
+final class SqlFunctionParameter {
+  /// The decoded parameter name.
+  final String name;
+
+  /// The parameter type.
+  final SqlType type;
+
+  /// Whether `NOT NULL` was written.
+  final bool notNull;
+
+  /// The `DEFAULT` expression, or null.
+  final SqlExpression? defaultExpression;
+
+  /// The decoded `COMMENT`, or null.
+  final String? comment;
+
+  /// Creates a function parameter.
+  const SqlFunctionParameter(
+    this.name,
+    this.type, {
+    this.notNull = false,
+    this.defaultExpression,
+    this.comment,
+  });
+
+  @override
+  String toString() =>
+      'SqlFunctionParameter($name, $type, notNull: $notNull, '
+      'default: $defaultExpression, comment: $comment)';
+}
+
+/// The `RETURNS` clause of a SQL UDF.
+sealed class SqlFunctionReturn {
+  /// Allows subclass construction.
+  const SqlFunctionReturn();
+}
+
+/// `RETURNS type`.
+final class SqlFunctionTypeReturn extends SqlFunctionReturn {
+  /// The return type.
+  final SqlType type;
+
+  /// Creates a scalar return type.
+  const SqlFunctionTypeReturn(this.type);
+
+  @override
+  String toString() => 'SqlFunctionTypeReturn($type)';
+}
+
+/// `RETURNS TABLE (...)`.
+final class SqlFunctionTableReturn extends SqlFunctionReturn {
+  /// The table columns.
+  final List<SqlColumnDefinition> columns;
+
+  /// Whether the column list was omitted and the schema is inferred from the
+  /// `RETURN` query.
+  final bool inferred;
+
+  /// Creates a table return type.
+  const SqlFunctionTableReturn(this.columns, {this.inferred = false});
+
+  @override
+  String toString() => 'SqlFunctionTableReturn($columns, inferred: $inferred)';
+}
+
+/// The `RETURN` body of a SQL UDF.
+sealed class SqlFunctionBody {
+  /// Allows subclass construction.
+  const SqlFunctionBody();
+}
+
+/// `RETURN query`.
+final class SqlFunctionQueryBody extends SqlFunctionBody {
+  /// The query body.
+  final SqlQuery query;
+
+  /// Creates a query body.
+  const SqlFunctionQueryBody(this.query);
+
+  @override
+  String toString() => 'SqlFunctionQueryBody($query)';
+}
+
+/// `RETURN expression`.
+final class SqlFunctionExpressionBody extends SqlFunctionBody {
+  /// The expression body.
+  final SqlExpression expression;
+
+  /// Creates an expression body.
+  const SqlFunctionExpressionBody(this.expression);
+
+  @override
+  String toString() => 'SqlFunctionExpressionBody($expression)';
+}
+
+/// The kind of a routine characteristic.
+enum SqlRoutineCharacteristicKind {
+  /// `LANGUAGE ...`.
+  language,
+
+  /// `SPECIFIC name`.
+  specific,
+
+  /// `DETERMINISTIC`.
+  deterministic,
+
+  /// `NOT DETERMINISTIC`.
+  notDeterministic,
+
+  /// `NO SQL`.
+  noSql,
+
+  /// `CONTAINS SQL`.
+  containsSql,
+
+  /// `READS SQL DATA`.
+  readsSqlData,
+
+  /// `MODIFIES SQL DATA`.
+  modifiesSqlData,
+
+  /// `RETURNS NULL ON NULL INPUT`.
+  returnsNullOnNullInput,
+
+  /// `CALLED ON NULL INPUT`.
+  calledOnNullInput,
+
+  /// `COMMENT '...'`.
+  comment,
+
+  /// `SQL SECURITY INVOKER`.
+  securityInvoker,
+
+  /// `SQL SECURITY DEFINER`.
+  securityDefiner,
+
+  /// `DEFAULT COLLATION name`.
+  collation,
+}
+
+/// One routine characteristic.
+final class SqlRoutineCharacteristic {
+  /// The characteristic kind.
+  final SqlRoutineCharacteristicKind kind;
+
+  /// The language, specific name, comment, or collation, when the kind has one.
+  final String? value;
+
+  /// Creates a routine characteristic.
+  const SqlRoutineCharacteristic(this.kind, [this.value]);
+
+  @override
+  String toString() =>
+      'SqlRoutineCharacteristic(${kind.name}${value == null ? '' : ', $value'})';
+}
+
 /// The object kind of a `DROP` statement.
 enum SqlDropKind {
   /// `DROP TABLE`.

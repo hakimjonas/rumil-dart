@@ -57,7 +57,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/having-and-order-by-recursive-type-name-resolution.sql` | `dereference-subscript.sql`, `subscript-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `complex-array-function.sql`, `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql`, `row-constructor-lambda.sql` |
-| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `drop-function-temporary.sql`, `drop-table-identifier.sql`, `view-identifier-name.sql`, `identifier-lite-alias.sql`, `identifier-lite-table-function.sql`, `identifier-qualified-bare.sql`, `identifier-qualified-literal.sql`, `inline-table-identifier-alias.sql`, `inline-table-identifier-function-backtick.sql`, `inline-table-identifier-function.sql`, `inline-table-identifier-int.sql`, `inline-table-identifier-multipart.sql`, `inline-table-identifier-using.sql`, `lateral-view-identifier-outer.sql`, `lateral-view-identifier.sql`, `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
+| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `drop-function-temporary.sql`, `drop-table-identifier.sql`, `function-table.sql`, `view-identifier-name.sql`, `identifier-lite-alias.sql`, `identifier-lite-table-function.sql`, `identifier-qualified-bare.sql`, `identifier-qualified-literal.sql`, `inline-table-identifier-alias.sql`, `inline-table-identifier-function-backtick.sql`, `inline-table-identifier-function.sql`, `inline-table-identifier-int.sql`, `inline-table-identifier-multipart.sql`, `inline-table-identifier-using.sql`, `lateral-view-identifier-outer.sql`, `lateral-view-identifier.sql`, `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-all.sql` | `ilike-all.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-any.sql` | `ilike-any.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike.sql` | `ilike-escape.sql`, `ilike-plain.sql` |
@@ -105,9 +105,10 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/show-tables.sql` | `ddl-partitioned-basic.sql` |
 | `core/src/test/resources/sql-tests/inputs/show-tblproperties.sql` | `view-tblproperties.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-compatibility-functions.sql` | `lowercase-suffix-ifnull.sql`, `lowercase-suffix-nullif.sql`, `lowercase-suffix-nvl.sql`, `lowercase-suffix-nvl2.sql` |
+| `core/src/test/resources/sql-tests/inputs/sql-path.sql` | `function-dotted-name.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-session-variables.sql` | `drop-var.sql` |
-| `core/src/test/resources/sql-tests/inputs/sql-udf-name-precedence.sql` | `drop-variable.sql` |
-| `core/src/test/resources/sql-tests/inputs/sql-udf.sql` | `drop-function-if-exists.sql`, `lateral-view-udf-generator.sql` |
+| `core/src/test/resources/sql-tests/inputs/sql-udf-name-precedence.sql` | `drop-variable.sql`, `function-temporary.sql` |
+| `core/src/test/resources/sql-tests/inputs/sql-udf.sql` | `drop-function-if-exists.sql`, `function-contains-sql.sql`, `function-default.sql`, `function-reads-sql-data.sql`, `function-scalar.sql`, `function-table-inferred.sql`, `lateral-view-udf-generator.sql` |
 | `core/src/test/resources/sql-tests/inputs/st-functions.sql` | `complex-geography-any.sql`, `complex-geography-srid.sql`, `complex-geometry-any.sql`, `complex-geometry-srid.sql` |
 | `core/src/test/resources/sql-tests/inputs/struct.sql` | `struct-aliases.sql`, `struct-append-column.sql`, `struct-dereference-alias.sql`, `struct-lca-from-group-by.sql`, `struct-lca-from.sql`, `struct-lca-group-by.sql`, `struct-lca.sql`, `struct-max-group-by.sql`, `struct-prepend-column.sql` |
 | `core/src/test/resources/sql-tests/inputs/string-functions.sql` | `binary-literal-nested.sql`, `position-function.sql`, `substr-from-5.sql`, `substr-from-for.sql`, `substr-from-negative.sql`, `substring-from-5.sql`, `substring-from-for-1.sql`, `substring-from-negative.sql`, `trim-both-x-short.sql`, `trim-both-xyz.sql`, `trim-leading-xy.sql`, `trim-leading-xyz-both.sql`, `trim-leading-xyz.sql`, `trim-trailing-xy.sql`, `trim-trailing-xyz-both.sql`, `trim-trailing-xyz.sql` |
@@ -133,6 +134,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/mapZipWith.sql` | `map-zip-with-three-params.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/stringCastAndExpressions.sql` | `complex-cast-array.sql`, `complex-cast-map.sql`, `complex-cast-struct.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/windowFrameCoercion.sql` | `window-type-coercion.sql` |
+| `core/src/test/resources/sql-tests/inputs/udaf/udaf.sql` | `function-class.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/postgreSQL/udf-aggregates_part2.sql` | `lateral-view-udf-aggregate.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/postgreSQL/udf-case.sql` | `simple-case-udf-divide.sql`, `simple-case-udf-nested.sql`, `simple-case-udf-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/udf/udf-count.sql` | `count-multi-expression-udf-distinct.sql`, `count-multi-expression-udf.sql` |

@@ -183,6 +183,27 @@ enum SqlSyn {
   /// `TBLPROPERTIES (...)`.
   tblProperties,
 
+  /// `CREATE [OR REPLACE] [TEMPORARY] FUNCTION ...`.
+  createFunction,
+
+  /// One SQL UDF parameter.
+  functionParameter,
+
+  /// One `NOT NULL`, `DEFAULT expr`, or `COMMENT '...'` parameter option.
+  functionParameterOption,
+
+  /// The `RETURNS ...` clause of a SQL UDF.
+  functionReturns,
+
+  /// `RETURNS TABLE (...)`.
+  functionTableReturns,
+
+  /// One routine characteristic (`LANGUAGE`, `DETERMINISTIC`, ...).
+  routineCharacteristic,
+
+  /// One `USING resource` entry on the `AS 'class'` form.
+  functionResource,
+
   /// `OPTIONS (...)` on a `CREATE TABLE`.
   optionsClause,
 

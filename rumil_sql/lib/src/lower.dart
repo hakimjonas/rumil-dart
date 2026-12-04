@@ -108,7 +108,8 @@ SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
     final kind = syntaxKindOf(child);
     if (kind == SqlSyn.createTable ||
         kind == SqlSyn.createView ||
-        kind == SqlSyn.drop) {
+        kind == SqlSyn.drop ||
+        kind == SqlSyn.createFunction) {
       return lowerDdl(child, dialect);
     }
   }
@@ -124,6 +125,8 @@ SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
       return _lowerCreateView(node, dialect);
     case SqlSyn.drop:
       return _lowerDrop(node, dialect);
+    case SqlSyn.createFunction:
+      return _lowerCreateFunction(node, dialect);
     default:
       return null;
   }
@@ -247,6 +250,224 @@ SqlBucketSpec? _lowerBucketSpec(SqlGreen node) {
   final buckets = bucketsText == null ? null : int.tryParse(bucketsText);
   if (buckets == null) return null;
   return SqlBucketSpec(columns, sortedBy: sortedBy, buckets: buckets);
+}
+
+SqlCreateFunction? _lowerCreateFunction(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final liteNode = firstOfKind(children, SqlSyn.identifierLiteName);
+  final name =
+      nameNode != null
+          ? _lowerName(nameNode)
+          : liteNode != null
+          ? _lowerIdentifierLiteNameNode(liteNode, dialect)
+          : null;
+  if (name == null) return null;
+  final classNameRaw = firstTextOfKind(children, SqlTok.string);
+  final className =
+      classNameRaw == null ? null : decodeStringLiteral(classNameRaw);
+  final resources = <SqlFunctionResource>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.functionResource) continue;
+    final resourceChildren = childrenOf(child);
+    final kindRaw = firstTextOfKind(resourceChildren, SqlTok.identifier);
+    final pathRaw = firstTextOfKind(resourceChildren, SqlTok.string);
+    if (kindRaw == null || pathRaw == null) return null;
+    resources.add(
+      SqlFunctionResource(
+        decodeIdentifier(kindRaw),
+        decodeStringLiteral(pathRaw),
+      ),
+    );
+  }
+  final parameters = <SqlFunctionParameter>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.functionParameter) continue;
+    final parameter = _lowerFunctionParameter(child, dialect);
+    if (parameter == null) return null;
+    parameters.add(parameter);
+  }
+  final returnsNode = firstOfKind(children, SqlSyn.functionReturns);
+  final returns =
+      returnsNode == null ? null : _lowerFunctionReturns(returnsNode, dialect);
+  if (returnsNode != null && returns == null) return null;
+  final characteristics = <SqlRoutineCharacteristic>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.routineCharacteristic) continue;
+    final characteristic = _lowerRoutineCharacteristic(child);
+    if (characteristic == null) return null;
+    characteristics.add(characteristic);
+  }
+  final returnIndex = children.indexWhere(
+    (child) => isKeyword(child, 'return'),
+  );
+  SqlFunctionBody? body;
+  if (returnIndex >= 0 && returnIndex + 1 < children.length) {
+    final bodyNode = children[returnIndex + 1];
+    if (syntaxKindOf(bodyNode) == SqlSyn.query) {
+      final query = lowerQuery(bodyNode, dialect);
+      if (query == null) return null;
+      body = SqlFunctionQueryBody(query);
+    } else {
+      final expression = lowerExpression(bodyNode, dialect);
+      if (expression == null) return null;
+      body = SqlFunctionExpressionBody(expression);
+    }
+  }
+  if (className == null && body == null) return null;
+  return SqlCreateFunction(
+    name,
+    orReplace: hasKeyword(children, 'or') && hasKeyword(children, 'replace'),
+    temporary:
+        hasKeyword(children, 'temporary') || hasKeyword(children, 'temp'),
+    ifNotExists: hasKeyword(children, 'if'),
+    className: className,
+    resources: resources,
+    parameters: parameters,
+    returns: returns,
+    characteristics: characteristics,
+    body: body,
+  );
+}
+
+SqlFunctionParameter? _lowerFunctionParameter(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.identifierName);
+  final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  final typeNode = firstOfKind(children, SqlSyn.typeName);
+  final type = typeNode == null ? null : _lowerType(typeNode);
+  if (name == null || type == null) return null;
+  var notNull = false;
+  SqlExpression? defaultExpression;
+  String? comment;
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.functionParameterOption) continue;
+    final optionChildren = childrenOf(child);
+    if (hasKeyword(optionChildren, 'not')) notNull = true;
+    if (hasKeyword(optionChildren, 'default')) {
+      defaultExpression = _lowerFirstExpression(optionChildren, dialect);
+      if (defaultExpression == null) return null;
+    }
+    if (hasKeyword(optionChildren, 'comment')) {
+      final raw = firstTextOfKind(optionChildren, SqlTok.string);
+      if (raw == null) return null;
+      comment = decodeStringLiteral(raw);
+    }
+  }
+  return SqlFunctionParameter(
+    name,
+    type,
+    notNull: notNull,
+    defaultExpression: defaultExpression,
+    comment: comment,
+  );
+}
+
+SqlFunctionReturn? _lowerFunctionReturns(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final tableNode = firstOfKind(children, SqlSyn.functionTableReturns);
+  if (tableNode != null) {
+    final columnsNode = firstOfKind(childrenOf(tableNode), SqlSyn.colTypeList);
+    final columns = <SqlColumnDefinition>[];
+    if (columnsNode != null) {
+      for (final child in childrenOf(columnsNode)) {
+        if (syntaxKindOf(child) != SqlSyn.colType) continue;
+        final column = _lowerTableColumn(child);
+        if (column == null) return null;
+        columns.add(column);
+      }
+    }
+    return SqlFunctionTableReturn(columns, inferred: columnsNode == null);
+  }
+  final typeNode = firstOfKind(children, SqlSyn.typeName);
+  final type = typeNode == null ? null : _lowerType(typeNode);
+  return type == null ? null : SqlFunctionTypeReturn(type);
+}
+
+SqlRoutineCharacteristic? _lowerRoutineCharacteristic(SqlGreen node) {
+  final children = childrenOf(node);
+  final stringRaw = firstTextOfKind(children, SqlTok.string);
+  if (hasKeyword(children, 'language')) {
+    return SqlRoutineCharacteristic(
+      SqlRoutineCharacteristicKind.language,
+      hasKeyword(children, 'sql') ? 'SQL' : 'IDENTIFIER',
+    );
+  }
+  if (hasKeyword(children, 'specific')) {
+    final nameNode = firstOfKind(children, SqlSyn.identifierName);
+    final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+    return name == null
+        ? null
+        : SqlRoutineCharacteristic(SqlRoutineCharacteristicKind.specific, name);
+  }
+  if (hasKeyword(children, 'deterministic')) {
+    return SqlRoutineCharacteristic(
+      hasKeyword(children, 'not')
+          ? SqlRoutineCharacteristicKind.notDeterministic
+          : SqlRoutineCharacteristicKind.deterministic,
+    );
+  }
+  if (hasKeyword(children, 'contains')) {
+    return const SqlRoutineCharacteristic(
+      SqlRoutineCharacteristicKind.containsSql,
+    );
+  }
+  if (hasKeyword(children, 'reads')) {
+    return const SqlRoutineCharacteristic(
+      SqlRoutineCharacteristicKind.readsSqlData,
+    );
+  }
+  if (hasKeyword(children, 'modifies')) {
+    return const SqlRoutineCharacteristic(
+      SqlRoutineCharacteristicKind.modifiesSqlData,
+    );
+  }
+  if (hasKeyword(children, 'no')) {
+    return const SqlRoutineCharacteristic(SqlRoutineCharacteristicKind.noSql);
+  }
+  if (hasKeyword(children, 'called')) {
+    return const SqlRoutineCharacteristic(
+      SqlRoutineCharacteristicKind.calledOnNullInput,
+    );
+  }
+  if (hasKeyword(children, 'returns')) {
+    return const SqlRoutineCharacteristic(
+      SqlRoutineCharacteristicKind.returnsNullOnNullInput,
+    );
+  }
+  if (hasKeyword(children, 'security')) {
+    return SqlRoutineCharacteristic(
+      hasKeyword(children, 'invoker')
+          ? SqlRoutineCharacteristicKind.securityInvoker
+          : SqlRoutineCharacteristicKind.securityDefiner,
+    );
+  }
+  if (hasKeyword(children, 'comment')) {
+    return stringRaw == null
+        ? null
+        : SqlRoutineCharacteristic(
+          SqlRoutineCharacteristicKind.comment,
+          decodeStringLiteral(stringRaw),
+        );
+  }
+  final collationNode = firstOfKind(children, SqlSyn.collationSpec);
+  if (collationNode != null) {
+    final nameNode = firstOfKind(
+      childrenOf(collationNode),
+      SqlSyn.identifierName,
+    );
+    final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+    return name == null
+        ? null
+        : SqlRoutineCharacteristic(
+          SqlRoutineCharacteristicKind.collation,
+          name,
+        );
+  }
+  return null;
 }
 
 SqlDrop? _lowerDrop(SqlGreen node, SqlDialect dialect) {

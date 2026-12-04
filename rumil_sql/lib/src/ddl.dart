@@ -23,7 +23,7 @@ final class SqlDdlGrammar {
   ///
   /// Both forms share the query and type parsers of [grammar].
   late final SqlGreenParser statement = sqlNode(SqlSyn.ddl, [
-    singlePart(createTable | createView | drop),
+    singlePart(createTable | createView | drop | createFunction),
   ]);
 
   /// `CREATE TABLE [IF NOT EXISTS] name [(columns)] [USING provider]
@@ -159,6 +159,182 @@ final class SqlDdlGrammar {
     singlePart(grammar.propertyListParser),
   ]);
 
+  /// `CREATE [OR REPLACE] [TEMPORARY] FUNCTION ...`, either the `AS 'class'`
+  /// form or the SQL UDF form.
+  late final SqlGreenParser createFunction = _functionClass | _functionUdf;
+
+  List<Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>>> get _functionHead =>
+      [
+        singlePart(_keyword('create')),
+        optionalListPart(
+          greenSeq([
+            singlePart(_keyword('or')),
+            singlePart(_keyword('replace')),
+          ]),
+        ),
+        optionalPart(_temporary),
+        singlePart(_keyword('function')),
+        optionalListPart(_ifNotExists),
+        singlePart(_objectName),
+      ];
+
+  late final SqlGreenParser _functionClass = sqlNode(SqlSyn.createFunction, [
+    ..._functionHead,
+    singlePart(_keyword('as')),
+    singlePart(stringToken()),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('using')),
+        singlePart(_functionResource),
+        manyParts(pairParts(symbolToken(','), _functionResource)),
+      ]),
+    ),
+  ]).flatMap(
+    (green) => _validatedTemporaryName(green, 'temporary function name'),
+  );
+
+  late final SqlGreenParser _functionUdf = sqlNode(SqlSyn.createFunction, [
+    ..._functionHead,
+    singlePart(symbolToken('(')),
+    optionalListPart(_functionParameters),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalPart(_functionReturns),
+    manyParts(singlePart(_routineCharacteristic)),
+    singlePart(_keyword('return')),
+    singlePart(grammar.query | expressions.expression),
+  ]).flatMap(
+    (green) => _validatedTemporaryName(green, 'temporary function name'),
+  );
+
+  late final SqlGreenParser _functionResource = sqlNode(
+    SqlSyn.functionResource,
+    [singlePart(identifierToken()), singlePart(stringToken())],
+  );
+
+  late final SqlGreenListParser _functionParameters = greenSeq([
+    singlePart(_functionParameter),
+    manyParts(pairParts(symbolToken(','), _functionParameter)),
+  ]);
+
+  /// One SQL UDF parameter: `name type` followed by any parameter options.
+  late final SqlGreenParser _functionParameter =
+      sqlNode(SqlSyn.functionParameter, [
+        singlePart(expressions.identifierNameParser),
+        singlePart(expressions.typeNameParser),
+        manyParts(singlePart(_functionParameterOption)),
+      ]);
+
+  late final SqlGreenParser _functionParameterOption =
+      sqlNode(SqlSyn.functionParameterOption, [
+        singlePart(_keyword('not')),
+        singlePart(_keyword('null')),
+      ]) |
+      sqlNode(SqlSyn.functionParameterOption, [
+        singlePart(_keyword('default')),
+        singlePart(expressions.expression),
+      ]) |
+      sqlNode(SqlSyn.functionParameterOption, [
+        singlePart(_keyword('comment')),
+        singlePart(stringToken()),
+      ]);
+
+  /// `RETURNS type` or `RETURNS TABLE (...)`.
+  late final SqlGreenParser _functionReturns = sqlNode(SqlSyn.functionReturns, [
+    singlePart(_keyword('returns')),
+    singlePart(_functionReturnType),
+  ]);
+
+  late final SqlGreenParser _functionReturnType =
+      sqlNode(SqlSyn.functionTableReturns, [
+        singlePart(_keyword('table')),
+        optionalListPart(
+          greenSeq([
+            singlePart(symbolToken('(')),
+            singlePart(expressions.colTypeListParser),
+            singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+          ]),
+        ),
+      ]) |
+      expressions.typeNameParser;
+
+  late final SqlGreenParser _routineCharacteristic =
+      _routineLanguage |
+      _routineSpecific |
+      _routineDeterministic |
+      _routineDataAccess |
+      _routineNullCall |
+      _routineComment |
+      _routineSecurity |
+      sqlNode(SqlSyn.routineCharacteristic, [singlePart(collationSpec)]);
+
+  late final SqlGreenParser _routineLanguage =
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('language')),
+        singlePart(_keyword('sql') | _keyword('identifier')),
+      ]);
+
+  late final SqlGreenParser _routineSpecific =
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('specific')),
+        singlePart(expressions.identifierNameParser),
+      ]);
+
+  late final SqlGreenParser _routineDeterministic =
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('deterministic')),
+      ]) |
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('not')),
+        singlePart(_keyword('deterministic')),
+      ]);
+
+  late final SqlGreenParser _routineDataAccess =
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('no')),
+        singlePart(_keyword('sql')),
+      ]) |
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('contains')),
+        singlePart(_keyword('sql')),
+      ]) |
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('reads')),
+        singlePart(_keyword('sql')),
+        singlePart(_keyword('data')),
+      ]) |
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('modifies')),
+        singlePart(_keyword('sql')),
+        singlePart(_keyword('data')),
+      ]);
+
+  late final SqlGreenParser _routineNullCall =
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('returns')),
+        singlePart(_keyword('null')),
+        singlePart(_keyword('on')),
+        singlePart(_keyword('null')),
+        singlePart(_keyword('input')),
+      ]) |
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('called')),
+        singlePart(_keyword('on')),
+        singlePart(_keyword('null')),
+        singlePart(_keyword('input')),
+      ]);
+
+  late final SqlGreenParser _routineComment = sqlNode(
+    SqlSyn.routineCharacteristic,
+    [singlePart(_keyword('comment')), singlePart(stringToken())],
+  );
+
+  late final SqlGreenParser _routineSecurity =
+      sqlNode(SqlSyn.routineCharacteristic, [
+        singlePart(_keyword('sql')),
+        singlePart(_keyword('security')),
+        singlePart(_keyword('invoker') | _keyword('definer')),
+      ]);
+
   /// `DROP TABLE`, `DROP VIEW`, `DROP [TEMPORARY] FUNCTION`,
   /// `DROP SCHEMA|DATABASE`, or `DROP TEMPORARY VARIABLE|VAR`.
   late final SqlGreenParser drop =
@@ -185,10 +361,15 @@ final class SqlDdlGrammar {
     singlePart(_keyword('function')),
     optionalListPart(_ifExists),
     singlePart(_objectName),
-  ]).flatMap(_validatedDropFunction);
+  ]).flatMap(
+    (green) => _validatedTemporaryName(green, 'temporary function name'),
+  );
 
-  /// A temporary function name is unqualified, so a dotted name is rejected.
-  Parser<ParseError, SqlGreen> _validatedDropFunction(SqlGreen green) {
+  /// A temporary object name is unqualified, so a dotted name is rejected.
+  Parser<ParseError, SqlGreen> _validatedTemporaryName(
+    SqlGreen green,
+    String error,
+  ) {
     final children = _childrenOf(green);
     final temporary = children.any((child) {
       final word = significantText(child)?.toLowerCase();
@@ -199,9 +380,7 @@ final class SqlDdlGrammar {
       if (child is! GreenTree<SqlTok, SqlSyn>) continue;
       if (child.kind == SqlSyn.identifierLiteName &&
           GreenNodeOps.toSource(child).contains('.')) {
-        return failure<ParseError, SqlGreen>(
-          CustomError('temporary function name', Location.zero),
-        );
+        return failure<ParseError, SqlGreen>(CustomError(error, Location.zero));
       }
       if (child.kind == SqlSyn.qualifiedName &&
           child.children
@@ -212,9 +391,7 @@ final class SqlDdlGrammar {
                   )
                   .length >
               1) {
-        return failure<ParseError, SqlGreen>(
-          CustomError('temporary function name', Location.zero),
-        );
+        return failure<ParseError, SqlGreen>(CustomError(error, Location.zero));
       }
     }
     return succeed<ParseError, SqlGreen>(green);
