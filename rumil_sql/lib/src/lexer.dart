@@ -350,15 +350,24 @@ final Parser<ParseError, String> _decimalRun =
 /// being absorbed into it: a form containing `.` or a signed exponent cannot
 /// be extended into an identifier, so it wins the longest-match tie.
 ///
-/// The type suffixes are the uppercase forms in `SqlBaseLexer.g4`:
-/// `L`, `S`, `Y` on an integer, and `F`, `D`, `BD` on an integer or a
-/// decimal/exponent form. Lowercase suffixes are not suffix tokens; `1l`
-/// is one identifier, as it is in Spark.
+/// The type suffixes are `L`, `S`, `Y` on an integer and `F`, `D`, `BD` on an
+/// integer or a decimal/exponent form. The floating suffixes `F` and `D` are
+/// also accepted in lowercase: the pinned results type `1d`, `2.1d`, `.10f`,
+/// and `0.10f` as float/double literals. The integer suffixes `L`, `S`, and
+/// `Y` stay uppercase; the corpus has no lowercase integer-suffix literal,
+/// and `1l` remains one identifier.
 final Parser<ParseError, String> _decimalSuffix =
-    string('BD') | char('F') | char('D');
+    string('BD') | char('F') | char('D') | char('f') | char('d');
 
 final Parser<ParseError, String> _integerSuffix =
-    string('BD') | char('L') | char('S') | char('Y') | char('F') | char('D');
+    string('BD') |
+    char('L') |
+    char('S') |
+    char('Y') |
+    char('F') |
+    char('D') |
+    char('f') |
+    char('d');
 
 final Parser<ParseError, String> _decimalBody = _decimalRun
     .zip(_exponentRun.optional)

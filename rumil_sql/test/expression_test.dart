@@ -558,7 +558,19 @@ void main() {
     });
 
     test('type suffixes stay in SqlNumber.raw', () {
-      for (final raw in ['1L', '1S', '1Y', '1.5F', '1.5D', '1BD', '1e5D']) {
+      for (final raw in [
+        '1L',
+        '1S',
+        '1Y',
+        '1.5F',
+        '1.5D',
+        '1BD',
+        '1e5D',
+        '1d',
+        '1f',
+        '2.1d',
+        '1.5f',
+      ]) {
         final node = expression(raw);
         expect(node, isA<SqlNumber>(), reason: raw);
         expect((node as SqlNumber).raw, raw);

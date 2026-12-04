@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12122 | 212 | 0 | 34 | 99.73% |
+| select | 12368 | 12156 | 212 | 12132 | 212 | 0 | 24 | 99.81% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12412 | 272 | 0 | 3860 | 76.67% |
+| total | 16544 | 16272 | 272 | 12422 | 272 | 0 | 3850 | 76.73% |
 
-SELECT acceptance is 12,122 of 12,368 (98.0%) and parity is 99.73%. The query
-class (SELECT and WITH) is 12,388 true accepts and 216 true rejects of 12,640,
-a parity of 99.72%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.67% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,132 of 12,368 (98.1%) and parity is 99.81%. The query
+class (SELECT and WITH) is 12,398 true accepts and 216 true rejects of 12,640,
+a parity of 99.79%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.73% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1393,19 +1393,51 @@ Overall true accepts moved from 12,405 to 12,412 and false rejects from 3,867
 to 3,860. SELECT parity is 99.73%, query parity 99.72%, and overall parity
 76.67%. False accepts stay 0 and the statement SHA-256 is unchanged.
 
+## Lowercase numeric suffixes
+
+The number token now accepts the lowercase floating suffixes `d` and `f` on an
+integer, decimal, or exponent form: `1d`, `1f`, `2.1d`, `1.0d`, `1.23d`,
+`0.1234567d`, `0f`, `10f`, `.10f`, and `0.10f` are one number token. The
+uppercase `D`/`F` forms and the `BD`/`L`/`S`/`Y` forms keep their token and raw
+text. The lowercase integer suffixes `l`, `s`, `y`, and `bd` stay identifiers
+(`1l` is a name), because the corpus has no lowercase integer-suffix literal
+and the signed-boundary forms (`-128y`) would need a separate signed-range
+change.
+
+The pinned results type `2.1d` as a double and `.10f` as a float, so the
+lowercase `d`/`f` forms are suffixes. The parser adds only the two suffixes the
+results settle.
+
+`validateNumericLiteral` detects the suffix case-insensitively for the range
+check, so `-3.4028235E39f` still rejects as a float out of range and the
+uppercase integer ranges (`128Y`) are unchanged. The AST `SqlNumber` keeps the
+raw text with its lowercase suffix.
+
+Deltas: the `identifier d` first cause fell from 6 to 0. The six accepted
+statements parse: four in `sql-compatibility-functions.sql` (`:4`, `:5`, `:6`,
+`:7`) and two in `timestamp.sql` (`:51`, `:59`). Four secondary clears land:
+three named-function-argument statements with `0.5d` values
+(`named-function-arguments.sql:5`, `:6`, `:7`) and
+`subquery/scalar-subquery/scalar-subquery-select.sql:11`. SELECT true accepts
+moved from 12,122 to 12,132 and false rejects from 34 to 24; WITH is unchanged
+at 266/2; the `other` class is unchanged at 24/461. Overall true accepts moved
+from 12,412 to 12,422 and false rejects from 3,860 to 3,850. SELECT parity is
+99.81%, query parity 99.79%, and overall parity 76.73%. False accepts stay 0
+and the statement SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,860 statements that Spark's parser accepts: 34 SELECT,
+The parser rejects 3,850 statements that Spark's parser accepts: 24 SELECT,
 2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| `subquery` | 4 | `order-by-all.sql:17` |
+| `subquery` | 3 | `order-by-all.sql:17` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| other | 28 | |
-| total | 34 | |
+| other | 19 | |
+| total | 24 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1414,7 +1446,7 @@ the CTE query grammar. The `TRANSFORM ... USING` body, the FROM-first main
 query, and the four dynamic `IDENTIFIER(...)` forms now parse, so six
 statements left this list. `transform`, `join`, `lateral view`, and
 `tablesample` are 0 as first causes. Inline-table names and aliased rows also
-parse, so `inline table` is 0, and `QUALIFY` is 0. The
+parse, so `inline table` is 0, `QUALIFY` is 0, and `identifier d` is 0. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -1829,8 +1861,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 319 |
-| Implemented, untested | 160 |
+| Tested | 320 |
+| Implemented, untested | 159 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -1862,11 +1894,12 @@ contains `unique2` and `lateralViews`; the exact-substring rule promotes them.
 Increment 34 moved `BERNOULLI`, `BUCKET`, `REPEATABLE`, `SYSTEM`, `TABLESAMPLE`,
 and `TARGET` from the sample tests. Increment 37 moved `CURRENT_TIME`,
 `CURRENT_TIMESTAMP`, and `SCHEMA` because the inline-table test source contains
-`current_timestamp()` and `schema.table`. The missing list is corrected to
-`QUESTION`;
+`current_timestamp()` and `schema.table`. Increment 39 moved `FLOAT` because the
+lowercase-suffix test source contains `FLOAT(1.23)`. The missing list is
+corrected to `QUESTION`;
 increment 28 had already moved the three shift tokens to tested.
 
-**tested** (319)
+**tested** (320)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -1879,7 +1912,7 @@ DATEADD, DAY, DAYS, DEC, DECIMAL, DEFAULT, DEFINED, DELIMITED, DELETE, DESC, DES
 DIRECTORY, DISTANCE,
 DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE, ESCAPED,
 EXACT, EXCEPT, EXCLUDE, EXISTS, EXIT, EXTEND, EXTENDED, EXTRACT, FALSE, FAT_ARROW,
-FIELDS, FILTER, FIRST, FOLLOWING, FOR, FORMAT, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY,
+FIELDS, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FORMAT, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY,
 GEOMETRY, GROUP, GROUPING, GT, HAT, HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE,
 ILIKE, IMPORT, IN, INCLUDE, INCREMENT, INDEX, INDEXES, INNER, INPUT, INSENSITIVE,
 INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, IS, ITEMS, JOIN, JSON, KEY, KEYS, LAST,
@@ -1917,7 +1950,7 @@ DATABASE, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DBPROPERTIES,
 DECIMAL_VALUE, DECLARE, DEFAULT_PATH, DEFINER, DELAY, DFS,
 DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL,
 ELSEIF, END_DOLLAR_QUOTED_STRING, ENFORCED, EVOLUTION, EXCHANGE, EXCLUSIVE,
-EXECUTE, EXPLAIN, EXPONENT_VALUE, EXPORT, EXTERNAL, FETCH, FILEFORMAT, FLOAT,
+EXECUTE, EXPLAIN, EXPONENT_VALUE, EXPORT, EXTERNAL, FETCH, FILEFORMAT,
 FLOAT_LITERAL, FLOW, FOREIGN, FORMATTED, FOUND, GENERATED, GLOBAL, GRANT,
 HANDLER, HENT_END, HENT_START, IDENTIFIED, IDENTITY, IMMEDIATE, INCLUSIVE,
 INPATH, INPUTFORMAT, INTEGER_VALUE, INVOKER, ITERATE, LANGUAGE, LAZY, LOAD,
@@ -1965,7 +1998,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.73%, 0 false accepts, 34 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.81%, 0 false accepts, 24 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -2014,8 +2047,8 @@ cases are the fourth check. The full language is the finish line.
      row constructors, `PIVOT`, `UNPIVOT`, the predicate rule, the
      semi-structured path, `EXTRACT`, the complex type grammar, the transform
      clause, lateral views, table sampling, the FROM-first query form, the
-     query-level result clauses, inline-table names and row aliases, and
-     `QUALIFY` are closed.
+     query-level result clauses, inline-table names and row aliases, `QUALIFY`,
+     and the lowercase `d`/`f` numeric suffixes are closed.
    - Implement the next causes in order: subqueries (4) and the `IN (*)`
      predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
@@ -2025,14 +2058,15 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The largest remaining SELECT
-first cause is `identifier d` (6). Set operations,
+first cause is `adjacent strings` (5). Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 `UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
 complex type grammar, the transform clause, lateral views, table sampling, the
 FROM-first query form, the query-level result clauses, inline-table names and
-row aliases, and `QUALIFY` are complete.
+row aliases, `QUALIFY`, and the lowercase `d`/`f` numeric suffixes are
+complete.
 
 ## Known gaps
 
@@ -2067,6 +2101,10 @@ Not implemented:
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - Adjacent string literals and the `ARRAY`/`MAP` constructors. The complex
   *types* (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
+- Lowercase `l`, `s`, `y`, and `bd` numeric suffixes stay identifiers; only
+  the floating `d`/`f` suffixes are added. The corpus has no lowercase
+  integer-suffix literal, and the signed boundary `-128y` needs a separate
+  signed-range change.
 - `select v:*`; the colon path itself is in scope.
 - DDL `CREATE FUNCTION ... RETURN <lambda>` and a named `TABLE(...)`
   table-function argument (`functionTableReferenceArgument`).
@@ -2686,6 +2724,27 @@ the parser status is 113 tested, 3 implemented, 14 partial, 154 missing, and 1
 out-of-scope rule. The lexer is unchanged at 319 tested and 160 implemented.
 The statement SHA-256 did not change. False accepts remain 0. The gate has 21
 FAIL check rows and 14 PASS.
+
+Increment 39 added the lowercase floating numeric suffixes `d` and `f` on
+integer, decimal, and exponent forms. The number token keeps the suffix, the
+AST `SqlNumber` keeps the raw text, and the validator detects the suffix
+case-insensitively for the range check, so `-3.4028235E39f` still rejects and
+the uppercase ranges are unchanged. Lowercase `l`, `s`, `y`, and `bd` stay
+identifiers. The `identifier d` first cause fell from 6 to 0: the six accepted
+statements parse (four in `sql-compatibility-functions.sql`, two in
+`timestamp.sql`), and three named-function-argument statements with `0.5d`
+plus `subquery/scalar-subquery/scalar-subquery-select.sql:11` clear as
+secondary effects. SELECT true accepts moved from 12,122 to 12,132 and false
+rejects from 34 to 24; WITH is unchanged at 266/2; the `other` class is
+unchanged at 24/461. Overall true accepts moved from 12,412 to 12,422 and false
+rejects from 3,860 to 3,850. SELECT parity is 99.81%, query parity 99.79%, and
+overall parity 76.73%. The 6 new corpus files bring the corpus to 504 files and
+108 upstream sources; `sql-compatibility-functions.sql` is the new source. The
+parser status is unchanged at 113 tested, 3 implemented, 14 partial, 154
+missing, and 1 out-of-scope rule. The lexer moved to 320 tested and 159
+implemented; `FLOAT` moved because the test source contains `FLOAT(1.23)`. The
+statement SHA-256 did not change. False accepts remain 0. The gate has 21 FAIL
+check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

@@ -56,11 +56,12 @@ Reason validateTimestampLiteral(String value, {required bool withoutTimeZone}) {
 /// Validates a numeric literal token, including its type suffix.
 Reason validateNumericLiteral(String text) {
   final body = text;
+  final lower = body.toLowerCase();
   String suffix = '';
   String number = body;
-  for (final candidate in const ['BD', 'L', 'S', 'Y', 'F', 'D']) {
-    if (body.endsWith(candidate)) {
-      suffix = candidate;
+  for (final candidate in const ['bd', 'l', 's', 'y', 'f', 'd']) {
+    if (lower.endsWith(candidate)) {
+      suffix = candidate.toUpperCase();
       number = body.substring(0, body.length - candidate.length);
       break;
     }

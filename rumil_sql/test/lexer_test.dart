@@ -227,14 +227,10 @@ void main() {
       ]);
     });
 
-    test('lowercase suffixes are not suffixes', () {
-      // `1l` and the other integer forms are one identifier, as in Spark's
-      // lexer, because IDENTIFIER is the longer match.
-      expect(kindsOf('1l 1s 1y 1d 1f 1bd'), [
-        SqlTok.identifier,
-        SqlTok.ws,
-        SqlTok.identifier,
-        SqlTok.ws,
+    test('the lowercase integer suffixes stay identifiers', () {
+      // No corpus statement gives a lowercase `l`, `s`, or `y` integer a
+      // numeric suffix, so `1l`, `1s`, `1y`, and `1bd` stay identifiers.
+      expect(kindsOf('1l 1s 1y 1bd'), [
         SqlTok.identifier,
         SqlTok.ws,
         SqlTok.identifier,
@@ -245,8 +241,22 @@ void main() {
       ]);
     });
 
-    test('a suffix on a glued decimal is one token', () {
-      expect(kindsOf('1.5f'), [SqlTok.number, SqlTok.identifier]);
+    test('the lowercase floating suffixes are part of the number token', () {
+      expect(kindsOf('1d 1f 2.1d 1.5f 1e5d'), [
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+        SqlTok.ws,
+        SqlTok.number,
+      ]);
+    });
+
+    test('a lowercase suffix on a glued decimal is one token', () {
+      expect(kindsOf('1.5f 2.1d'), [SqlTok.number, SqlTok.ws, SqlTok.number]);
     });
   });
 
