@@ -281,6 +281,7 @@ final class SqlExpressions {
     (inToken) => symbolToken('(').flatMap(
       (open) =>
           _inSubqueryBody(inToken, open) |
+          _inWildcardBody(inToken, open) |
           _predicateValueList.map(
             (parts) =>
                 (SqlGreen operand, SqlGreen? notKeyword) =>
@@ -292,6 +293,27 @@ final class SqlExpressions {
                       ...parts,
                     ]),
           ),
+    ),
+  );
+
+  /// `expr [NOT] IN (*)`, where the star is the sole list item. The close
+  /// paren must be real, so `IN (*, 1)` falls through to the list parser and
+  /// rejects.
+  Parser<ParseError, SqlPredicateBuilder> _inWildcardBody(
+    SqlGreen inToken,
+    SqlGreen open,
+  ) => starExpressionParser.flatMap(
+    (star) => symbolToken(')').map(
+      (close) =>
+          (SqlGreen operand, SqlGreen? notKeyword) =>
+              GreenTree<SqlTok, SqlSyn>(SqlSyn.inExpr, [
+                operand,
+                if (notKeyword != null) notKeyword,
+                inToken,
+                open,
+                star,
+                close,
+              ]),
     ),
   );
 

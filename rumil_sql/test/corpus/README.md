@@ -88,7 +88,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part4.sql` | `window-unbounded.sql` |
 | `core/src/test/resources/sql-tests/inputs/qualify.sql` | `qualify-count.sql`, `qualify-group-alias.sql`, `qualify-group-having.sql`, `qualify-rank-alias.sql`, `qualify-rank-window.sql`, `qualify-simple.sql`, `qualify-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql`, `predicate-bang.sql` |
-| `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `star-except-qualified.sql`, `star-except.sql` |
+| `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `in-wildcard-select.sql`, `in-wildcard-where.sql`, `star-except-qualified.sql`, `star-except.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-compatibility-functions.sql` | `lowercase-suffix-ifnull.sql`, `lowercase-suffix-nullif.sql`, `lowercase-suffix-nvl.sql`, `lowercase-suffix-nvl2.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-udf.sql` | `lateral-view-udf-generator.sql` |
 | `core/src/test/resources/sql-tests/inputs/st-functions.sql` | `complex-geography-any.sql`, `complex-geography-srid.sql`, `complex-geometry-any.sql`, `complex-geometry-srid.sql` |

@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12146 | 212 | 0 | 10 | 99.92% |
+| select | 12368 | 12156 | 212 | 12148 | 212 | 0 | 8 | 99.94% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12436 | 272 | 0 | 3836 | 76.81% |
+| total | 16544 | 16272 | 272 | 12438 | 272 | 0 | 3834 | 76.83% |
 
-SELECT acceptance is 12,146 of 12,368 (98.2%) and parity is 99.92%. The query
-class (SELECT and WITH) is 12,412 true accepts and 216 true rejects of 12,640,
-a parity of 99.91%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.81% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,148 of 12,368 (98.2%) and parity is 99.94%. The query
+class (SELECT and WITH) is 12,414 true accepts and 216 true rejects of 12,640,
+a parity of 99.92%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.83% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -821,7 +821,7 @@ The predicate layer now covers the whole grammar rule:
 ```text
 predicate := [NOT]
     BETWEEN lower AND upper
-  | IN ( expression, ... ) | IN (query)
+  | IN ( expression, ... ) | IN (*) | IN (query)
   | RLIKE pattern
   | (LIKE|ILIKE) (ANY|SOME|ALL) ( expression, ... )
   | (LIKE|ILIKE) pattern [ESCAPE string]
@@ -1542,9 +1542,35 @@ rejects from 3,845 to 3,838. SELECT parity is 99.90%, query parity 99.89%, and
 overall parity 76.80%. False accepts stay 0 and the statement SHA-256 is
 unchanged.
 
+## IN with a wildcard list
+
+Spark's `IN` list is `LEFT_PAREN expression (COMMA expression)* RIGHT_PAREN`,
+and `expression` includes the star forms, so `expr [NOT] IN (*)` is a predicate
+with one star item:
+
+```text
+SELECT 5 IN (*) FROM v1
+SELECT 1 FROM v1 WHERE 4 IN (*)
+```
+
+`SqlIn.values` holds the existing `SqlStar` node, the dedicated wildcard
+expression, so the AST records the wildcard and does not invent a column or a
+literal. `negated` carries `NOT`. The star must be the sole item and its close
+paren must be a real token, so `IN ()`, `IN (*, 1)`, and the quantified
+`LIKE ANY (*)` stay rejected. The existing star expression also admits a
+qualified star and its optional `EXCEPT` list. A plain list and the subquery
+form keep their current `SqlIn` and `SqlInSubquery` shape.
+
+Deltas: `predicate` fell from 2 to 0. `selectExcept.sql:35` and `:39` parse.
+SELECT true accepts moved from 12,146 to 12,148 and false rejects from 10 to 8;
+WITH is unchanged at 266/2; the `other` class is unchanged at 24/461. Overall
+true accepts moved from 12,436 to 12,438 and false rejects from 3,836 to 3,834.
+SELECT parity is 99.94%, query parity 99.92%, and overall parity 76.83%. False
+accepts stay 0 and the statement SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,836 statements that Spark's parser accepts: 10 SELECT,
+The parser rejects 3,834 statements that Spark's parser accepts: 8 SELECT,
 2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
@@ -1552,9 +1578,8 @@ false reject. The SELECT causes are the distance to the query-class gate:
 | Cause | Statements | Sample |
 |---|---:|---|
 | `subquery` | 2 | `postgreSQL/join.sql:180` |
-| `predicate` | 2 | `selectExcept.sql:35` |
 | other | 6 | |
-| total | 10 | |
+| total | 8 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1564,16 +1589,16 @@ query, and the four dynamic `IDENTIFIER(...)` forms now parse, so six
 statements left this list. `transform`, `join`, `lateral view`, and
 `tablesample` are 0 as first causes. Inline-table names and aliased rows also
 parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0,
-`adjacent strings` is 0, `unclosed selectItem` is 0, `udf` is 0, and
-`symbol .` is 0. The
+`adjacent strings` is 0, `unclosed selectItem` is 0, `udf` is 0,
+`symbol .` is 0, and `predicate` is 0. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
 the special string forms, `STRUCT(...)` constructor, simple `CASE`,
 `IGNORE`/`RESPECT NULLS` suffix, shift operators, table-function arguments,
 single-string intervals, generator multi-alias, query-level and pipe `OFFSET`,
-`TRY_CAST`, and `NEAREST BY` statements in the corpus parse. The 2 `predicate`
-statements are the `IN (*)` forms. `symbol :`, `EXTRACT`, `typed literal`,
+`TRY_CAST`, and `NEAREST BY` statements in the corpus parse. `symbol :`,
+`EXTRACT`, `typed literal`,
 `subscript`, and the semi-structured path are 0 as first causes. Window frames,
 windows, `FILTER`, `WITHIN GROUP`, hex/binary literals, grouping sets,
 `COLLATE`, star `EXCEPT`, pipe operators, named arguments, subscripts, `PIVOT`,
@@ -2117,7 +2142,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.92%, 0 false accepts, 10 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.94%, 0 false accepts, 8 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -2170,8 +2195,8 @@ cases are the fourth check. The full language is the finish line.
      adjacent string literals, multi-expression function calls with star
      arguments, the `all` column, identifier-lite multipart names, and the
      lowercase `d`/`f` numeric suffixes are closed.
-   - Implement the next causes in order: the remaining subqueries (2), the
-     `IN (*)` predicate forms (2), and the six singleton causes.
+   - Implement the next causes in order: the remaining subqueries (2) and the
+     six singleton causes.
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -2179,16 +2204,17 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The largest remaining SELECT
-first causes are `subquery` (2) and `predicate` (2). Set operations,
+first cause is `subquery` (2), followed by six singletons. Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
-`UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
-complex type grammar, the transform clause, lateral views, table sampling, the
-FROM-first query form, the query-level result clauses, inline-table names and
-row aliases, `QUALIFY`, adjacent string literals, multi-expression calls with
-star arguments, the `all` column, identifier-lite multipart names, and the
-lowercase `d`/`f` numeric suffixes are complete.
+`UNPIVOT`, the predicate rule (including `IN (*)` wildcard lists), the
+semi-structured colon path, `EXTRACT`, the complex type grammar, the transform
+clause, lateral views, table sampling, the FROM-first query form, the
+query-level result clauses, inline-table names and row aliases, `QUALIFY`,
+adjacent string literals, multi-expression calls with star arguments, the `all`
+column, identifier-lite multipart names, and the lowercase `d`/`f` numeric
+suffixes are complete.
 
 ## Known gaps
 
@@ -2203,7 +2229,8 @@ frames and named `WINDOW` clauses, sort items with `NULLS FIRST`/`LAST`,
 lambdas, named function and table-function arguments, subscripts
 (`base[index]`) and field dereference (`base.field`), row constructors
 (`(a, b, ...)`), `PIVOT`, `UNPIVOT`, the full predicate rule (`[NOT] BETWEEN`,
-`IN`, `RLIKE`, `LIKE`/`ILIKE` with quantified lists and `ESCAPE`, `IS [NOT]
+`IN` including `IN (*)`, `RLIKE`, `LIKE`/`ILIKE` with quantified lists and
+`ESCAPE`, `IS [NOT]
 NULL`/`TRUE`/`FALSE`/`UNKNOWN`/`DISTINCT FROM`, and the prefix `!`),
 semi-structured extraction (`base:path` with the JSON-like path), complex types
 (`ARRAY`, `MAP`, `STRUCT` with nested fields, `GEOGRAPHY`/`GEOMETRY`), `EXTRACT`,
@@ -2937,6 +2964,24 @@ at 114 tested, 2 implemented, 14 partial, 154 missing, and 1 out-of-scope rule.
 The lexer is unchanged at 320 tested and 159 implemented. The statement SHA-256
 did not change. False accepts remain 0. The gate has 21 FAIL check rows and 14
 PASS.
+
+Increment 43 accepted `expr [NOT] IN (*)`. Spark's IN list is a comma-separated
+`expression` list and `expression` includes the star forms, so a star is a
+legal sole item. `SqlIn.values` carries the existing `SqlStar` node, so the
+wildcard is explicit and no column or literal is invented. The star must be the
+sole item and the close paren must be a real token: `IN ()`, `IN (*, 1)`, and
+`LIKE ANY (*)` stay rejected, and a plain list or the subquery form keeps its
+current `SqlIn`/`SqlInSubquery` shape. The `predicate` first cause fell from 2
+to 0: `selectExcept.sql:35` and `:39` parse. SELECT true accepts moved from
+12,146 to 12,148 and false rejects from 10 to 8; WITH is unchanged at 266/2;
+the `other` class is unchanged at 24/461. Overall true accepts moved from 12,436
+to 12,438 and false rejects from 3,836 to 3,834. SELECT parity is 99.94%, query
+parity 99.92%, and overall parity 76.83%. The 2 new corpus files bring the
+corpus to 518 files and 110 upstream sources; `selectExcept.sql` keeps its
+existing row. The parser status is unchanged at 114 tested, 2 implemented, 14
+partial, 154 missing, and 1 out-of-scope rule. The lexer is unchanged at 320
+tested and 159 implemented. The statement SHA-256 did not change. False accepts
+remain 0. The gate has 21 FAIL check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

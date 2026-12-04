@@ -13,8 +13,8 @@
     "byClass": {
       "select": {
         "total": 12375,
-        "success": 12148,
-        "partial": 223,
+        "success": 12150,
+        "partial": 221,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12414,
-      "partial": 225,
+      "success": 12416,
+      "partial": 223,
       "failure": 8,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,7 +82,7 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 225,
+      "total": 223,
       "top": [
         {
           "boundary": "skipped region",
@@ -90,7 +90,7 @@
         },
         {
           "boundary": ")",
-          "count": 29
+          "count": 27
         },
         {
           "boundary": ",",
@@ -128,7 +128,7 @@
       "other": 7
     },
     "partialReasons": {
-      "total": 225,
+      "total": 223,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -136,7 +136,7 @@
         },
         {
           "label": "selectItem: expression",
-          "count": 65
+          "count": 64
         },
         {
           "label": "statement: expression",
@@ -160,7 +160,7 @@
         },
         {
           "label": "whereClause: expression",
-          "count": 6
+          "count": 5
         },
         {
           "label": "fromClause: relation",
@@ -225,7 +225,7 @@
       ]
     },
     "partialCauses": {
-      "total": 225,
+      "total": 223,
       "top": [
         {
           "cause": "interval",
@@ -244,10 +244,6 @@
           "count": 9
         },
         {
-          "cause": "predicate",
-          "count": 7
-        },
-        {
           "cause": "tablesample",
           "count": 7
         },
@@ -261,6 +257,10 @@
         },
         {
           "cause": "number",
+          "count": 5
+        },
+        {
+          "cause": "predicate",
           "count": 5
         },
         {
@@ -572,11 +572,11 @@
         "total": 12368,
         "sparkAccepted": 12156,
         "sparkRejected": 212,
-        "trueAccept": 12146,
+        "trueAccept": 12148,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 10,
-        "parity": 0.9991914618369987
+        "falseReject": 8,
+        "parity": 0.999353169469599
       },
       "with": {
         "total": 272,
@@ -643,11 +643,11 @@
       "total": 16544,
       "sparkAccepted": 16272,
       "sparkRejected": 272,
-      "trueAccept": 12436,
+      "trueAccept": 12438,
       "trueReject": 272,
       "falseAccept": 0,
-      "falseReject": 3836,
-      "parity": 0.7681334622823984
+      "falseReject": 3834,
+      "parity": 0.7682543520309478
     },
     "composition": {
       "accepted": {
@@ -1056,11 +1056,11 @@
         "ours": "reject"
       },
       {
-        "file": "selectExcept.sql",
-        "index": 35,
+        "file": "udf/postgreSQL/udf-join.sql",
+        "index": 178,
         "class": "select",
-        "statement": "\nSELECT 5 IN (*) FROM v1",
-        "spark": "true",
+        "statement": "\n-- select * from (select f1 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1,\n--   lateral (values(x)) ss2(y);\nselect * from ((select f1/2 as x from int4_tbl) ss1 join int4_tbl i4 on x = f1) j,\n  l…",
+        "spark": "0.0\t0\t0.0",
         "ours": "reject"
       }
     ],
