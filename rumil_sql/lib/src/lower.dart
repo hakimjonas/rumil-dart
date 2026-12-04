@@ -1689,8 +1689,13 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       final text = firstTextOfKind(children, SqlTok.number);
       return text == null ? null : SqlNumber(text);
     case SqlSyn.stringLiteral:
-      final text = firstTextOfKind(children, SqlTok.string);
-      return text == null ? null : SqlString(text, decodeStringLiteral(text));
+      final raws = <String>[];
+      for (final child in children) {
+        final token = significantToken(child);
+        if (token != null && token.kind == SqlTok.string) raws.add(token.text);
+      }
+      if (raws.isEmpty) return null;
+      return SqlString(raws.join(), raws.map(decodeStringLiteral).join());
     case SqlSyn.nullLiteral:
       return const SqlNull();
     case SqlSyn.booleanLiteral:

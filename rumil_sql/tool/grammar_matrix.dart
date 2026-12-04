@@ -303,6 +303,7 @@ const Map<String, List<String>> _testKeywords = {
   'simpleStrictIdentifier': ['EXTRACT('],
   'literalType': ['DATE', 'TIMESTAMP', 'INTERVAL'],
   'constant': ['NULL', 'TRUE'],
+  'stringLit': ["'hello' 'world'"],
   'comparisonOperator': ['<>', '<='],
   'arithmeticOperator': ['*', '/'],
   'booleanValue': ['TRUE', 'FALSE'],

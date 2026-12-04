@@ -125,19 +125,19 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12132 | 212 | 0 | 24 | 99.81% |
+| select | 12368 | 12156 | 212 | 12137 | 212 | 0 | 19 | 99.85% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2079 | 2055 | 24 | 0 | 24 | 0 | 2055 | 1.15% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16544 | 16272 | 272 | 12422 | 272 | 0 | 3850 | 76.73% |
+| total | 16544 | 16272 | 272 | 12427 | 272 | 0 | 3845 | 76.76% |
 
-SELECT acceptance is 12,132 of 12,368 (98.1%) and parity is 99.81%. The query
-class (SELECT and WITH) is 12,398 true accepts and 216 true rejects of 12,640,
-a parity of 99.79%; WITH contributes 4 true rejects and 2 false rejects. The
-overall parity is 76.73% because the parser does not attempt the 3,904 labelled
+SELECT acceptance is 12,137 of 12,368 (98.1%) and parity is 99.85%. The query
+class (SELECT and WITH) is 12,403 true accepts and 216 true rejects of 12,640,
+a parity of 99.83%; WITH contributes 4 true rejects and 2 false rejects. The
+overall parity is 76.76% because the parser does not attempt the 3,904 labelled
 non-query statements and rejects almost all of them. The labelled corpus is
 16,544 after excluding the two config-region pipe statements and the five
 `bangEqualsNot` statements.
@@ -1425,19 +1425,56 @@ from 12,412 to 12,422 and false rejects from 3,860 to 3,850. SELECT parity is
 99.81%, query parity 99.79%, and overall parity 76.73%. False accepts stay 0
 and the statement SHA-256 is unchanged.
 
+## Adjacent string literals
+
+An expression string literal is now one or more adjacent `singleStringLit`
+tokens, matching `stringLit : singleStringLit+`:
+
+```text
+SELECT 'hello' 'world'
+SELECT "S" "par" "k", 'S' 'par' 'k', "S" 'par' "k", 'S' "par" 'k'
+SELECT 'first line'
+' - next line'
+' - third line'
+```
+
+The literals concatenate their decoded values. `SqlString.raw` is the
+concatenation of the literal raws and `SqlString.value` is the concatenated
+value; a single literal keeps its exact raw text and value. A comma, an
+operator, or a clause word stops the sequence, so `'a', 'b'` is two items and
+`'a' + 'b'` is a binary expression.
+
+Whitespace and comments between two literals are skipped, because each string
+token carries its own leading trivia. The pinned result for
+`postgreSQL/strings.sql:1` (the "illegal comment within continuation" input)
+accepts the comment and yields one string, `first line - next line - third
+line`; the parser matches that result.
+
+Deltas: the `adjacent strings` first cause fell from 5 to 0. The five accepted
+statements parse: `literals.sql:28`, `:57`, `:61`, and
+`postgreSQL/strings.sql:0`, `:1`. SELECT true accepts moved from 12,132 to
+12,137 and false rejects from 24 to 19; WITH is unchanged at 266/2; the `other`
+class is unchanged at 24/461. Overall true accepts moved from 12,422 to 12,427
+and false rejects from 3,850 to 3,845. SELECT parity is 99.85%, query parity
+99.83%, and overall parity 76.76%. False accepts stay 0 and the statement
+SHA-256 is unchanged.
+
 ## False rejects
 
-The parser rejects 3,850 statements that Spark's parser accepts: 24 SELECT,
+The parser rejects 3,845 statements that Spark's parser accepts: 19 SELECT,
 2 WITH, 2,055 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The
 non-query classes are not implemented, so every accepted statement in them is a
 false reject. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
+| `unclosed selectItem` | 3 | `count.sql:3` |
 | `subquery` | 3 | `order-by-all.sql:17` |
+| `symbol .` | 2 | `identifier-clause.sql:126` |
 | `predicate` | 2 | `selectExcept.sql:35` |
-| other | 19 | |
-| total | 24 | |
+| `udf` | 2 | `udf/udf-count.sql:3` |
+| other | 7 | |
+| total | 19 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -1446,7 +1483,8 @@ the CTE query grammar. The `TRANSFORM ... USING` body, the FROM-first main
 query, and the four dynamic `IDENTIFIER(...)` forms now parse, so six
 statements left this list. `transform`, `join`, `lateral view`, and
 `tablesample` are 0 as first causes. Inline-table names and aliased rows also
-parse, so `inline table` is 0, `QUALIFY` is 0, and `identifier d` is 0. The
+parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0, and
+`adjacent strings` is 0. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -1519,21 +1557,21 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 113 |
-| Implemented, untested | 3 |
+| Tested | 114 |
+| Implemented, untested | 2 |
 | Partial | 14 |
 | Missing | 154 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 103 | 2 | 13 | 28 | 71.92% |
-| with | 20 | 11 | 1 | 4 | 4 | 60.00% |
-| ddl | 200 | 104 | 2 | 13 | 81 | 53.00% |
-| dml | 164 | 103 | 2 | 13 | 46 | 64.02% |
-| set | 146 | 103 | 2 | 13 | 28 | 71.92% |
-| describe | 150 | 103 | 2 | 13 | 32 | 70.00% |
-| other | 250 | 105 | 3 | 14 | 128 | 43.20% |
+| select | 146 | 104 | 1 | 13 | 28 | 71.92% |
+| with | 20 | 12 | 0 | 4 | 4 | 60.00% |
+| ddl | 200 | 105 | 1 | 13 | 81 | 53.00% |
+| dml | 164 | 104 | 1 | 13 | 46 | 64.02% |
+| set | 146 | 104 | 1 | 13 | 28 | 71.92% |
+| describe | 150 | 104 | 1 | 13 | 32 | 70.00% |
+| other | 250 | 106 | 2 | 14 | 128 | 43.20% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 28 missing rules, mostly hints and the expression forms
@@ -1845,7 +1883,7 @@ instead of tested.
 | `singleStringLitWithoutMarker` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `singleStringLit` | 2 | 1 | partial | ddl, describe, dml, other, select, set, with |
 | `parameterMarker` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
-| `stringLit` | 1 | 1 | implemented | ddl, describe, dml, other, select, set, with |
+| `stringLit` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `comment` | 2 | 0 | missing | other |
 | `version` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `operatorPipeRightSide` | 13 | 11 | partial | ddl, describe, dml, other, select, set |
@@ -1937,7 +1975,7 @@ VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WIT
 WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (160)
+**implemented** (159)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION,
@@ -1998,7 +2036,7 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.81%, 0 false accepts, 24 false rejects | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 99.85%, 0 false accepts, 19 false rejects | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 1.15%, 0 false accepts, 2,055 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
@@ -2049,8 +2087,8 @@ cases are the fourth check. The full language is the finish line.
      clause, lateral views, table sampling, the FROM-first query form, the
      query-level result clauses, inline-table names and row aliases, `QUALIFY`,
      and the lowercase `d`/`f` numeric suffixes are closed.
-   - Implement the next causes in order: subqueries (4) and the `IN (*)`
-     predicate forms (2).
+   - Implement the next causes in order: `unclosed selectItem` (3),
+     subqueries (3), and the `IN (*)` predicate forms (2).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,079 labelled statements, 2,055 accepted, 24 rejected.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
@@ -2058,15 +2096,15 @@ cases are the fourth check. The full language is the finish line.
 
 The increments overlap because a statement can carry several gaps. The cause
 counts are a first-gap view, not a partition. The largest remaining SELECT
-first cause is `adjacent strings` (5). Set operations,
+first causes are `unclosed selectItem` (3) and `subquery` (3). Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
 `UNPIVOT`, the predicate rule, the semi-structured colon path, `EXTRACT`, the
 complex type grammar, the transform clause, lateral views, table sampling, the
 FROM-first query form, the query-level result clauses, inline-table names and
-row aliases, `QUALIFY`, and the lowercase `d`/`f` numeric suffixes are
-complete.
+row aliases, `QUALIFY`, adjacent string literals, and the lowercase `d`/`f`
+numeric suffixes are complete.
 
 ## Known gaps
 
@@ -2090,7 +2128,8 @@ alias [AS columns]`), table sampling (`TABLESAMPLE` with `PERCENT`, `ROWS`,
 `BUCKET ... OUT OF`, `REPEATABLE`, and the pipe form), FROM-first queries
 (`FROM fromClause body*` with select and transform bodies), query-level
 `CLUSTER BY`, `DISTRIBUTE BY`, and `SORT BY`, `QUALIFY` after the window
-clause, parentheses, `TABLE`, `VALUES`, query-level
+clause, adjacent string literals (`stringLit : singleStringLit+`), parentheses,
+`TABLE`, `VALUES`, query-level
 `ORDER BY`/`LIMIT`/`OFFSET`, and the pipe `ORDER BY`/`LIMIT`/`OFFSET`
 organization.
 
@@ -2099,8 +2138,8 @@ Not implemented:
 - DDL, DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
 - `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
 - Stream/changelog/temporal/sample/watermark/options clauses.
-- Adjacent string literals and the `ARRAY`/`MAP` constructors. The complex
-  *types* (`ARRAY<...>`, `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
+- The `ARRAY`/`MAP` constructors. The complex *types* (`ARRAY<...>`,
+  `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
 - Lowercase `l`, `s`, `y`, and `bd` numeric suffixes stay identifiers; only
   the floating `d`/`f` suffixes are added. The corpus has no lowercase
   integer-suffix literal, and the signed boundary `-128y` needs a separate
@@ -2745,6 +2784,26 @@ missing, and 1 out-of-scope rule. The lexer moved to 320 tested and 159
 implemented; `FLOAT` moved because the test source contains `FLOAT(1.23)`. The
 statement SHA-256 did not change. False accepts remain 0. The gate has 21 FAIL
 check rows and 14 PASS.
+
+Increment 40 made an expression string literal one or more adjacent
+`singleStringLit` tokens, matching `stringLit : singleStringLit+`. The literals
+concatenate their decoded values; `SqlString.raw` joins the literal raws and
+`SqlString.value` joins the decoded values. A single literal keeps its exact
+raw text and value, and a comma, operator, or clause word stops the sequence.
+Whitespace and comments between literals are skipped: the pinned result for
+`postgreSQL/strings.sql:1` accepts the comment and yields one string, so the
+parser accepts it too. The `adjacent strings` first cause fell from 5 to 0:
+`literals.sql:28`, `:57`, `:61`, and `postgreSQL/strings.sql:0`, `:1` parse.
+SELECT true accepts moved from 12,132 to 12,137 and false rejects from 24 to
+19; WITH is unchanged at 266/2; the `other` class is unchanged at 24/461.
+Overall true accepts moved from 12,422 to 12,427 and false rejects from 3,850 to
+3,845. SELECT parity is 99.85%, query parity 99.83%, and overall parity 76.76%.
+The 5 new corpus files bring the corpus to 509 files and 108 upstream sources;
+`literals.sql` and `postgreSQL/strings.sql` keep their existing rows.
+`stringLit` moved from implemented to tested: the parser status is 114 tested, 2
+implemented, 14 partial, 154 missing, and 1 out-of-scope rule. The lexer is
+unchanged at 320 tested and 159 implemented. The statement SHA-256 did not
+change. False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

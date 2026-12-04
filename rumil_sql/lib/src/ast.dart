@@ -428,10 +428,12 @@ final class SqlIntervalRange extends SqlInterval {
 /// A string literal.
 final class SqlString extends SqlExpression {
   /// The literal as written, including its quotes and any raw prefix.
+  /// Adjacent literals are joined in source order.
   final String raw;
 
   /// The literal's content with quotes removed and the subset's escapes
-  /// resolved. Raw strings are returned unescaped.
+  /// resolved. Raw strings are returned unescaped. Adjacent literals are
+  /// concatenated.
   final String value;
 
   /// Creates a string literal.

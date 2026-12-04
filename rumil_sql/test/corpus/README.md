@@ -63,7 +63,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/like-any.sql` | `like-any.sql` |
 | `core/src/test/resources/sql-tests/inputs/limit.sql` | `limit-cast.sql`, `limit-expression.sql`, `limit-negative.sql`, `limit-star.sql`, `tablesample-negative-rows.sql` |
 | `core/src/test/resources/sql-tests/inputs/listagg.sql` | `listagg-basic.sql`, `listagg-desc.sql`, `listagg-distinct.sql`, `listagg-nulls-first.sql`, `listagg-over.sql` |
-| `core/src/test/resources/sql-tests/inputs/literals.sql` | `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `interval-positive-day.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
+| `core/src/test/resources/sql-tests/inputs/literals.sql` | `adjacent-strings-mixed.sql`, `adjacent-strings-quotes-1.sql`, `adjacent-strings-quotes-2.sql`, `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `interval-positive-day.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
 | `core/src/test/resources/sql-tests/inputs/misc-functions.sql` | `binary-literal-typeof.sql`, `interval-typeof.sql` |
 | `core/src/test/resources/sql-tests/inputs/mode.sql` | `mode-named-window.sql`, `mode-within.sql` |
 | `core/src/test/resources/sql-tests/inputs/named-function-arguments.sql` | `named-arguments-mask.sql` |
@@ -82,7 +82,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/case.sql` | `simple-case-divide.sql`, `simple-case-nested.sql`, `simple-case-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql`, `predicate-having-distinct.sql`, `simple-case-grouping.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/select_distinct.sql` | `predicate-is-distinct.sql` |
-| `core/src/test/resources/sql-tests/inputs/postgreSQL/strings.sql` | `overlay-basic.sql`, `overlay-for-four.sql`, `overlay-for-zero.sql`, `overlay-yabadoo.sql`, `position-4.sql`, `position-5.sql`, `substring-from-for.sql`, `substring-from.sql`, `trim-binary.sql`, `trim-both-x.sql`, `trim-both.sql`, `trim-leading.sql`, `trim-trailing.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/strings.sql` | `adjacent-strings-comment.sql`, `adjacent-strings-continuation.sql`, `overlay-basic.sql`, `overlay-for-four.sql`, `overlay-for-zero.sql`, `overlay-yabadoo.sql`, `position-4.sql`, `position-5.sql`, `substring-from-for.sql`, `substring-from.sql`, `trim-binary.sql`, `trim-both-x.sql`, `trim-both.sql`, `trim-leading.sql`, `trim-trailing.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part1.sql` | `window-named-definition.sql`, `window-over-name.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/window_part4.sql` | `window-unbounded.sql` |
 | `core/src/test/resources/sql-tests/inputs/qualify.sql` | `qualify-count.sql`, `qualify-group-alias.sql`, `qualify-group-having.sql`, `qualify-rank-alias.sql`, `qualify-rank-window.sql`, `qualify-simple.sql`, `qualify-subquery.sql` |

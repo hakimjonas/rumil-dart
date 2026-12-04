@@ -882,8 +882,14 @@ final class SqlExpressions {
     return _validated(green, reason);
   });
 
+  /// One or more adjacent string literals, concatenated by `stringLit`.
+  ///
+  /// Each `stringToken` carries its own leading trivia, so whitespace and
+  /// comments between two literals are skipped and the literals stay
+  /// adjacent. A comma, an operator, or a clause word stops the sequence.
   late final SqlGreenParser _stringLiteral = sqlNode(SqlSyn.stringLiteral, [
     singlePart(stringToken()),
+    manyParts(singlePart(stringToken())),
   ]);
 
   late final SqlGreenParser _nullLiteral = sqlNode(SqlSyn.nullLiteral, [
