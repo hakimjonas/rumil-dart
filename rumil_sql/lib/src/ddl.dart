@@ -573,6 +573,9 @@ final class SqlDdlGrammar {
         singlePart(_partitionSpec),
       ]);
 
+  /// The `PARTITION (...)` specification, shared with `INSERT`.
+  SqlGreenParser get partitionSpec => _partitionSpec;
+
   late final SqlGreenParser _partitionSpec = sqlNode(SqlSyn.partitionSpec, [
     singlePart(_keyword('partition')),
     singlePart(symbolToken('(')),
@@ -809,8 +812,10 @@ final class SqlDdlGrammar {
     singlePart(_objectName),
   ]);
 
-  /// The object name of a DDL statement: an `IDENTIFIER(expression)` reference
-  /// or a multipart name.
+  /// The object name of a statement: an `IDENTIFIER(expression)` reference or
+  /// a multipart name. Shared with `INSERT`.
+  SqlGreenParser get objectName => _objectName;
+
   late final SqlGreenParser _objectName =
       expressions.identifierLiteNameParser | expressions.qualifiedNameParser;
 

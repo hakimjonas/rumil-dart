@@ -155,10 +155,16 @@ void main() {
       );
     });
 
-    test('WITH ... INSERT rejects', () {
+    test('a WITH prefix on a single INSERT parses; multi-insert rejects', () {
+      final insert =
+          parseOk('WITH t AS (SELECT 1) INSERT INTO u SELECT * FROM t').dml;
+      expect(insert, isA<SqlInsert>());
+
       expect(
         parseSql(
-          'WITH t AS (SELECT 1) INSERT INTO u SELECT * FROM t',
+          'WITH t AS (SELECT 1) FROM t '
+          'INSERT INTO u SELECT * FROM t '
+          'INSERT INTO v SELECT * FROM t',
         ).isSuccess,
         isFalse,
       );

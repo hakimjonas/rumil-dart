@@ -122,6 +122,47 @@ SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
   return null;
 }
 
+/// Lower a DML statement from [document], or null when it is not DML.
+SqlDml? lowerDmlDocument(SqlGreen document, SqlDialect dialect) {
+  final dml = firstOfKind(childrenOf(document), SqlSyn.dml);
+  return dml == null ? null : _lowerInsert(dml, dialect);
+}
+
+SqlInsert? _lowerInsert(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final target = _lowerAlterObjectName(children, dialect);
+  if (target == null) return null;
+  if (!hasKeyword(children, 'into') && !hasKeyword(children, 'overwrite')) {
+    return null;
+  }
+  final partitionNode = firstOfKind(children, SqlSyn.partitionSpec);
+  final partition =
+      partitionNode == null
+          ? null
+          : _lowerPartitionSpec(partitionNode, dialect);
+  if (partitionNode != null && partition == null) return null;
+  final columnsNode = firstOfKind(children, SqlSyn.columnList);
+  final columns =
+      columnsNode == null ? const <String>[] : _lowerColumnNames(columnsNode);
+  final ctesNode = firstOfKind(children, SqlSyn.ctes);
+  final ctes = ctesNode == null ? null : _lowerCtes(ctesNode, dialect);
+  if (ctesNode != null && ctes == null) return null;
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+  if (query == null) return null;
+  return SqlInsert(
+    target,
+    query,
+    overwrite: hasKeyword(children, 'overwrite'),
+    partition: partition,
+    columns: columns,
+    ifNotExists: hasKeyword(children, 'if'),
+    byName: firstOfKind(children, SqlSyn.byName) != null,
+    ctes: ctes?.ctes ?? const [],
+    ctesRecursive: ctes?.recursive ?? false,
+  );
+}
+
 /// Lower one `CREATE TABLE` or `CREATE VIEW` node.
 SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
   switch (syntaxKindOf(node)) {

@@ -3337,6 +3337,63 @@ final class SqlCreateSchema extends SqlDdl {
       'collation: $collation, properties: $properties)';
 }
 
+/// A DML statement.
+sealed class SqlDml {
+  /// Allows subclass construction.
+  const SqlDml();
+}
+
+/// `[WITH ctes] INSERT INTO|OVERWRITE [TABLE] name [PARTITION (...)]`
+/// `[IF NOT EXISTS] [(BY NAME) | (column, ...)] (VALUES ... | query)`.
+final class SqlInsert extends SqlDml {
+  /// Whether `OVERWRITE` was written; false for `INTO`.
+  final bool overwrite;
+
+  /// The decoded target table name.
+  final SqlName target;
+
+  /// The `PARTITION (...)` specification, or null.
+  final SqlPartitionSpec? partition;
+
+  /// The target column names, in source order. Empty when omitted.
+  final List<String> columns;
+
+  /// Whether `IF NOT EXISTS` was written.
+  final bool ifNotExists;
+
+  /// Whether `BY NAME` was written.
+  final bool byName;
+
+  /// The `WITH` CTE definitions, in source order. Empty when absent.
+  final List<SqlCte> ctes;
+
+  /// Whether the `WITH` prefix is `RECURSIVE`.
+  final bool ctesRecursive;
+
+  /// The source query: `VALUES (...)` or a query body.
+  final SqlQuery query;
+
+  /// Creates an `INSERT` statement.
+  const SqlInsert(
+    this.target,
+    this.query, {
+    this.overwrite = false,
+    this.partition,
+    this.columns = const [],
+    this.ifNotExists = false,
+    this.byName = false,
+    this.ctes = const [],
+    this.ctesRecursive = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlInsert(${overwrite ? 'overwrite' : 'into'}, ${target.joined}, '
+      'partition: $partition, columns: $columns, '
+      'ifNotExists: $ifNotExists, byName: $byName, '
+      'ctes: $ctes, ctesRecursive: $ctesRecursive, query: $query)';
+}
+
 /// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.
 final class SqlQuery {
   /// The query body.

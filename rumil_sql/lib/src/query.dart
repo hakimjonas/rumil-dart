@@ -32,6 +32,7 @@ import 'package:rumil/rumil.dart';
 
 import 'ast.dart';
 import 'ddl.dart';
+import 'dml.dart';
 import 'expression.dart';
 import 'lexer.dart';
 import 'lower.dart';
@@ -58,9 +59,12 @@ final class SqlGrammar {
   /// The DDL statement subset.
   late final SqlDdlGrammar ddl = SqlDdlGrammar(this);
 
+  /// The DML statement subset.
+  late final SqlDmlGrammar dml = SqlDmlGrammar(this);
+
   /// One statement and the trailing input, if any.
   late final SqlGreenParser document = sqlNode(SqlSyn.document, [
-    singlePart(ddl.statement | query),
+    singlePart(ddl.statement | dml.statement | query),
     optionalPart(symbolToken(';')),
     singlePart(
       syncUntil<SqlTok, SqlSyn>(eofToken(), const <String>{}, SqlTok.error),

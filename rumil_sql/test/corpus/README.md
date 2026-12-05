@@ -24,7 +24,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql`, `shift-and-precedence.sql`, `shift-left-associative.sql`, `shift-left.sql`, `shift-precedence-additive.sql`, `shift-right-array.sql`, `shift-right-map.sql`, `shift-right-unsigned-array.sql`, `shift-right-unsigned.sql`, `shift-right.sql` |
 | `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql`, `subscript-cast.sql` |
 | `core/src/test/resources/sql-tests/inputs/change-column.sql` | `alter-table-change-column.sql`, `alter-table-rename-column.sql`, `ddl-create-table-using.sql`, `ddl-create-view-columns.sql`, `drop-view-dotted.sql`, `view-global-temp.sql` |
-| `core/src/test/resources/sql-tests/inputs/charvarchar.sql` | `alter-table-add-columns.sql`, `alter-table-rename-partition.sql`, `alter-table-set-location.sql`, `alter-table-set-serdeproperties.sql`, `alter-view-set-tblproperties.sql`, `alter-view-unset-tblproperties.sql`, `ddl-create-table-as-select.sql`, `ddl-create-table-like.sql`, `ddl-partitioned-typed-columns.sql` |
+| `core/src/test/resources/sql-tests/inputs/charvarchar.sql` | `alter-table-add-columns.sql`, `alter-table-rename-partition.sql`, `alter-table-set-location.sql`, `alter-table-set-serdeproperties.sql`, `alter-view-set-tblproperties.sql`, `alter-view-unset-tblproperties.sql`, `ddl-create-table-as-select.sql`, `ddl-create-table-like.sql`, `ddl-partitioned-typed-columns.sql`, `dml-insert-select.sql` |
 | `core/src/test/resources/sql-tests/inputs/collations-basic.sql` | `collate-expression.sql`, `collate-type.sql`, `drop-table-if-exists.sql` |
 | `core/src/test/resources/sql-tests/inputs/columnresolution-negative.sql` | `ddl-create-database.sql`, `join-multiple.sql`, `view-temp.sql` |
 | `core/src/test/resources/sql-tests/inputs/columnresolution.sql` | `drop-database-cascade.sql` |
@@ -32,13 +32,14 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/comparator.sql` | `binary-literal-compare.sql` |
 | `core/src/test/resources/sql-tests/inputs/conditional-functions.sql` | `case-searched.sql` |
 | `core/src/test/resources/sql-tests/inputs/count.sql` | `count-distinct-args.sql`, `count-distinct-decimal.sql`, `count-distinct-multi.sql`, `count-empty-args.sql`, `count-multi-expression-distinct.sql`, `count-multi-expression.sql` |
+| `core/src/test/resources/sql-tests/inputs/cte-command.sql` | `dml-insert-with-prefix.sql`, `dml-insert-with-query.sql` |
 | `core/src/test/resources/sql-tests/inputs/cte-nested.sql` | `cte-column-alias-shadow.sql`, `cte-from-subquery.sql`, `cte-in-subquery.sql`, `cte-nested-definition.sql`, `cte-nested-shadow.sql`, `cte-scalar-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/cte-recursion.sql` | `cte-recursive-basic.sql`, `cte-recursive-column-alias.sql`, `cte-recursive-limit-all.sql`, `cte-recursive-max-level-no-columns.sql`, `cte-recursive-max-level.sql`, `cte-recursive-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/cte.sql` | `cte-exists-shadow.sql`, `cte-scalar-self-reference.sql`, `cte-self-reference.sql` |
 | `core/src/test/resources/sql-tests/inputs/cross-join.sql` | `join-cross.sql`, `join-parenthesized.sql` |
 | `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
 | `core/src/test/resources/sql-tests/inputs/datetime-formatting.sql` | `query-timestamp-utc-offset.sql` |
-| `core/src/test/resources/sql-tests/inputs/describe-part-after-analyze.sql` | `drop-table-basic.sql` |
+| `core/src/test/resources/sql-tests/inputs/describe-part-after-analyze.sql` | `dml-insert-partition.sql`, `drop-table-basic.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-query.sql` | `ddl-create-table-column-comment.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-table-after-alter-table.sql` | `alter-table-unset-tblproperties.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe.sql` | `alter-schema-set-collation.sql`, `alter-table-add-partition.sql`, `alter-table-set-tblproperties.sql`, `ddl-create-schema-default-collation.sql`, `ddl-create-table-column-default.sql`, `ddl-partitioned-as-select.sql`, `ddl-storage-combined.sql`, `ddl-temp-view-datasource-options.sql` |
@@ -96,6 +97,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/case.sql` | `simple-case-divide.sql`, `simple-case-nested.sql`, `simple-case-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/create_view.sql` | `alter-table-add-column.sql`, `alter-table-rename.sql`, `ddl-create-view-or-replace.sql`, `drop-schema-cascade.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `ddl-create-table-block-comment.sql`, `groupingsets-empty.sql`, `predicate-having-distinct.sql`, `simple-case-grouping.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/insert.sql` | `dml-insert-values.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/join.sql` | `ddl-temp-view-datasource-columns.sql`, `ddl-temp-view-datasource-or-replace.sql`, `parenthesized-join-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/select_distinct.sql` | `predicate-is-distinct.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/strings.sql` | `adjacent-strings-comment.sql`, `adjacent-strings-continuation.sql`, `overlay-basic.sql`, `overlay-for-four.sql`, `overlay-for-zero.sql`, `overlay-yabadoo.sql`, `position-4.sql`, `position-5.sql`, `substring-from-for.sql`, `substring-from.sql`, `trim-binary.sql`, `trim-both-x.sql`, `trim-both.sql`, `trim-leading.sql`, `trim-trailing.sql` |
@@ -156,7 +158,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-607 files, 137 upstream sources.
+612 files, 139 upstream sources.
 
 ## Exclusions
 

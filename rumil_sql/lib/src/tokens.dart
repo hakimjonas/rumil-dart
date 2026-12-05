@@ -174,6 +174,12 @@ enum SqlSyn {
   /// A `DROP` statement.
   drop,
 
+  /// A DML statement.
+  dml,
+
+  /// `BY NAME` on an `INSERT`.
+  byName,
+
   /// One name in a view column list, with an optional `COMMENT`.
   viewColumn,
 

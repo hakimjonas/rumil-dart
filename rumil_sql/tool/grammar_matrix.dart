@@ -106,7 +106,7 @@ final class LexerRule {
 /// Curated parser coverage from the audit of `lib/src`.
 const Map<String, int> _implementedAlternatives = {
   'singleStatement': 1,
-  'statement': 16,
+  'statement': 17,
   'resource': 1,
   'defaultExpression': 1,
   'colDefinitionList': 1,
@@ -126,6 +126,8 @@ const Map<String, int> _implementedAlternatives = {
   'singleFunctionIdentifier': 1,
   'singleDataType': 1,
   'namespace': 2,
+  'dmlStatementNoWith': 1,
+  'insertInto': 2,
   'alterColumnSpecList': 1,
   'alterColumnSpec': 1,
   'alterColumnAction': 4,

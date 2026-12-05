@@ -622,11 +622,11 @@
         "total": 869,
         "sparkAccepted": 869,
         "sparkRejected": 0,
-        "trueAccept": 0,
+        "trueAccept": 866,
         "trueReject": 0,
         "falseAccept": 0,
-        "falseReject": 869,
-        "parity": 0.0
+        "falseReject": 3,
+        "parity": 0.996547756041427
       },
       "set": {
         "total": 281,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 14500,
+      "trueAccept": 15366,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 1772,
-      "parity": 0.8928657799274486
+      "falseReject": 906,
+      "parity": 0.9452237001209189
     },
     "composition": {
       "accepted": {
@@ -796,70 +796,6 @@
         "ours": "reject"
       },
       {
-        "file": "charvarchar.sql",
-        "index": 49,
-        "class": "dml",
-        "statement": "\ninsert into char_tbl4 select c, c, v, c from str_view",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-aliases.sql",
-        "index": 1,
-        "class": "dml",
-        "statement": "\ninsert into t1 values ('Spark', 'Spark', 'SQL')",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-aliases.sql",
-        "index": 2,
-        "class": "dml",
-        "statement": "\ninsert into t1 values ('aaAaAAaA', 'aaAaAAaA', 'aaAaAAaA')",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-aliases.sql",
-        "index": 3,
-        "class": "dml",
-        "statement": "\ninsert into t1 values ('aaAaAAaA', 'aaAaAAaA', 'aaAaaAaA')",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-aliases.sql",
-        "index": 4,
-        "class": "dml",
-        "statement": "\ninsert into t1 values ('aaAaAAaA', 'aaAaAAaA', 'aaAaaAaAaaAaaAaAaaAaaAaA')",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-aliases.sql",
-        "index": 5,
-        "class": "dml",
-        "statement": "\ninsert into t1 values ('bbAbaAbA', 'bbAbAAbA', 'a')",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-aliases.sql",
-        "index": 6,
-        "class": "dml",
-        "statement": "\ninsert into t1 values ('İo', 'İo', 'İo')",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-aliases.sql",
-        "index": 7,
-        "class": "dml",
-        "statement": "\ninsert into t1 values ('İo', 'İo', 'İo ')",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
         "file": "collations-basic.sql",
         "index": 7,
         "class": "describe",
@@ -962,6 +898,30 @@
         "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
         "spark": "1",
         "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 12,
+        "class": "dml",
+        "statement": "\nDELETE FROM IDENTIFIER('ta' || 'b') WHERE 1=0",
+        "spark": "org.apache.spark.sql.AnalysisException",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 13,
+        "class": "dml",
+        "statement": "\nUPDATE IDENTIFIER('ta' || 'b') SET c1 = 2",
+        "spark": "org.apache.spark.SparkUnsupportedOperationException",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 14,
+        "class": "dml",
+        "statement": "\nMERGE INTO IDENTIFIER('ta' || 'b') AS t USING IDENTIFIER('ta' || 'b') AS s ON s.c1 = t.c1\n  WHEN MATCHED THEN UPDATE SET c1 = 3",
+        "spark": "org.apache.spark.SparkUnsupportedOperationException",
+        "ours": "reject"
       }
     ],
     "analyzer": {
@@ -988,8 +948,8 @@
       "status": {
         "tested": 144,
         "implemented": 2,
-        "partial": 19,
-        "missing": 119,
+        "partial": 21,
+        "missing": 117,
         "out-of-scope": 1
       },
       "byClass": {
@@ -1018,8 +978,8 @@
           "rules": 164,
           "tested": 109,
           "implemented": 1,
-          "partial": 13,
-          "missing": 41
+          "partial": 15,
+          "missing": 39
         },
         "set": {
           "rules": 146,
@@ -1039,8 +999,8 @@
           "rules": 250,
           "tested": 136,
           "implemented": 2,
-          "partial": 19,
-          "missing": 93
+          "partial": 21,
+          "missing": 91
         }
       }
     },
@@ -1049,8 +1009,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 345,
-        "implemented": 134,
+        "tested": 346,
+        "implemented": 133,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

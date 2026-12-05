@@ -40,8 +40,11 @@ void main() {
         final parsed = result.valueOrNull!;
         expect(GreenNodeOps.toSource(parsed.green), source);
         expect(parsed.errors, isEmpty);
-        expect(parsed.ast != null || parsed.ddl != null, isTrue);
-        if (parsed.ddl != null) return;
+        expect(
+          parsed.ast != null || parsed.ddl != null || parsed.dml != null,
+          isTrue,
+        );
+        if (parsed.ddl != null || parsed.dml != null) return;
         final body = parsed.ast!.body;
         if (body is SqlSelect) {
           expect(body.items, isNotEmpty);

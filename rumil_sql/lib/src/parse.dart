@@ -19,6 +19,7 @@ final class SqlParsed {
     required this.green,
     required this.ast,
     this.ddl,
+    this.dml,
   });
 
   /// The input that was parsed.
@@ -40,6 +41,9 @@ final class SqlParsed {
 
   /// The lowered DDL statement, or null for a query or a `Partial` parse.
   final SqlDdl? ddl;
+
+  /// The lowered DML statement, or null for a query or a `Partial` parse.
+  final SqlDml? dml;
 
   /// A position-aware view over [green].
   late final SqlRed red = RedTree<SqlTok, SqlSyn>(green, source);
@@ -93,6 +97,7 @@ Result<ParseError, SqlParsed> parseSql(
           green: value,
           ast: lowerDocument(value, dialect),
           ddl: lowerDdlDocument(value, dialect),
+          dml: lowerDmlDocument(value, dialect),
         ),
         consumed,
       );

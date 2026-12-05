@@ -1017,12 +1017,20 @@ bool _isSpecialDateValue(String value) {
 }
 
 bool _isSpecialTimestampValue(String value) {
-  final s = value.trim().toLowerCase();
-  return s == 'epoch' ||
-      s == 'now' ||
-      s == 'today' ||
-      s == 'tomorrow' ||
-      s == 'yesterday';
+  final parts = value.trim().toLowerCase().split(RegExp(r'\s+'));
+  if (parts.isEmpty) return false;
+  final word = parts.first;
+  if (parts.length == 1) {
+    return word == 'epoch' ||
+        word == 'now' ||
+        word == 'today' ||
+        word == 'tomorrow' ||
+        word == 'yesterday';
+  }
+  // `today`, `tomorrow`, and `yesterday` accept a trailing zone that Spark
+  // ignores for this data type.
+  return parts.length == 2 &&
+      (word == 'today' || word == 'tomorrow' || word == 'yesterday');
 }
 
 /// Decodes a SQL string literal token, including its quotes and escapes.
