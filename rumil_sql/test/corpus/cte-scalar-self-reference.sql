@@ -1,0 +1,3 @@
+-- Source: apache/spark v4.2.1 sql/core/src/test/resources/sql-tests/inputs/cte.sql
+WITH r AS (SELECT (SELECT * FROM r))
+SELECT * FROM r

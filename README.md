@@ -15,6 +15,7 @@ Parser combinators for Dart 3 with operator precedence, typed line/column errors
 | `rumil_codec`       | Binary codec with ZigZag, Varint, ByteWriter/Reader, and composable `BinaryCodec` via `xmap` and `product2..6`. |
 | `rumil_expressions` | Formula evaluator with arithmetic, boolean logic, variables, and custom functions.                              |
 | `rumil_bench`       | Benchmarks against petitparser and hand-written Pratt parsers.                                                  |
+| `rumil_sql`         | Experimental spike: Spark SQL parser with a lossless green tree and a typed AST. Not published.                 |
 
 ## Quick start
 

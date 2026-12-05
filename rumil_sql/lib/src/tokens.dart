@@ -1,0 +1,959 @@
+/// Token and syntax-node alphabets for the Spark SQL grammar.
+///
+/// The alphabets are declared as enums, following the per-language pattern
+/// described in `package:rumil/src/green_node.dart`: a grammar owns its
+/// token kinds and syntax-node kinds, and the substrate stays unaware of
+/// SQL. [SqlGreen] and [SqlRed] are the corresponding type aliases.
+library;
+
+import 'package:rumil/rumil.dart';
+
+/// Terminal and trivia kinds produced by the SQL lexer.
+///
+/// Keywords are not members. Spark's `nonReserved` rule makes most keywords
+/// legal identifiers, so a word's role is decided by the parser position
+/// that consumes it, not by the lexer. A bare word consumed as a keyword
+/// carries [keyword]; the same text consumed as a name carries [identifier].
+enum SqlTok {
+  /// A run of Unicode whitespace (the `WS` character set in
+  /// `SqlBaseLexer.g4`).
+  ws,
+
+  /// A `-- ...` comment, including the terminating newline when present.
+  lineComment,
+
+  /// A `/* ... */` comment. Hint comments (`/*+ ... */`) also carry this
+  /// kind in the spike; see [SqlTok.lineComment] handling in `lexer.dart`.
+  blockComment,
+
+  /// A bare word consumed in keyword position.
+  keyword,
+
+  /// An identifier: unquoted, backtick-quoted, or double-quoted.
+  identifier,
+
+  /// A string literal. The green text is the raw source, quotes included.
+  string,
+
+  /// An integer, decimal, or exponent numeric literal.
+  number,
+
+  /// `+`
+  plus,
+
+  /// `-`
+  minus,
+
+  /// `*`, used both as a multiplication operator and as a select-list star.
+  star,
+
+  /// `/`
+  slash,
+
+  /// `%`
+  percent,
+
+  /// `~`
+  tilde,
+
+  /// `||`, string concatenation.
+  concat,
+
+  /// `&`
+  amp,
+
+  /// `^`
+  caret,
+
+  /// `|`
+  pipe,
+
+  /// `|>`, the operator pipe token.
+  operatorPipe,
+
+  /// `=`
+  eq,
+
+  /// `->`, the lambda arrow.
+  arrow,
+
+  /// `=>`, the named-argument arrow.
+  fatArrow,
+
+  /// `!=` or `<>`
+  neq,
+
+  /// `!`, the legacy prefix negation. `!=` is one token; a bare `!` is this.
+  bang,
+
+  /// `<=>`, the null-safe equality operator.
+  nullSafeEq,
+
+  /// `<`
+  lt,
+
+  /// `<=`
+  lteq,
+
+  /// `<<`
+  shiftLeft,
+
+  /// `>>`
+  shiftRight,
+
+  /// `>>>`
+  shiftRightUnsigned,
+
+  /// `>`
+  gt,
+
+  /// `>=`
+  gteq,
+
+  /// `(`
+  lparen,
+
+  /// `)`
+  rparen,
+
+  /// `[`
+  lbracket,
+
+  /// `]`
+  rbracket,
+
+  /// `,`
+  comma,
+
+  /// `.`
+  dot,
+
+  /// `;`
+  semicolon,
+
+  /// `:`, the semi-structured path separator. `::` is [doubleColon].
+  colon,
+
+  /// `::`
+  doubleColon,
+
+  /// Text skipped by panic-mode recovery. Never produced on a `Success`.
+  error,
+
+  /// End of input. Zero-width; carries the trivia that precedes it.
+  eof,
+}
+
+/// Syntax-node kinds produced by the SQL parser.
+///
+/// [token] is the one uniform leaf wrapper: its children are the trivia that
+/// precedes a lexeme followed by the significant token itself, which is
+/// always the last child. Every other kind is a grammar node.
+enum SqlSyn {
+  /// Root of one statement. Children: statement, optional `;`, EOF token.
+  document,
+
+  /// A `CREATE TABLE` or `CREATE VIEW` statement.
+  ddl,
+
+  /// `CREATE TABLE ...`.
+  createTable,
+
+  /// `CREATE TABLE name LIKE source ...`.
+  createTableLike,
+
+  /// `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW ...`.
+  createView,
+
+  /// `CREATE SCHEMA|DATABASE ...`.
+  createSchema,
+
+  /// `CREATE [OR REPLACE] [GLOBAL] TEMPORARY VIEW ... USING provider`.
+  createTempView,
+
+  /// A `DROP` statement.
+  drop,
+
+  /// A DML statement.
+  dml,
+
+  /// A `DESCRIBE`/`DESC` or `SHOW` statement.
+  metadata,
+
+  /// `DESCRIBE|DESC [TABLE] [EXTENDED|FORMATTED] name ...`.
+  describeRelation,
+
+  /// `DESCRIBE|DESC [QUERY] query`.
+  describeQuery,
+
+  /// `DESCRIBE|DESC FUNCTION [EXTENDED] name`.
+  describeFunction,
+
+  /// The function name of a [describeFunction].
+  describeFunctionName,
+
+  /// The optional column name after a describe relation.
+  describeColName,
+
+  /// The optional `AS JSON` suffix of a describe relation.
+  describeAsJson,
+
+  /// `SHOW TABLES ...`.
+  showTables,
+
+  /// `SHOW COLUMNS ...`.
+  showColumns,
+
+  /// `SHOW CREATE TABLE ...`.
+  showCreateTable,
+
+  /// `SHOW VIEWS ...`.
+  showViews,
+
+  /// `SHOW TABLE EXTENDED ...`.
+  showTableExtended,
+
+  /// `SHOW TBLPROPERTIES ...`.
+  showTblProperties,
+
+  /// The `(key)` after a [showTblProperties].
+  showTblPropertiesKey,
+
+  /// The table name of a SHOW statement.
+  showName,
+
+  /// The `IN|FROM name` namespace of a SHOW statement.
+  showNamespace,
+
+  /// The `LIKE? 'pattern'` of a SHOW statement.
+  showPattern,
+
+  /// `BY NAME` on an `INSERT`.
+  byName,
+
+  /// One name in a view column list, with an optional `COMMENT`.
+  viewColumn,
+
+  /// `USING name` on a `CREATE TABLE`.
+  tableProvider,
+
+  /// `LOCATION '...'` on a `CREATE TABLE`.
+  locationSpec,
+
+  /// `WITH SCHEMA (BINDING | COMPENSATION | EVOLUTION | TYPE EVOLUTION)`.
+  schemaBinding,
+
+  /// `DEFAULT COLLATION name`.
+  collationSpec,
+
+  /// `TBLPROPERTIES (...)`.
+  tblProperties,
+
+  /// `WITH (DBPROPERTIES | PROPERTIES) (...)` on a `CREATE SCHEMA|DATABASE`.
+  namespaceProperties,
+
+  /// `CREATE [OR REPLACE] [TEMPORARY] FUNCTION ...`.
+  createFunction,
+
+  /// One SQL UDF parameter.
+  functionParameter,
+
+  /// One `NOT NULL`, `DEFAULT expr`, or `COMMENT '...'` parameter option.
+  functionParameterOption,
+
+  /// The `RETURNS ...` clause of a SQL UDF.
+  functionReturns,
+
+  /// `RETURNS TABLE (...)`.
+  functionTableReturns,
+
+  /// One routine characteristic (`LANGUAGE`, `DETERMINISTIC`, ...).
+  routineCharacteristic,
+
+  /// One `USING resource` entry on the `AS 'class'` form.
+  functionResource,
+
+  /// `ALTER TABLE ...`.
+  alterTable,
+
+  /// `ALTER VIEW ...`.
+  alterView,
+
+  /// `ALTER SCHEMA|DATABASE ...`.
+  alterSchema,
+
+  /// `RENAME TO newName` on an ALTER.
+  alterRenameTable,
+
+  /// `RENAME COLUMN old TO new` on an ALTER.
+  alterRenameColumn,
+
+  /// One `name action, ...` entry of an ALTER/CHANGE COLUMN clause.
+  alterColumnAction,
+
+  /// The action of one [SqlSyn.alterColumnAction].
+  alterColumnActionValue,
+
+  /// The comma-separated `ALTER|CHANGE COLUMN` action list.
+  alterColumnActions,
+
+  /// `ADD COLUMN|COLUMNS ...` on an ALTER TABLE.
+  alterAddColumns,
+
+  /// One `name type [descriptor]` on `ADD COLUMN`.
+  alterColumnDefinition,
+
+  /// A `NOT NULL` descriptor on an added column.
+  alterColumnOption,
+
+  /// A `DEFAULT expression` descriptor on an added column.
+  alterColumnDefault,
+
+  /// A `DEFAULT expression` on a table column.
+  columnDefault,
+
+  /// `DROP COLUMN|COLUMNS ...` on an ALTER TABLE.
+  alterDropColumns,
+
+  /// `ADD [IF NOT EXISTS] PARTITION ...` on an ALTER TABLE.
+  alterAddPartition,
+
+  /// `RENAME TO PARTITION` on an ALTER TABLE.
+  alterRenamePartition,
+
+  /// `SET TBLPROPERTIES (...)` on an ALTER.
+  alterSetProperties,
+
+  /// `UNSET TBLPROPERTIES (...)` on an ALTER.
+  alterUnsetProperties,
+
+  /// `SET LOCATION '...'` on an ALTER.
+  alterSetLocation,
+
+  /// `SET SERDE` or `SET SERDEPROPERTIES` on an ALTER TABLE.
+  alterSetSerde,
+
+  /// `DEFAULT COLLATION name` on an ALTER SCHEMA.
+  alterSetCollation,
+
+  /// `ALTER VIEW name AS? query`.
+  alterViewQuery,
+
+  /// `ALTER VIEW name WITH SCHEMA ...`.
+  alterViewSchema,
+
+  /// `FIRST` or `AFTER name` on an ALTER column.
+  columnPosition,
+
+  /// `PARTITION (name = value, ...)`.
+  partitionSpec,
+
+  /// One `name [= value]` in a partition spec.
+  partitionValue,
+
+  /// A partition spec with an optional `LOCATION '...'`.
+  partitionSpecLocation,
+
+  /// `OPTIONS (...)` on a `CREATE TABLE`.
+  optionsClause,
+
+  /// `PARTITIONED BY (...)` on a `CREATE TABLE`.
+  partitionBy,
+
+  /// One partition field: a typed column or an identity/transform name.
+  partitionColumn,
+
+  /// An identity or `name(args)` partition transform.
+  partitionTransform,
+
+  /// `CLUSTERED BY (...) [SORTED BY (...)] INTO n BUCKETS`.
+  bucketSpec,
+
+  /// One `name [ASC|DESC]` in the bucket `SORTED BY` list.
+  bucketSort,
+
+  /// One lexeme: leading trivia children, then the significant token.
+  token,
+
+  /// A query: a query body and the query-level organization.
+  query,
+
+  /// The query-level `ORDER BY` and `LIMIT` clauses.
+  queryOrganization,
+
+  /// A set operation: left body, operator, optional quantifier, right body.
+  setOperation,
+
+  /// `TABLE name` as a query primary.
+  tableQuery,
+
+  /// A parenthesized query used as a set-operation operand.
+  parenQuery,
+
+  /// A query body followed by an operator pipe right side.
+  pipe,
+
+  /// The SELECT right side of a pipe.
+  pipeSelect,
+
+  /// The EXTEND right side of a pipe.
+  pipeExtend,
+
+  /// The SET right side of a pipe.
+  pipeSet,
+
+  /// One `name = expression` pipe assignment.
+  pipeAssignment,
+
+  /// The DROP right side of a pipe.
+  pipeDrop,
+
+  /// The AS right side of a pipe.
+  pipeAlias,
+
+  /// The AGGREGATE right side of a pipe.
+  pipeAggregate,
+
+  /// One named expression in a pipe aggregate group by.
+  pipeNamed,
+
+  /// A pipe set operation, kept as written and lowered to SqlSetOperation.
+  pipeSetOperation,
+
+  /// A SELECT body: select clause, then the optional clauses in source order.
+  statement,
+
+  /// A TRANSFORM, MAP, or REDUCE query body.
+  transform,
+
+  /// `FROM fromClause fromStatementBody*`, the FROM-first query form.
+  fromStatement,
+
+  /// A select body inside a `FROM` statement.
+  fromSelectBody,
+
+  /// A transform body inside a `FROM` statement.
+  fromTransformBody,
+
+  /// `LATERAL VIEW [OUTER] generator(...) alias [AS columns]`.
+  lateralView,
+
+  /// `TABLESAMPLE (method) [REPEATABLE (seed)]`.
+  sample,
+
+  /// `REPEATABLE (seed)` on a table sample.
+  sampleRepeatable,
+
+  /// `[MINUS] number PERCENT` in a table sample.
+  samplePercent,
+
+  /// `expression ROWS` in a table sample.
+  sampleRows,
+
+  /// `BUCKET n OUT OF n [ON ...]` in a table sample.
+  sampleBucket,
+
+  /// A byte-length expression in a table sample.
+  sampleBytes,
+
+  /// `ON column` or `ON function()` on a bucket sample.
+  sampleOn,
+
+  /// The transform clause: kind, expressions, formats, script, and output.
+  transformClause,
+
+  /// The head of a transform clause: `SELECT TRANSFORM (...)`, `MAP ...`, or
+  /// `REDUCE ...`.
+  transformHead,
+
+  /// The comma-separated expression list inside a transform head.
+  transformExpressions,
+
+  /// `USING 'script'`.
+  transformUsing,
+
+  /// `RECORDWRITER '...'`.
+  transformRecordWriter,
+
+  /// `RECORDREADER '...'`.
+  transformRecordReader,
+
+  /// The optional `AS` output list of a transform clause.
+  transformOutput,
+
+  /// `ROW FORMAT SERDE '...' [WITH SERDEPROPERTIES (...)]`.
+  rowFormatSerde,
+
+  /// `ROW FORMAT DELIMITED` and its optional delimiter clauses.
+  rowFormatDelimited,
+
+  /// One delimiter clause in a `ROW FORMAT DELIMITED`.
+  rowFormatOption,
+
+  /// `(property, ...)` in a `WITH SERDEPROPERTIES` clause.
+  propertyList,
+
+  /// One `key=value` or `key value` serde property.
+  property,
+
+  /// A dotted or quoted serde property key.
+  propertyKey,
+
+  /// `name, name, ...` in a transform output.
+  identifierSeq,
+
+  /// `name type, ...` in a transform output.
+  colTypeList,
+
+  /// One `name type [NOT NULL] [COMMENT '...']` output column.
+  colType,
+
+  /// `SELECT [DISTINCT] item, item, ...`
+  selectClause,
+
+  /// One select item: `*`, `qualifier.*`, or an expression with an optional
+  /// alias.
+  selectItem,
+
+  /// `FROM relation`
+  fromClause,
+
+  /// A relation: a dotted table name or a parenthesized query, with an
+  /// optional alias.
+  relation,
+
+  /// One or more relations separated by commas in a FROM clause.
+  relationList,
+
+  /// A relation primary: table, subquery, parenthesized relation, inline
+  /// table, or table function.
+  relationPrimary,
+
+  /// A join: join type keywords, JOIN, right relation, and criteria.
+  join,
+
+  /// The join type keywords, possibly empty.
+  joinType,
+
+  /// `ON expr` or `USING (name, ...)`.
+  joinCriteria,
+
+  /// `VALUES (...), (...)` used as a relation.
+  inlineTable,
+
+  /// One row of an inline table: parenthesized expressions or one expression.
+  inlineRow,
+
+  /// A table-valued function call used as a relation.
+  tableFunction,
+
+  /// A table alias with an optional column list.
+  tableAlias,
+
+  /// `AS (name, ...)` on an inline table, with no table name.
+  inlineTableAlias,
+
+  /// Parenthesized identifiers used by a table alias or `USING`.
+  columnList,
+
+  /// `WHERE expr`
+  whereClause,
+
+  /// `GROUP BY item, item, ...`
+  groupByClause,
+
+  /// One plain GROUP BY item: an expression with an optional alias.
+  groupingExpression,
+
+  /// `ROLLUP(...)`, `CUBE(...)`, or `GROUPING SETS (...)`.
+  groupingAnalytics,
+
+  /// One element of a `GROUPING SETS` list: a grouping set or nested
+  /// analytics.
+  groupingElement,
+
+  /// `(expr, ...)` or one bare expression in a grouping-analytics position.
+  groupingSet,
+
+  /// The suffix after an all-plain item list: `WITH ROLLUP`, `WITH CUBE`, or
+  /// `GROUPING SETS (...)`.
+  groupingSuffix,
+
+  /// `HAVING expr`
+  havingClause,
+
+  /// `QUALIFY booleanExpression`
+  qualifyClause,
+
+  /// `ORDER BY sortItem, sortItem, ...`
+  orderByClause,
+
+  /// `CLUSTER BY expression, ...`
+  clusterByClause,
+
+  /// `DISTRIBUTE BY expression, ...`
+  distributeByClause,
+
+  /// `SORT BY sortItem, ...`
+  sortByClause,
+
+  /// One `ORDER BY` element: an expression, an optional direction, and an
+  /// optional `NULLS FIRST | LAST`.
+  sortItem,
+
+  /// `NULLS FIRST` or `NULLS LAST`.
+  nullsOrdering,
+
+  /// `LIMIT expr`
+  limitClause,
+
+  /// `OFFSET expr`
+  offsetClause,
+
+  /// `AS (name, ...)` on a select item.
+  aliasList,
+
+  /// `APPROX|EXACT NEAREST [k] BY DISTANCE|SIMILARITY expression`.
+  nearestByClause,
+
+  /// `TRIM(... FROM ...)`.
+  trimExpr,
+
+  /// `SUBSTRING|SUBSTR(... FROM ... [FOR ...])`.
+  substringExpr,
+
+  /// `OVERLAY(... PLACING ... FROM ... [FOR ...])`.
+  overlayExpr,
+
+  /// `POSITION(... IN ...)`.
+  positionExpr,
+
+  /// `STRUCT(...)`.
+  structExpr,
+
+  /// One `STRUCT(...)` argument.
+  structArgument,
+
+  /// `IGNORE NULLS` or `RESPECT NULLS` on a function call.
+  nullsSuffix,
+
+  /// `TABLE(table) ...` as a table-function argument.
+  tableArgument,
+
+  /// The partition/order/single-partition clause on a table argument.
+  tableArgumentPartitioning,
+
+  /// `PARTITION BY ...` or `DISTRIBUTE BY ...` on a table argument.
+  tableArgumentPartitionBy,
+
+  /// `ORDER BY ...` or `SORT BY ...` on a table argument.
+  tableArgumentOrderBy,
+
+  /// `WITH name AS (query), ...` before a query.
+  ctes,
+
+  /// One `name [(columns)] AS (query)` CTE definition.
+  namedQuery,
+
+  /// A dotted name: identifiers separated by `.`.
+  qualifiedName,
+
+  /// An alias: `AS name` or a bare name.
+  alias,
+
+  /// `*` or `qualifier.*`, with an optional `EXCEPT (...)` clause.
+  starExpr,
+
+  /// `EXCEPT (name, ...)` on a star.
+  exceptClause,
+
+  /// `( expr )`
+  parenExpr,
+
+  /// `( item, item, ... )` with two or more items.
+  rowConstructor,
+
+  /// One named expression: an expression with an optional alias.
+  namedExpression,
+
+  /// `PIVOT ( aggregates FOR columns IN (values) ) [alias]`.
+  pivotClause,
+
+  /// The `FOR` column list of a pivot: one identifier or `(identifier, ...)`.
+  pivotColumn,
+
+  /// One pivot value: an expression with an optional alias.
+  pivotValue,
+
+  /// `UNPIVOT [INCLUDE | EXCLUDE NULLS] ( operator ) [alias]`.
+  unpivotClause,
+
+  /// `INCLUDE NULLS` or `EXCLUDE NULLS`.
+  unpivotNullClause,
+
+  /// `value FOR name IN (columns)`.
+  unpivotSingleValueColumnClause,
+
+  /// `(value, ...) FOR name IN ((column, ...), ...)`.
+  unpivotMultiValueColumnClause,
+
+  /// One parenthesised column tuple of a multi-value unpivot.
+  unpivotColumnSet,
+
+  /// One unpivoted column with an optional alias.
+  unpivotColumnAndAlias,
+
+  /// A single-value unpivot value column.
+  unpivotValueColumn,
+
+  /// A single-value unpivot name column.
+  unpivotNameColumn,
+
+  /// An unpivoted column: a dotted name.
+  unpivotColumn,
+
+  /// A prefix operator and its operand.
+  unaryExpr,
+
+  /// A binary operator and its two operands.
+  binaryExpr,
+
+  /// `expr IS [NOT] NULL`
+  isNullExpr,
+
+  /// `expr [NOT] BETWEEN lower AND upper`
+  betweenExpr,
+
+  /// `expr [NOT] IN (item, ...)`
+  inExpr,
+
+  /// `expr [NOT] LIKE pattern`
+  likeExpr,
+
+  /// `expr [NOT] LIKE|ILIKE (ANY|SOME|ALL) (value, ...)`
+  quantifiedLikeExpr,
+
+  /// `expr [NOT] RLIKE pattern`
+  rlikeExpr,
+
+  /// `expr IS [NOT] TRUE|FALSE|UNKNOWN`
+  isBooleanExpr,
+
+  /// `expr IS [NOT] DISTINCT FROM right`
+  isDistinctExpr,
+
+  /// `CASE ... END`
+  caseExpr,
+
+  /// `EXISTS (query)`
+  existsExpr,
+
+  /// `expr [NOT] IN (query)`
+  inSubquery,
+
+  /// `(query)` in an expression position.
+  scalarSubquery,
+
+  /// `WHEN condition THEN result`
+  whenClause,
+
+  /// `ELSE result`
+  elseClause,
+
+  /// `CAST ( expr AS type )` or `expr :: type`
+  castExpr,
+
+  /// `EXTRACT ( field FROM source )`
+  extractExpr,
+
+  /// `expr COLLATE name`
+  collateExpr,
+
+  /// `base[index]`
+  subscript,
+
+  /// `base.field` on a computed base.
+  dereference,
+
+  /// `base : path`, the semi-structured extraction.
+  semiStructuredExtract,
+
+  /// The JSON-like path of a semi-structured extraction.
+  semiStructuredPath,
+
+  /// `x -> body` or `(x, y, ...) -> body`.
+  lambda,
+
+  /// One lambda parameter or named-argument key: an identifier or
+  /// `IDENTIFIER('...')`.
+  identifierName,
+
+  /// `IDENTIFIER(expression)` used as a function name.
+  identifierLiteName,
+
+  /// A function call whose name is an [identifierLiteName].
+  identifierLiteCall,
+
+  /// A type name with optional numeric parameters.
+  typeName,
+
+  /// One `STRUCT` field: a required name, a type, and optional `NOT NULL`
+  /// (or `! NULL`) and `COMMENT`.
+  complexColType,
+
+  /// `COMMENT '...'` on a struct field.
+  commentSpec,
+
+  /// A function call with optional `DISTINCT`, arguments, and window.
+  functionCall,
+
+  /// The parenthesized argument list of a function call.
+  functionArgs,
+
+  /// `name => value` in a function-call or table-function argument list.
+  namedArgument,
+
+  /// `WITHIN GROUP (ORDER BY sortItem, ...)`.
+  withinGroupClause,
+
+  /// `FILTER (WHERE expr)`.
+  filterClause,
+
+  /// `OVER ...`: a reference or a definition.
+  windowSpec,
+
+  /// A bare or parenthesised window name.
+  windowReference,
+
+  /// `( [PARTITION BY ...] [ORDER BY ...] [frame] )`.
+  windowDefinition,
+
+  /// `PARTITION|DISTRIBUTE|CLUSTER BY expr, ...`
+  windowPartitionBy,
+
+  /// `ORDER|SORT BY sortItem, ...`
+  windowOrderBy,
+
+  /// `ROWS|RANGE bound [BETWEEN bound AND bound]`.
+  windowFrame,
+
+  /// One frame bound.
+  frameBound,
+
+  /// A decoded window name, from an identifier or `IDENTIFIER('...')`.
+  windowName,
+
+  /// `WINDOW name AS spec, ...`
+  windowClause,
+
+  /// One `name AS spec` entry.
+  namedWindow,
+
+  /// A numeric literal.
+  numberLiteral,
+
+  /// A string literal.
+  stringLiteral,
+
+  /// `NULL`
+  nullLiteral,
+
+  /// `TRUE` or `FALSE`
+  booleanLiteral,
+
+  /// `DATE '...'`, `TIME '...'`, `TIMESTAMP '...'`, `TIMESTAMP_NTZ '...'`,
+  /// or `TIMESTAMP_LTZ '...'`.
+  typedLiteral,
+
+  /// `INTERVAL ...`
+  intervalLiteral,
+
+  /// One or more `intervalValue unit` pairs.
+  intervalMulti,
+
+  /// `intervalValue from TO to`.
+  intervalRange,
+
+  /// One `intervalValue unit` pair.
+  intervalPart,
+
+  /// An optional sign and one numeric or string interval value.
+  intervalValue,
+}
+
+/// A lossless green tree over the SQL alphabets.
+typedef SqlGreen = GreenNode<SqlTok, SqlSyn>;
+
+/// A position-aware view over a [SqlGreen].
+typedef SqlRed = RedTree<SqlTok, SqlSyn>;
+
+/// Compose child parsers into a [GreenTree] of [kind], splicing their lists.
+///
+/// This is `treeOf` from `package:rumil/resilient.dart` with one difference:
+/// each part produces a *list* of greens rather than exactly one, so a part
+/// can contribute zero children (an absent optional clause), one child, or
+/// many (a separated list). `treeOf`'s one-green-per-part contract would
+/// need an empty wrapper node for every absent clause, which a syntax tree
+/// should not carry.
+///
+/// The accumulator is created inside [defer], so each run collects into a
+/// fresh list.
+Parser<ParseError, GreenNode<SqlTok, SqlSyn>> sqlNode(
+  SqlSyn kind,
+  List<Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>>> parts,
+) => greenSeq(
+  parts,
+).map((children) => GreenTree<SqlTok, SqlSyn>(kind, children));
+
+/// Compose child parsers into one flat list of greens, in order.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> greenSeq(
+  List<Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>>> parts,
+) => defer(() {
+  final collected = <GreenNode<SqlTok, SqlSyn>>[];
+  Parser<ParseError, void> chain = succeed<ParseError, void>(null);
+  for (final part in parts) {
+    chain = chain.thenSkip(part.map<void>(collected.addAll));
+  }
+  return chain.map((_) => List<GreenNode<SqlTok, SqlSyn>>.of(collected));
+});
+
+/// Zero or more occurrences of a list-producing [part], spliced flat.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> manyParts(
+  Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> part,
+) => part.many.map(
+  (lists) => <GreenNode<SqlTok, SqlSyn>>[for (final list in lists) ...list],
+);
+
+/// Two parsers' greens as a two-element list, for [greenSeq] parts.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> pairParts(
+  Parser<ParseError, GreenNode<SqlTok, SqlSyn>> first,
+  Parser<ParseError, GreenNode<SqlTok, SqlSyn>> second,
+) => first
+    .zip(second)
+    .map<List<GreenNode<SqlTok, SqlSyn>>>(
+      (pair) => <SqlGreen>[pair.$1, pair.$2],
+    );
+
+/// `parser` as its flat list of greens, or an empty list when it does not
+/// match.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> optionalListPart(
+  Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> parser,
+) =>
+    parser |
+    succeed<ParseError, List<GreenNode<SqlTok, SqlSyn>>>(const <SqlGreen>[]);
+
+/// One green as a single-element list, for [sqlNode] parts.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> greenList(SqlGreen green) =>
+    succeed<ParseError, List<GreenNode<SqlTok, SqlSyn>>>(<SqlGreen>[green]);
+
+/// A parser's green as a one-element list, for [sqlNode] parts.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> singlePart(
+  Parser<ParseError, GreenNode<SqlTok, SqlSyn>> parser,
+) => parser.map<List<GreenNode<SqlTok, SqlSyn>>>((g) => <SqlGreen>[g]);
+
+/// `parser` as a one-element list, or an empty list when it does not match.
+Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>> optionalPart(
+  Parser<ParseError, GreenNode<SqlTok, SqlSyn>> parser,
+) =>
+    singlePart(parser) |
+    succeed<ParseError, List<GreenNode<SqlTok, SqlSyn>>>(const <SqlGreen>[]);

@@ -1,0 +1,7 @@
+-- Source: apache/spark v4.2.1 sql/core/src/test/resources/sql-tests/inputs/array.sql
+-- test cases for array functions
+
+create temporary view data as select * from values
+  ("one", array(11, 12, 13), array(array(111, 112, 113), array(121, 122, 123))),
+  ("two", array(21, 22, 23), array(array(211, 212, 213), array(221, 222, 223)))
+  as data(a, b, c)
