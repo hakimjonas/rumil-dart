@@ -157,7 +157,24 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (set != null) return _lowerSet(set, dialect);
   final declare = firstOfKind(childrenOf(document), SqlSyn.declare);
   if (declare != null) return _lowerDeclare(declare, dialect);
+  final use = firstOfKind(childrenOf(document), SqlSyn.use);
+  if (use != null) return _lowerUse(use, dialect);
   return null;
+}
+
+SqlUse? _lowerUse(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final kind =
+      hasKeyword(children, 'schema')
+          ? SqlUseKind.schema
+          : hasKeyword(children, 'database')
+          ? SqlUseKind.database
+          : hasKeyword(children, 'namespace')
+          ? SqlUseKind.namespace
+          : SqlUseKind.none;
+  return SqlUse(kind, name);
 }
 
 SqlDeclare? _lowerDeclare(SqlGreen node, SqlDialect dialect) {

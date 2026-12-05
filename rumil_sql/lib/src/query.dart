@@ -40,6 +40,7 @@ import 'lower.dart';
 import 'metadata.dart';
 import 'set.dart';
 import 'tokens.dart';
+import 'use.dart';
 import 'validation.dart';
 
 /// The statement-level grammar for one dialect.
@@ -74,6 +75,9 @@ final class SqlGrammar {
   /// The `DECLARE` variable subset.
   late final SqlDeclareGrammar declare = SqlDeclareGrammar(this);
 
+  /// The `USE` subset.
+  late final SqlUseGrammar use = SqlUseGrammar(this);
+
   /// One statement and the trailing input, if any.
   late final SqlGreenParser document = sqlNode(SqlSyn.document, [
     singlePart(
@@ -82,7 +86,8 @@ final class SqlGrammar {
           query |
           metadata.statement |
           set.statement |
-          declare.statement,
+          declare.statement |
+          use.statement,
     ),
     optionalPart(symbolToken(';')),
     singlePart(

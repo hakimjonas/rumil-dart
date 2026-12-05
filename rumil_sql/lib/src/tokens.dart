@@ -238,6 +238,9 @@ enum SqlSyn {
   /// The `(DEFAULT | =) expression` initializer of a [declare].
   declareDefault,
 
+  /// A `USE` statement.
+  use,
+
   /// A `SET` statement.
   setStatement,
 

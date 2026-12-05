@@ -106,7 +106,7 @@ final class LexerRule {
 /// Curated parser coverage from the audit of `lib/src`.
 const Map<String, int> _implementedAlternatives = {
   'singleStatement': 1,
-  'statement': 27,
+  'statement': 29,
   'resource': 1,
   'defaultExpression': 1,
   'colDefinitionList': 1,
@@ -125,7 +125,7 @@ const Map<String, int> _implementedAlternatives = {
   'singleMultipartIdentifier': 1,
   'singleFunctionIdentifier': 1,
   'singleDataType': 1,
-  'namespace': 2,
+  'namespace': 3,
   'setResetStatement': 6,
   'pathElement': 6,
   'timezone': 2,
@@ -313,7 +313,7 @@ const Map<String, List<String>> _testKeywords = {
   'singleMultipartIdentifier': ['parseOk'],
   'singleFunctionIdentifier': ['parseOk'],
   'singleDataType': ['parseOk'],
-  'namespace': ['SCHEMA', 'DATABASE'],
+  'namespace': ['SCHEMA', 'DATABASE', 'NAMESPACE'],
   'setResetStatement': ['SET PATH', 'SET TIME ZONE', 'SET VARIABLE'],
   'pathElement': ['SET PATH'],
   'timezone': ['SET TIME ZONE'],

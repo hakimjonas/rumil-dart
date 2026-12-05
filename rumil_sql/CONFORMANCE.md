@@ -132,8 +132,8 @@ false reject is the reverse.
 | dml | 869 | 869 | 0 | 866 | 0 | 0 | 3 | 99.65% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 161 | 7 | 0 | 5 | 97.11% |
-| other | 502 | 485 | 17 | 257 | 17 | 0 | 228 | 54.58% |
-| total | 16540 | 16272 | 268 | 16033 | 268 | 0 | 239 | 98.56% |
+| other | 502 | 485 | 17 | 303 | 17 | 0 | 182 | 63.75% |
+| total | 16540 | 16272 | 268 | 16079 | 268 | 0 | 193 | 98.83% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
@@ -143,14 +143,14 @@ rejects, a parity of 100.00%. The DML class accepts 866 of its 869 labelled
 statements, a parity of 99.65%; the 3 rejects are `DELETE`, `UPDATE`, and
 `MERGE`. The describe class accepts 161 of its 166 labelled accepts, a parity
 of 97.11%; the 5 rejects are the three `DESCRIBE SCHEMA` forms, `SHOW CURRENT
-SCHEMA`, and `SHOW PARTITIONS`. The other class accepts 257 of its 485 labelled
-accepts; all 154 `DESC`-prefixed statements and all 79 `DECLARE` statements
-parse, and 228 other-class statements remain outside the parser's scope. The
-set class accepts all 273 labelled accepts and keeps all 8 Spark rejects, a
-parity of 100.00%. The overall parity is 98.56%; the parser still does not
-attempt most of the remaining non-query statements. The labelled corpus is
-16,540 after excluding the two config-region pipe statements, the five
-`bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
+SCHEMA`, and `SHOW PARTITIONS`. The other class accepts 303 of its 485 labelled
+accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE` statements, and
+all 46 `USE` statements parse, and 182 other-class statements remain outside
+the parser's scope. The set class accepts all 273 labelled accepts and keeps
+all 8 Spark rejects, a parity of 100.00%. The overall parity is 98.83%; the
+parser still does not attempt most of the remaining non-query statements. The
+labelled corpus is 16,540 after excluding the two config-region pipe statements,
+the five `bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
 statements.
 
 The class fix moves `TABLE`, `VALUES`, and parenthesized query statements from
@@ -1958,14 +1958,43 @@ var1 INT` (`sql-session-variables.sql:17`) and `DECLARE var1`
 rejects 307 -> 228; overall true accepts move 15,954 -> 16,033 and false rejects
 318 -> 239; overall parity moves 98.08% -> 98.56%. False accepts remain 0.
 
+## USE statements
+
+Increment 60 added the `USE` family:
+
+```text
+USE [NAMESPACE | DATABASE | SCHEMA] name
+```
+
+The name reuses the DDL identifier-lite or multipart name rule. The namespace
+word is consumed only when a name follows, so `USE schema` names a database
+called `schema`. A name part that is not backticked or an `IDENTIFIER('...')`
+literal must match Spark's ANSI unquoted-identifier rule (`[A-Za-z_][A-Za-z0-9_]*`);
+this keeps the parser-suite rejects `USE Ɩpfel` and `USE 表1` rejected. A
+double-quoted namespace name is a string literal in the default keyword mode, not
+an identifier, so `USE SCHEMA "not_exist"` stays rejected. The pinned grammar has
+no `USE CATALOG` form.
+
+`SqlUse` carries the written namespace kind (`none`, `schema`, `database`,
+`namespace`) and the name. It is a `SqlMetadata` subclass on
+`SqlParsed.metadata`; `ast`, `ddl`, and `dml` stay null.
+
+All 46 USE false rejects parse: 41 plain `USE name` (9 of them dotted
+catalog-schema names) and 5 `USE SCHEMA name` forms; two names use
+`IDENTIFIER('...')`. The 1 Spark reject,
+`USE SCHEMA "not_exist"` (`double-quoted-identifiers.sql:1`), stays rejected.
+Other true accepts move 257 -> 303 and false rejects 228 -> 182; overall true
+accepts move 16,033 -> 16,079 and false rejects 239 -> 193; overall parity moves
+98.56% -> 98.83%. False accepts remain 0.
+
 ## False rejects
 
-The parser rejects 239 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 3 DML, 0 SET, 5 DESCRIBE, and 228 other. Most of other is not
+The parser rejects 193 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 3 DML, 0 SET, 5 DESCRIBE, and 182 other. Most of other is not
 implemented; DML is implemented for the single-insert family and rejects
-`DELETE`, `UPDATE`, and `MERGE`; DDL, SET, and the DECLARE variable family are
-complete; the metadata family leaves the 5 namespace and partition-listing forms
-listed above. The SELECT causes are the distance to the query-class gate:
+`DELETE`, `UPDATE`, and `MERGE`; DDL, SET, the DECLARE variable family, and USE
+are complete; the metadata family leaves the 5 namespace and partition-listing
+forms listed above. The SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
@@ -2058,9 +2087,9 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 151 |
+| Tested | 152 |
 | Implemented, untested | 2 |
-| Partial | 22 |
+| Partial | 21 |
 | Missing | 109 |
 | Out of scope | 1 |
 
@@ -2068,11 +2097,11 @@ identifiers, so it counts as implemented and tested.
 |---|---:|---:|---:|---:|---:|---:|
 | select | 146 | 106 | 1 | 13 | 26 | 73.29% |
 | with | 20 | 12 | 0 | 4 | 4 | 60.00% |
-| ddl | 200 | 131 | 1 | 16 | 52 | 66.00% |
+| ddl | 200 | 132 | 1 | 15 | 52 | 66.50% |
 | dml | 164 | 111 | 1 | 15 | 37 | 68.29% |
 | set | 146 | 106 | 1 | 13 | 26 | 73.29% |
-| describe | 150 | 108 | 1 | 14 | 27 | 72.67% |
-| other | 250 | 143 | 2 | 22 | 83 | 58.00% |
+| describe | 150 | 109 | 1 | 13 | 27 | 73.33% |
+| other | 250 | 144 | 2 | 21 | 83 | 58.40% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 27 missing rules, mostly hints and the expression
@@ -2114,9 +2143,11 @@ implemented alternatives by adding the `dmlStatementNoWith` alternative,
 (1 of 1) from missing to tested; increment 58 moved `setResetStatement` to 6 of
 13 partial and `pathElement` (6 of 6), `timezone` (2 of 2), `assignmentList`
 (1 of 1), and `assignment` (1 of 1) to tested; increment 59 moved `statement` to
-27 implemented alternatives and `variableDefaultExpression` (1 of 1) to tested.
+27 implemented alternatives and `variableDefaultExpression` (1 of 1) to tested;
+increment 60 moved `statement` to 29 implemented alternatives and `namespace`
+(3 of 3) from partial to tested.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
-`SHOW` keyword rules were already tested; increments 58 and 59 moved
+`SHOW` keyword rules were already tested; increments 58, 59, and 60 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
 and `DECLARE` to tested.
 `colDefinitionOption` stays 3 of 5
@@ -2171,7 +2202,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 27 | partial | other |
+| `statement` | 92 | 29 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2199,7 +2230,7 @@ instead of tested.
 | `partitionSpec` | 1 | 1 | tested | ddl, describe, dml, other |
 | `partitionVal` | 2 | 2 | tested | ddl, describe, dml, other |
 | `createPipelineFlowHeader` | 1 | 0 | missing | other |
-| `namespace` | 3 | 2 | partial | ddl, describe, other |
+| `namespace` | 3 | 3 | tested | ddl, describe, other |
 | `namespaces` | 3 | 0 | missing | describe, other |
 | `variable` | 2 | 2 | tested | ddl, other |
 | `describeFuncName` | 7 | 7 | tested | other |
@@ -2577,15 +2608,15 @@ check passes.
 | DML parity | 100%, zero false accepts and rejects | 99.65%, 0 false accepts, 3 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 97.11%, 0 false accepts, 5 false rejects | FAIL |
-| Other parity | 100%, zero false accepts and rejects | 54.58%, 0 false accepts, 228 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 63.75%, 0 false accepts, 182 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 66.00% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 66.50% | FAIL |
 | Grammar coverage, dml | 100% of 164 rules | 68.29% | FAIL |
 | Grammar coverage, set | 100% of 146 rules | 73.29% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 72.67% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 58.00% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 73.33% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 58.40% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3798,6 +3829,19 @@ changed: a probe over the 16,382 statements the `e28a9bc` parser accepted found
 0 AST differences and 0 removals; the 273 new successes are 79 labelled DECLARE
 accepts and 194 unlabelled scripting statements. The statement SHA-256 did not
 change. The gate remains 17 FAIL check rows / 18 PASS.
+
+Increment 60 added the `USE` family. All 46 USE false rejects parse and the 1
+Spark reject stays rejected. Other true accepts moved 257 -> 303, false rejects
+228 -> 182; overall true accepts 16,033 -> 16,079, false rejects 239 -> 193, and
+overall parity 98.56% -> 98.83%. False accepts remain 0. The 7 new corpus files
+cover each sub-form and bring the corpus to 653 files and 144 upstream sources.
+The parser matrix is 152 tested, 2 implemented, 21 partial, 109 missing, and 1
+out-of-scope; `statement` has 29 implemented alternatives and `namespace` (3 of
+3) moved from partial to tested. The lexer is 354 tested and 125 implemented. No
+query, DDL, DML, SET, metadata, or DECLARE AST changed: a probe over the 16,655
+statements the `31dfca2` parser accepted found 0 AST differences and 0 removals;
+the 46 new successes are the labelled USE statements. The statement SHA-256 did
+not change. The gate remains 17 FAIL check rows / 18 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

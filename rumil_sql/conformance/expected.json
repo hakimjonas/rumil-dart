@@ -652,22 +652,22 @@
         "total": 502,
         "sparkAccepted": 485,
         "sparkRejected": 17,
-        "trueAccept": 257,
+        "trueAccept": 303,
         "trueReject": 17,
         "falseAccept": 0,
-        "falseReject": 228,
-        "parity": 0.545816733067729
+        "falseReject": 182,
+        "parity": 0.6374501992031872
       }
     },
     "overall": {
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16033,
+      "trueAccept": 16079,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 239,
-      "parity": 0.9855501813784764
+      "falseReject": 193,
+      "parity": 0.9883313180169286
     },
     "composition": {
       "accepted": {
@@ -692,62 +692,6 @@
         "ours": "reject"
       },
       {
-        "file": "columnresolution-negative.sql",
-        "index": 1,
-        "class": "other",
-        "statement": "\nUSE mydb1",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
-        "index": 4,
-        "class": "other",
-        "statement": "\nUSE mydb2",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
-        "index": 7,
-        "class": "other",
-        "statement": "\nUSE mydb1",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
-        "index": 13,
-        "class": "other",
-        "statement": "\nUSE mydb2",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
-        "index": 20,
-        "class": "other",
-        "statement": "\n\n-- Negative tests\nUSE mydb1",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
-        "index": 24,
-        "class": "other",
-        "statement": "\nUSE mydb2",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
-        "index": 26,
-        "class": "other",
-        "statement": "\n\n-- Negative tests: view cannot resolve column after incompatible schema change\nUSE mydb1",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
         "file": "cte-command.sql",
         "index": 9,
         "class": "with",
@@ -764,6 +708,46 @@
         "ours": "reject"
       },
       {
+        "file": "describe-part-after-analyze.sql",
+        "index": 5,
+        "class": "other",
+        "statement": "\n\n-- Collect stats for a single partition\nANALYZE TABLE t PARTITION (ds='2017-08-01', hr=10) COMPUTE STATISTICS",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "describe-part-after-analyze.sql",
+        "index": 7,
+        "class": "other",
+        "statement": "\n\n-- Collect stats for 2 partitions\nANALYZE TABLE t PARTITION (ds='2017-08-01') COMPUTE STATISTICS",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "describe-part-after-analyze.sql",
+        "index": 10,
+        "class": "other",
+        "statement": "\n\n-- Collect stats for all partitions\nANALYZE TABLE t PARTITION (ds, hr) COMPUTE STATISTICS",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "describe-query.sql",
+        "index": 15,
+        "class": "other",
+        "statement": "\n\n-- Explain\nEXPLAIN DESC QUERY SELECT * FROM desc_temp2 WHERE key > 0",
+        "spark": "== Physical Plan ==",
+        "ours": "reject"
+      },
+      {
+        "file": "describe-query.sql",
+        "index": 16,
+        "class": "other",
+        "statement": "\nEXPLAIN EXTENDED DESC WITH s AS (SELECT 'hello' as col1) SELECT * FROM s",
+        "spark": "== Parsed Logical Plan ==",
+        "ours": "reject"
+      },
+      {
         "file": "describe.sql",
         "index": 28,
         "class": "describe",
@@ -777,6 +761,22 @@
         "class": "describe",
         "statement": "\nDESCRIBE SCHEMA EXTENDED test_schema",
         "spark": "Catalog Name\tspark_catalog",
+        "ours": "reject"
+      },
+      {
+        "file": "describe.sql",
+        "index": 42,
+        "class": "other",
+        "statement": "\n\n-- Explain Describe Table\nEXPLAIN DESC t",
+        "spark": "== Physical Plan ==",
+        "ours": "reject"
+      },
+      {
+        "file": "describe.sql",
+        "index": 43,
+        "class": "other",
+        "statement": "\nEXPLAIN DESC EXTENDED t",
+        "spark": "== Physical Plan ==",
         "ours": "reject"
       },
       {
@@ -858,9 +858,9 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 151,
+        "tested": 152,
         "implemented": 2,
-        "partial": 22,
+        "partial": 21,
         "missing": 109,
         "out-of-scope": 1
       },
@@ -881,9 +881,9 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 131,
+          "tested": 132,
           "implemented": 1,
-          "partial": 16,
+          "partial": 15,
           "missing": 52
         },
         "dml": {
@@ -902,16 +902,16 @@
         },
         "describe": {
           "rules": 150,
-          "tested": 108,
+          "tested": 109,
           "implemented": 1,
-          "partial": 14,
+          "partial": 13,
           "missing": 27
         },
         "other": {
           "rules": 250,
-          "tested": 143,
+          "tested": 144,
           "implemented": 2,
-          "partial": 22,
+          "partial": 21,
           "missing": 83
         }
       }

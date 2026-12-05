@@ -3542,8 +3542,38 @@ final class SqlDeclare extends SqlMetadata {
       'names: $names, type: $type, initializer: $initializer)';
 }
 
-/// A parsed metadata statement: a `DESCRIBE`/`DESC`, `SHOW`, `SET`, or
-/// `DECLARE`.
+/// The written namespace word of a [SqlUse].
+enum SqlUseKind {
+  /// Plain `USE name`; the analyzer resolves a catalog or a database.
+  none,
+
+  /// `USE SCHEMA name`.
+  schema,
+
+  /// `USE DATABASE name`.
+  database,
+
+  /// `USE NAMESPACE name`.
+  namespace,
+}
+
+/// A `USE` statement.
+final class SqlUse extends SqlMetadata {
+  /// The written namespace word.
+  final SqlUseKind kind;
+
+  /// The referenced name as written.
+  final SqlName name;
+
+  /// Creates a `USE` statement.
+  const SqlUse(this.kind, this.name);
+
+  @override
+  String toString() => 'SqlUse(${kind.name}, ${name.joined})';
+}
+
+/// A parsed metadata statement: a `DESCRIBE`/`DESC`, `SHOW`, `SET`,
+/// `DECLARE`, or `USE`.
 sealed class SqlMetadata {
   /// Allows subclass construction.
   const SqlMetadata();
