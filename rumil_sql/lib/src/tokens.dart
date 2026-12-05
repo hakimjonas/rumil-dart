@@ -165,6 +165,9 @@ enum SqlSyn {
   /// `CREATE SCHEMA|DATABASE ...`.
   createSchema,
 
+  /// `CREATE [OR REPLACE] [GLOBAL] TEMPORARY VIEW ... USING provider`.
+  createTempView,
+
   /// A `DROP` statement.
   drop,
 

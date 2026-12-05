@@ -24,7 +24,13 @@ final class SqlDdlGrammar {
   /// Both forms share the query and type parsers of [grammar].
   late final SqlGreenParser statement = sqlNode(SqlSyn.ddl, [
     singlePart(
-      createTable | createView | createSchema | drop | createFunction | alter,
+      createTable |
+          createView |
+          createTempView |
+          createSchema |
+          drop |
+          createFunction |
+          alter,
     ),
   ]);
 
@@ -152,6 +158,35 @@ final class SqlDdlGrammar {
         singlePart(_keyword('dbproperties') | _keyword('properties')),
         singlePart(grammar.propertyListParser),
       ]);
+
+  /// `CREATE [OR REPLACE] [GLOBAL] TEMPORARY VIEW name [(colTypeList)]`
+  /// `USING provider [OPTIONS (...)]`.
+  ///
+  /// The datasource temporary view. It has no query body.
+  late final SqlGreenParser createTempView = sqlNode(SqlSyn.createTempView, [
+    singlePart(_keyword('create')),
+    optionalListPart(
+      greenSeq([singlePart(_keyword('or')), singlePart(_keyword('replace'))]),
+    ),
+    optionalPart(_keyword('global')),
+    singlePart(_temporary),
+    singlePart(_keyword('view')),
+    singlePart(_objectName),
+    optionalListPart(
+      greenSeq([
+        singlePart(symbolToken('(')),
+        singlePart(expressions.colTypeListParser),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]),
+    ),
+    singlePart(
+      sqlNode(SqlSyn.tableProvider, [
+        singlePart(_keyword('using')),
+        singlePart(expressions.qualifiedNameParser),
+      ]),
+    ),
+    optionalListPart(singlePart(_optionsClause)),
+  ]);
 
   /// One view clause. The grammar allows these in any order before `AS`.
   late final SqlGreenParser _viewClause =

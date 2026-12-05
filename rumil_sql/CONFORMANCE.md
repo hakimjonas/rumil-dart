@@ -128,18 +128,18 @@ false reject is the reverse.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | select | 12368 | 12156 | 212 | 12155 | 212 | 0 | 1 | 99.99% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
-| ddl | 2075 | 2055 | 20 | 2031 | 20 | 0 | 24 | 98.84% |
+| ddl | 2075 | 2055 | 20 | 2041 | 20 | 0 | 14 | 99.33% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16540 | 16272 | 268 | 14476 | 268 | 0 | 1796 | 89.14% |
+| total | 16540 | 16272 | 268 | 14486 | 268 | 0 | 1786 | 89.20% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
 a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The DDL
-class now accepts 2,031 of its 2,075 labelled statements and rejects all 20 Spark
-rejects, a parity of 98.84%. The overall parity is 89.14%; the parser still does
+class now accepts 2,041 of its 2,075 labelled statements and rejects all 20 Spark
+rejects, a parity of 99.33%. The overall parity is 89.20%; the parser still does
 not attempt most of the non-query statements. The labelled corpus is 16,540
 after excluding the two config-region pipe statements, the five
 `bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
@@ -1661,6 +1661,9 @@ CREATE [OR REPLACE] [(GLOBAL? TEMPORARY)] VIEW [IF NOT EXISTS] name
      TYPE EVOLUTION) | DEFAULT COLLATION name | TBLPROPERTIES (...))*
     AS query
 
+CREATE [OR REPLACE] [GLOBAL] TEMPORARY VIEW name [(colTypeList)]
+    USING provider [OPTIONS (...)]
+
 CREATE [OR REPLACE] [TEMPORARY] FUNCTION [IF NOT EXISTS] name
     AS 'class' [(USING resource, ...)]
 
@@ -1714,7 +1717,12 @@ flags are `[OR REPLACE] [TEMPORARY]`; a temporary function name is unqualified,
 so a dotted temporary function name is rejected by the same rule as
 `DROP TEMPORARY FUNCTION`. The view
 clauses before `AS` are accepted in any order: `COMMENT`, `WITH SCHEMA`,
-`DEFAULT COLLATION`, and `TBLPROPERTIES`. The table clauses are accepted in the
+`DEFAULT COLLATION`, and `TBLPROPERTIES`. The datasource temporary view is
+`CREATE [OR REPLACE] [GLOBAL] TEMPORARY VIEW name [(colTypeList)]
+USING provider [OPTIONS (...)]`: `TEMPORARY` (or `TEMP`) is required, `GLOBAL`
+requires it, the column list is the shared `colTypeList`, the provider is a
+multipart name, and `OPTIONS` is the shared property list. It has no `AS` body
+and no `IF NOT EXISTS`. The table clauses are accepted in the
 order above: **`COMMENT` before `LOCATION`**. The reverse table order is not
 accepted; the grammar's free-order table loop is not implemented. The namespace
 clauses are accepted in any order and may repeat, matching the grammar's
@@ -1723,8 +1731,9 @@ clauses are accepted in any order and may repeat, matching the grammar's
 `COMMENT`, `LOCATION`, and `DEFAULT COLLATION` and every property entry. Only the
 `SCHEMA` and `DATABASE` spellings are accepted; `NAMESPACE` is not.
 
-The AST adds `SqlCreateTable`, `SqlCreateView`, `SqlCreateFunction`,
-`SqlCreateSchema`, `SqlAlterTable`, `SqlAlterView`, `SqlAlterSchema`, and
+The AST adds `SqlCreateTable`, `SqlCreateView`, `SqlCreateTempView`,
+`SqlCreateFunction`, `SqlCreateSchema`, `SqlAlterTable`, `SqlAlterView`,
+`SqlAlterSchema`, and
 `SqlDrop` under
 `SqlDdl`.
 The table carries the name, flags, columns (`SqlColumnDefinition`), provider,
@@ -1732,6 +1741,8 @@ comment, location, properties, options, partition fields (`SqlPartitionColumn`
 or `SqlPartitionTransform`), the bucket specification (`SqlBucketSpec` with
 `SqlBucketSort` keys), and the query. The view carries the name, flags, columns
 (`SqlViewColumn`), comment, `schemaMode`, `collation`, `properties`, and query.
+`SqlCreateTempView` carries the name, `OR REPLACE`, `GLOBAL`, the typed columns
+(`SqlColumnDefinition`), the provider, and the options; it has no query.
 `SqlCreateFunction` carries the name, `OR REPLACE`, `TEMPORARY`,
 `IF NOT EXISTS`, the decoded `AS 'class'` name, the `USING` resources, the SQL
 UDF parameters (`SqlFunctionParameter` with `NOT NULL`, `DEFAULT`, and
@@ -1753,10 +1764,11 @@ the `CASCADE`/`RESTRICT` choice. `SqlParsed.ddl` carries the DDL AST;
 `SqlParsed.ast` stays the query AST. The document parser tries the DDL subset
 first and then the query, so a query statement keeps its path and AST.
 
-Subset size: **2,031** of the 2,075 labelled DDL statements (2,079 minus the 4
+Subset size: **2,041** of the 2,075 labelled DDL statements (2,079 minus the 4
 config-variant schema-binding statements): 1,933 earlier `CREATE`/`DROP`
 statements, **72 `ALTER` statements** (55 `ALTER TABLE`, 14 `ALTER VIEW`, and
-3 `ALTER SCHEMA`), and **26 `CREATE SCHEMA`/`DATABASE` statements**. The table
+3 `ALTER SCHEMA`), **26 `CREATE SCHEMA`/`DATABASE` statements**, and
+**10 datasource temporary views**. The table
 forms are 7 renames (6 table and
 1 partition), 2 column renames, 17 column actions, 15 add-column statements, 1
 drop-column, 7 table-property statements, 1 serde-properties, 3 add-partition,
@@ -1765,22 +1777,21 @@ are 8 query bodies, 4 `WITH SCHEMA` modes, and 2 property statements. The three
 schema forms are set properties, set location, and default collation. The
 namespace forms are 21 plain, 3 with `IF NOT EXISTS`, 1 with
 `DEFAULT COLLATION`, and 1 with an identifier-lite name. The
-remaining **24** DDL false rejects are 12 `CREATE VIEW`/`CREATE TEMP` and 12
-`CREATE TABLE` statements. The 12 view rejects are the 10 datasource temporary
-views (`CREATE TEMPORARY VIEW name USING provider [OPTIONS ...]`) and 2 query
+remaining **14** DDL false rejects are 2 `CREATE VIEW`/`CREATE TEMP` and 12
+`CREATE TABLE` statements. The 2 view rejects are the query
 blockers: `datetime-formatting.sql:0` (a timestamp literal in the query) and
 `identifier-clause.sql:107` (an inline table with `AS (column)` and no table
 alias, a query grammar gap). The DDL class has 0 false accepts and keeps all 20
-Spark DDL rejects. Deltas: DDL true accepts 2,005 -> 2,031; overall true accepts
-14,450 -> 14,476 and false rejects 1,822 -> 1,796; DDL parity 97.59% -> 98.84%,
-overall parity 88.98% -> 89.14%. The query class is unchanged.
+Spark DDL rejects. Deltas: DDL true accepts 2,031 -> 2,041; overall true accepts
+14,476 -> 14,486 and false rejects 1,796 -> 1,786; DDL parity 98.84% -> 99.33%,
+overall parity 89.14% -> 89.20%. The query class is unchanged.
 
 ## False rejects
 
-The parser rejects 1,796 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 24 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The DML, SET,
+The parser rejects 1,786 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 14 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The DML, SET,
 DESCRIBE, and other classes are not implemented; the DDL class is implemented
-for the current 2,031-statement subset and rejects the rest. The SELECT causes are the
+for the current 2,041-statement subset and rejects the rest. The SELECT causes are the
 distance to the query-class gate:
 
 | Cause | Statements | Sample |
@@ -1788,7 +1799,7 @@ distance to the query-class gate:
 | other | 1 | `identifier-clause.sql:1` (hivevar template) |
 | total | 1 | |
 
-The 24 DDL false rejects are 12 `CREATE VIEW`/`CREATE TEMP` and 12 `CREATE TABLE`
+The 14 DDL false rejects are 2 `CREATE VIEW`/`CREATE TEMP` and 12 `CREATE TABLE`
 statements. A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. The 2 WITH false rejects are the two multi-INSERT DML bodies outside
@@ -1916,7 +1927,9 @@ increment 28 moved `shiftOperator` from missing to 3 of 3 tested, and increment
 `alterColumnSpec`, `alterColumnAction` (4 of 6), `colPosition`,
 `partitionSpec`, `partitionSpecLocation`, and `partitionVal` to tested or
 partial, and increment 52 moved `statement` to 14 implemented alternatives by
-adding the `createNamespace` alternative. The hand
+adding the `createNamespace` alternative, and increment 53 moved `statement` to
+15 implemented alternatives by adding the `createTempViewUsing` alternative.
+The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
 and `strictIdentifier` is 4 of 5. `primaryExpression` is 24 of 30,
@@ -2364,7 +2377,7 @@ check passes.
 |---|---|---|---|
 | SELECT parity | 100%, zero false accepts and rejects | 99.99%, 0 false accepts, 1 false reject | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
-| DDL parity | 100%, zero false accepts and rejects | 98.84%, 0 false accepts, 24 false rejects | FAIL |
+| DDL parity | 100%, zero false accepts and rejects | 99.33%, 0 false accepts, 14 false rejects | FAIL |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
@@ -2419,8 +2432,8 @@ cases are the fourth check. The full language is the finish line.
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,075 labelled statements (2,079 minus 4 config-variant
    view-schema statements), 2,055 accepted, 20 rejected. The subset accepts
-   2,031 and rejects all 20 Spark rejects; 24 accepted statements remain outside
-   the subset (12 `CREATE VIEW`/`CREATE TEMP` and 12 `CREATE TABLE`).
+   2,041 and rejects all 20 Spark rejects; 14 accepted statements remain outside
+   the subset (2 `CREATE VIEW`/`CREATE TEMP` and 12 `CREATE TABLE`).
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
 4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
 
@@ -2473,9 +2486,9 @@ organization.
 
 Not implemented:
 
-- The rest of DDL (12 `CREATE VIEW`/`CREATE TEMP` and 12 `CREATE TABLE`), DML,
-  `SET`, `DESCRIBE`/`SHOW`, and all other commands. The 12 views are the 10
-  datasource temporary views and 2 query-blocked views.
+- The rest of DDL (2 `CREATE VIEW`/`CREATE TEMP` and 12 `CREATE TABLE`), DML,
+  `SET`, `DESCRIBE`/`SHOW`, and all other commands. The 2 views are the
+  query-blocked views.
 - Hive variable substitution (`SET hivevar:name = value` then `${name}`). The
   parser sees the raw template; Spark substitutes it before parsing. The
   `identifier-clause.sql:1` statement is the only labelled SELECT statement in
@@ -3446,6 +3459,29 @@ implemented alternatives. The lexer moved `NAMESPACE` to tested through the
 or earlier DDL AST changed beyond the `SqlAlterSchema` field. The statement
 SHA-256 did not change. False accepts remain 0. The gate has 21 FAIL check rows
 and 14 PASS.
+
+Increment 53 added the datasource temporary view:
+`CREATE [OR REPLACE] [GLOBAL] TEMPORARY VIEW name [(colTypeList)]
+USING provider [OPTIONS (...)]`. It has no `AS` body and no `IF NOT EXISTS`;
+`TEMPORARY` (or `TEMP`) is required, `GLOBAL` requires it, the columns are the
+shared `colTypeList`, the provider is a multipart name, and `OPTIONS` is the
+shared property list. `SqlCreateTempView` carries the name, `OR REPLACE`,
+`GLOBAL`, the typed columns, the provider, and the options. All 10 datasource
+temporary view false rejects parse: 6 with `OR REPLACE`, 9 with a column type
+list, 1 with `OPTIONS` and a dotted provider; the providers are 8 `parquet`,
+1 `json`, and 1 dotted class name. DDL true accepts moved from 2,031 to 2,041
+and false rejects from 24 to 14; overall true accepts 14,476 -> 14,486 and false
+rejects 1,796 -> 1,786. DDL parity is 99.33% and overall parity 89.20%. The 14
+remaining DDL rejects are 2 query-blocked `CREATE VIEW`/`CREATE TEMP` and 12
+`CREATE TABLE`. The 4 new corpus files cover the sub-forms; they bring the
+corpus to 600 files and 136 upstream sources. The parser matrix summary is
+unchanged at 144 tested, 2 implemented, 19 partial, 119 missing, and 1
+out-of-scope; `statement` has 15 implemented alternatives. The lexer is
+unchanged at 345 tested and 134 implemented. No query or earlier DDL AST
+changed: a probe over the 14,494 statements the `924745e` parser accepted found
+0 AST differences and 0 removals; the 10 new successes are all
+`SqlCreateTempView`. The statement SHA-256 did not change. False accepts remain
+0. The gate has 21 FAIL check rows and 14 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

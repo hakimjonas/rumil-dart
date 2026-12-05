@@ -108,6 +108,7 @@ SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
     final kind = syntaxKindOf(child);
     if (kind == SqlSyn.createTable ||
         kind == SqlSyn.createView ||
+        kind == SqlSyn.createTempView ||
         kind == SqlSyn.createSchema ||
         kind == SqlSyn.drop ||
         kind == SqlSyn.createFunction ||
@@ -127,6 +128,8 @@ SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
       return _lowerCreateTable(node, dialect);
     case SqlSyn.createView:
       return _lowerCreateView(node, dialect);
+    case SqlSyn.createTempView:
+      return _lowerCreateTempView(node, dialect);
     case SqlSyn.createSchema:
       return _lowerCreateSchema(node, dialect);
     case SqlSyn.drop:
@@ -214,6 +217,43 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
     partitionBy: partitionBy,
     bucketSpec: bucketSpec,
     query: query,
+  );
+}
+
+SqlCreateTempView? _lowerCreateTempView(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final columnsNode = firstOfKind(children, SqlSyn.colTypeList);
+  final columns = <SqlColumnDefinition>[];
+  if (columnsNode != null) {
+    for (final child in childrenOf(columnsNode)) {
+      if (syntaxKindOf(child) != SqlSyn.colType) continue;
+      final column = _lowerTableColumn(child);
+      if (column == null) return null;
+      columns.add(column);
+    }
+  }
+  final providerNode = firstOfKind(children, SqlSyn.tableProvider);
+  final providerNameNode =
+      providerNode == null
+          ? null
+          : firstOfKind(childrenOf(providerNode), SqlSyn.qualifiedName);
+  final provider =
+      providerNameNode == null ? null : _lowerName(providerNameNode);
+  if (provider == null) return null;
+  final optionsNode = firstOfKind(children, SqlSyn.optionsClause);
+  final optionsList =
+      optionsNode == null
+          ? null
+          : firstOfKind(childrenOf(optionsNode), SqlSyn.propertyList);
+  return SqlCreateTempView(
+    name,
+    provider,
+    orReplace: hasKeyword(children, 'or') && hasKeyword(children, 'replace'),
+    global: hasKeyword(children, 'global'),
+    columns: columns,
+    options: optionsList == null ? const [] : _lowerProperties(optionsList),
   );
 }
 

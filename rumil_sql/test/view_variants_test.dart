@@ -100,10 +100,10 @@ void main() {
       expect(view.columns.single.name, 'c1');
     });
 
-    test('a datasource temp view is still out of the subset', () {
+    test('a datasource temp view is a SqlCreateTempView', () {
       expect(
-        parseSql('CREATE TEMPORARY VIEW d USING parquet'),
-        isNot(isA<Success<ParseError, SqlParsed>>()),
+        parseOk('CREATE TEMPORARY VIEW d USING parquet').ddl,
+        isA<SqlCreateTempView>(),
       );
     });
   });

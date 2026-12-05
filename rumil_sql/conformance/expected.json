@@ -612,11 +612,11 @@
         "total": 2075,
         "sparkAccepted": 2055,
         "sparkRejected": 20,
-        "trueAccept": 2031,
+        "trueAccept": 2041,
         "trueReject": 20,
         "falseAccept": 0,
-        "falseReject": 24,
-        "parity": 0.9884337349397591
+        "falseReject": 14,
+        "parity": 0.9932530120481927
       },
       "dml": {
         "total": 869,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 14476,
+      "trueAccept": 14486,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 1796,
-      "parity": 0.8914147521160822
+      "falseReject": 1786,
+      "parity": 0.8920193470374849
     },
     "composition": {
       "accepted": {
@@ -965,14 +965,6 @@
       },
       {
         "file": "describe.sql",
-        "index": 2,
-        "class": "ddl",
-        "statement": "\n\nCREATE TEMPORARY VIEW temp_Data_Source_View\n  USING org.apache.spark.sql.sources.DDLScanSource\n  OPTIONS (\n    From '1',\n    To '10',\n    Table 'test1')",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "describe.sql",
         "index": 6,
         "class": "describe",
         "statement": "\n\nDESCRIBE t",
@@ -1025,6 +1017,14 @@
         "class": "ddl",
         "statement": "\nCREATE TABLE IDENTIFIER(var)(c1 INT) USING CSV",
         "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 96,
+        "class": "ddl",
+        "statement": "\n\nCREATE TABLE IDENTIFIER(1)(c1 INT) USING csv",
+        "spark": "org.apache.spark.sql.AnalysisException",
         "ours": "reject"
       }
     ],

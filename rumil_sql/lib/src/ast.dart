@@ -3173,6 +3173,46 @@ final class SqlCreateView extends SqlDdl {
       'global: $global, temporary: $temporary, ifNotExists: $ifNotExists)';
 }
 
+/// `CREATE [OR REPLACE] [GLOBAL] TEMPORARY VIEW name [(colTypeList)]`
+/// `USING provider [OPTIONS (...)]`.
+///
+/// The datasource temporary view. It has no query body.
+final class SqlCreateTempView extends SqlDdl {
+  /// The decoded view name.
+  final SqlName name;
+
+  /// Whether `OR REPLACE` was written.
+  final bool orReplace;
+
+  /// Whether `GLOBAL` was written.
+  final bool global;
+
+  /// The typed columns, in source order. Empty when the list was omitted.
+  final List<SqlColumnDefinition> columns;
+
+  /// The `USING` provider name.
+  final SqlName provider;
+
+  /// The `OPTIONS` entries, in source order.
+  final List<SqlSerdeProperty> options;
+
+  /// Creates a datasource temporary view.
+  const SqlCreateTempView(
+    this.name,
+    this.provider, {
+    this.orReplace = false,
+    this.global = false,
+    this.columns = const [],
+    this.options = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlCreateTempView(${name.joined}, provider: ${provider.joined}, '
+      'orReplace: $orReplace, global: $global, columns: $columns, '
+      'options: $options)';
+}
+
 /// One name in a view column list, with an optional `COMMENT`.
 final class SqlViewColumn {
   /// The decoded column name.
