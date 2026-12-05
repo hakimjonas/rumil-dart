@@ -2819,6 +2819,9 @@ final class SqlAlterSchema extends SqlDdl {
   /// The operation kind.
   final SqlAlterSchemaKind kind;
 
+  /// Whether the statement names a `SCHEMA` or a `DATABASE`.
+  final SqlNamespaceKind namespaceKind;
+
   /// The `SET|UNSET (DBPROPERTIES|PROPERTIES)` entries.
   final List<SqlSerdeProperty> properties;
 
@@ -2835,6 +2838,7 @@ final class SqlAlterSchema extends SqlDdl {
   const SqlAlterSchema(
     this.name,
     this.kind, {
+    required this.namespaceKind,
     this.properties = const [],
     this.location,
     this.collation,
@@ -2843,7 +2847,8 @@ final class SqlAlterSchema extends SqlDdl {
 
   @override
   String toString() =>
-      'SqlAlterSchema(${name.joined}, ${kind.name}, properties: $properties, '
+      'SqlAlterSchema(${name.joined}, ${kind.name}, '
+      'namespaceKind: ${namespaceKind.name}, properties: $properties, '
       'location: $location, collation: $collation, ifExists: $ifExists)';
 }
 
@@ -3181,6 +3186,58 @@ final class SqlViewColumn {
 
   @override
   String toString() => 'SqlViewColumn($name, comment: $comment)';
+}
+
+/// The namespace kind of a `CREATE` or `ALTER` schema statement.
+enum SqlNamespaceKind {
+  /// `SCHEMA`.
+  schema,
+
+  /// `DATABASE`.
+  database,
+}
+
+/// `CREATE SCHEMA|DATABASE [IF NOT EXISTS] name`
+/// `[COMMENT '...'] [LOCATION '...'] [DEFAULT COLLATION name]`
+/// `[WITH (DBPROPERTIES | PROPERTIES) (...)]`.
+final class SqlCreateSchema extends SqlDdl {
+  /// The decoded namespace name.
+  final SqlName name;
+
+  /// Whether the statement names a `SCHEMA` or a `DATABASE`.
+  final SqlNamespaceKind namespaceKind;
+
+  /// Whether `IF NOT EXISTS` was written.
+  final bool ifNotExists;
+
+  /// The decoded `COMMENT`, or null.
+  final String? comment;
+
+  /// The decoded `LOCATION`, or null.
+  final String? location;
+
+  /// The decoded `DEFAULT COLLATION` name, or null.
+  final String? collation;
+
+  /// The `WITH (DBPROPERTIES | PROPERTIES)` entries, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Creates a `CREATE SCHEMA|DATABASE` statement.
+  const SqlCreateSchema(
+    this.name,
+    this.namespaceKind, {
+    this.ifNotExists = false,
+    this.comment,
+    this.location,
+    this.collation,
+    this.properties = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlCreateSchema(${name.joined}, ${namespaceKind.name}, '
+      'ifNotExists: $ifNotExists, comment: $comment, location: $location, '
+      'collation: $collation, properties: $properties)';
 }
 
 /// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.

@@ -108,6 +108,7 @@ SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
     final kind = syntaxKindOf(child);
     if (kind == SqlSyn.createTable ||
         kind == SqlSyn.createView ||
+        kind == SqlSyn.createSchema ||
         kind == SqlSyn.drop ||
         kind == SqlSyn.createFunction ||
         kind == SqlSyn.alterTable ||
@@ -126,6 +127,8 @@ SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
       return _lowerCreateTable(node, dialect);
     case SqlSyn.createView:
       return _lowerCreateView(node, dialect);
+    case SqlSyn.createSchema:
+      return _lowerCreateSchema(node, dialect);
     case SqlSyn.drop:
       return _lowerDrop(node, dialect);
     case SqlSyn.createFunction:
@@ -814,10 +817,55 @@ SqlAlterView? _lowerAlterView(SqlGreen node, SqlDialect dialect) {
   return SqlAlterView(name, operation);
 }
 
+SqlNamespaceKind? _lowerNamespaceKind(List<SqlGreen> children) {
+  if (hasKeyword(children, 'schema')) return SqlNamespaceKind.schema;
+  if (hasKeyword(children, 'database')) return SqlNamespaceKind.database;
+  return null;
+}
+
+SqlCreateSchema? _lowerCreateSchema(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final namespaceKind = _lowerNamespaceKind(children);
+  if (namespaceKind == null) return null;
+  final commentNode = firstOfKind(children, SqlSyn.commentSpec);
+  final commentRaw =
+      commentNode == null
+          ? null
+          : firstTextOfKind(childrenOf(commentNode), SqlTok.string);
+  final locationNode = firstOfKind(children, SqlSyn.locationSpec);
+  final locationRaw =
+      locationNode == null
+          ? null
+          : firstTextOfKind(childrenOf(locationNode), SqlTok.string);
+  final collationNode = firstOfKind(children, SqlSyn.collationSpec);
+  final collation =
+      collationNode == null ? null : _lowerCollationName(collationNode);
+  if (collationNode != null && collation == null) return null;
+  final properties = <SqlSerdeProperty>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.namespaceProperties) continue;
+    final list = firstOfKind(childrenOf(child), SqlSyn.propertyList);
+    if (list != null) properties.addAll(_lowerProperties(list));
+  }
+  return SqlCreateSchema(
+    name,
+    namespaceKind,
+    ifNotExists: hasKeyword(children, 'if'),
+    comment: commentRaw == null ? null : decodeStringLiteral(commentRaw),
+    location: locationRaw == null ? null : decodeStringLiteral(locationRaw),
+    collation: collation,
+    properties: properties,
+  );
+}
+
 SqlAlterSchema? _lowerAlterSchema(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final name = _lowerAlterObjectName(children, dialect);
   if (name == null) return null;
+  final namespaceKind = _lowerNamespaceKind(children);
+  if (namespaceKind == null) return null;
   SqlGreen? body;
   for (final child in children) {
     final kind = syntaxKindOf(child);
@@ -837,6 +885,7 @@ SqlAlterSchema? _lowerAlterSchema(SqlGreen node, SqlDialect dialect) {
       return SqlAlterSchema(
         name,
         SqlAlterSchemaKind.setProperties,
+        namespaceKind: namespaceKind,
         properties: _lowerAlterProperties(bodyChildren),
         ifExists: hasKeyword(bodyChildren, 'if'),
       );
@@ -844,6 +893,7 @@ SqlAlterSchema? _lowerAlterSchema(SqlGreen node, SqlDialect dialect) {
       return SqlAlterSchema(
         name,
         SqlAlterSchemaKind.unsetProperties,
+        namespaceKind: namespaceKind,
         properties: _lowerAlterProperties(bodyChildren),
         ifExists: hasKeyword(bodyChildren, 'if'),
       );
@@ -853,6 +903,7 @@ SqlAlterSchema? _lowerAlterSchema(SqlGreen node, SqlDialect dialect) {
       return SqlAlterSchema(
         name,
         SqlAlterSchemaKind.setLocation,
+        namespaceKind: namespaceKind,
         location: location,
       );
     case SqlSyn.alterSetCollation:
@@ -863,6 +914,7 @@ SqlAlterSchema? _lowerAlterSchema(SqlGreen node, SqlDialect dialect) {
       return SqlAlterSchema(
         name,
         SqlAlterSchemaKind.setCollation,
+        namespaceKind: namespaceKind,
         collation: collation,
       );
     default:

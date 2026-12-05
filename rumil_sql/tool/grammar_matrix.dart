@@ -106,7 +106,7 @@ final class LexerRule {
 /// Curated parser coverage from the audit of `lib/src`.
 const Map<String, int> _implementedAlternatives = {
   'singleStatement': 1,
-  'statement': 13,
+  'statement': 14,
   'resource': 1,
   'defaultExpression': 1,
   'colDefinitionList': 1,

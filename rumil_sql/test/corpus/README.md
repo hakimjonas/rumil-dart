@@ -26,7 +26,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/change-column.sql` | `alter-table-change-column.sql`, `alter-table-rename-column.sql`, `ddl-create-table-using.sql`, `ddl-create-view-columns.sql`, `drop-view-dotted.sql`, `view-global-temp.sql` |
 | `core/src/test/resources/sql-tests/inputs/charvarchar.sql` | `alter-table-add-columns.sql`, `alter-table-rename-partition.sql`, `alter-table-set-location.sql`, `alter-table-set-serdeproperties.sql`, `alter-view-set-tblproperties.sql`, `alter-view-unset-tblproperties.sql`, `ddl-create-table-as-select.sql`, `ddl-partitioned-typed-columns.sql` |
 | `core/src/test/resources/sql-tests/inputs/collations-basic.sql` | `collate-expression.sql`, `collate-type.sql`, `drop-table-if-exists.sql` |
-| `core/src/test/resources/sql-tests/inputs/columnresolution-negative.sql` | `join-multiple.sql`, `view-temp.sql` |
+| `core/src/test/resources/sql-tests/inputs/columnresolution-negative.sql` | `ddl-create-database.sql`, `join-multiple.sql`, `view-temp.sql` |
 | `core/src/test/resources/sql-tests/inputs/columnresolution.sql` | `drop-database-cascade.sql` |
 | `core/src/test/resources/sql-tests/inputs/comments.sql` | `comments-bracketed.sql`, `comments-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/comparator.sql` | `binary-literal-compare.sql` |
@@ -40,7 +40,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/describe-part-after-analyze.sql` | `drop-table-basic.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-query.sql` | `ddl-create-table-column-comment.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-table-after-alter-table.sql` | `alter-table-unset-tblproperties.sql` |
-| `core/src/test/resources/sql-tests/inputs/describe.sql` | `alter-schema-set-collation.sql`, `alter-table-add-partition.sql`, `alter-table-set-tblproperties.sql`, `ddl-partitioned-as-select.sql`, `ddl-storage-combined.sql` |
+| `core/src/test/resources/sql-tests/inputs/describe.sql` | `alter-schema-set-collation.sql`, `alter-table-add-partition.sql`, `alter-table-set-tblproperties.sql`, `ddl-create-schema-default-collation.sql`, `ddl-partitioned-as-select.sql`, `ddl-storage-combined.sql` |
 | `core/src/test/resources/sql-tests/inputs/double-quoted-identifiers.sql` | `ddl-create-view-column-comment.sql` |
 | `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
 | `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
@@ -58,7 +58,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/having-and-order-by-recursive-type-name-resolution.sql` | `dereference-subscript.sql`, `subscript-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `complex-array-function.sql`, `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql`, `row-constructor-lambda.sql` |
-| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `alter-schema-set-location.sql`, `alter-schema-set-properties.sql`, `alter-table-alter-column.sql`, `alter-table-drop-column.sql`, `drop-function-temporary.sql`, `drop-table-identifier.sql`, `function-table.sql`, `identifier-lite-alias.sql`, `identifier-lite-table-function.sql`, `identifier-qualified-bare.sql`, `identifier-qualified-literal.sql`, `inline-table-identifier-alias.sql`, `inline-table-identifier-function-backtick.sql`, `inline-table-identifier-function.sql`, `inline-table-identifier-int.sql`, `inline-table-identifier-multipart.sql`, `inline-table-identifier-using.sql`, `lateral-view-identifier-outer.sql`, `lateral-view-identifier.sql`, `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `view-identifier-name.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
+| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `alter-schema-set-location.sql`, `alter-schema-set-properties.sql`, `alter-table-alter-column.sql`, `alter-table-drop-column.sql`, `ddl-create-schema.sql`, `ddl-create-schema-identifier-name.sql`, `ddl-create-schema-if-not-exists.sql`, `drop-function-temporary.sql`, `drop-table-identifier.sql`, `function-table.sql`, `identifier-lite-alias.sql`, `identifier-lite-table-function.sql`, `identifier-qualified-bare.sql`, `identifier-qualified-literal.sql`, `inline-table-identifier-alias.sql`, `inline-table-identifier-function-backtick.sql`, `inline-table-identifier-function.sql`, `inline-table-identifier-int.sql`, `inline-table-identifier-multipart.sql`, `inline-table-identifier-using.sql`, `lateral-view-identifier-outer.sql`, `lateral-view-identifier.sql`, `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `view-identifier-name.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-all.sql` | `ilike-all.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-any.sql` | `ilike-any.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike.sql` | `ilike-escape.sql`, `ilike-plain.sql` |
@@ -75,6 +75,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/limit.sql` | `limit-cast.sql`, `limit-expression.sql`, `limit-negative.sql`, `limit-star.sql`, `tablesample-negative-rows.sql` |
 | `core/src/test/resources/sql-tests/inputs/listagg.sql` | `listagg-basic.sql`, `listagg-desc.sql`, `listagg-distinct.sql`, `listagg-nulls-first.sql`, `listagg-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/literals.sql` | `adjacent-strings-mixed.sql`, `adjacent-strings-quotes-1.sql`, `adjacent-strings-quotes-2.sql`, `big-integers.sql`, `binary-literal-lowercase.sql`, `binary-literal-unary.sql`, `boolean-literals-case.sql`, `interval-positive-day.sql`, `null-literals-case.sql`, `typed-date-case.sql`, `typed-timestamp-case.sql` |
+| `core/src/test/resources/sql-tests/inputs/metadata_column_resolution.sql` | `ddl-create-database-if-not-exists.sql` |
 | `core/src/test/resources/sql-tests/inputs/misc-functions.sql` | `binary-literal-typeof.sql`, `interval-typeof.sql` |
 | `core/src/test/resources/sql-tests/inputs/mode.sql` | `mode-named-window.sql`, `mode-within.sql` |
 | `core/src/test/resources/sql-tests/inputs/named-function-arguments.sql` | `named-arguments-mask.sql` |
@@ -154,7 +155,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-590 files, 135 upstream sources.
+596 files, 136 upstream sources.
 
 ## Exclusions
 

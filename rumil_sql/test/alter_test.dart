@@ -238,20 +238,24 @@ void main() {
     test('SET and UNSET properties', () {
       final set = schemaOf("ALTER SCHEMA s SET PROPERTIES (a = '1')");
       expect(set.kind, SqlAlterSchemaKind.setProperties);
+      expect(set.namespaceKind, SqlNamespaceKind.schema);
       expect(set.properties.single.key, 'a');
 
       final unset = schemaOf('ALTER DATABASE s UNSET DBPROPERTIES (a)');
       expect(unset.kind, SqlAlterSchemaKind.unsetProperties);
+      expect(unset.namespaceKind, SqlNamespaceKind.database);
       expect(unset.properties.single.key, 'a');
     });
 
     test('SET LOCATION and DEFAULT COLLATION', () {
       final location = schemaOf("ALTER SCHEMA s SET LOCATION 'loc'");
       expect(location.kind, SqlAlterSchemaKind.setLocation);
+      expect(location.namespaceKind, SqlNamespaceKind.schema);
       expect(location.location, 'loc');
 
       final collation = schemaOf('ALTER SCHEMA s DEFAULT COLLATION UTF8_LCASE');
       expect(collation.kind, SqlAlterSchemaKind.setCollation);
+      expect(collation.namespaceKind, SqlNamespaceKind.schema);
       expect(collation.collation, 'UTF8_LCASE');
     });
 

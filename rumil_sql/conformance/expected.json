@@ -612,11 +612,11 @@
         "total": 2075,
         "sparkAccepted": 2055,
         "sparkRejected": 20,
-        "trueAccept": 2005,
+        "trueAccept": 2031,
         "trueReject": 20,
         "falseAccept": 0,
-        "falseReject": 50,
-        "parity": 0.9759036144578314
+        "falseReject": 24,
+        "parity": 0.9884337349397591
       },
       "dml": {
         "total": 869,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 14450,
+      "trueAccept": 14476,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 1822,
-      "parity": 0.8898428053204354
+      "falseReject": 1796,
+      "parity": 0.8914147521160822
     },
     "composition": {
       "accepted": {
@@ -877,22 +877,6 @@
       },
       {
         "file": "columnresolution-negative.sql",
-        "index": 0,
-        "class": "ddl",
-        "statement": "-- Negative testcases for column resolution\nCREATE DATABASE mydb1",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
-        "index": 3,
-        "class": "ddl",
-        "statement": "\n\nCREATE DATABASE mydb2",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
         "index": 6,
         "class": "set",
         "statement": "\n\n-- Negative tests: column resolution scenarios with ambiguous cases in join queries\nSET spark.sql.crossJoin.enabled = true",
@@ -905,22 +889,6 @@
         "class": "set",
         "statement": "\nSET spark.sql.crossJoin.enabled = false",
         "spark": "spark.sql.crossJoin.enabled\tfalse",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution.sql",
-        "index": 0,
-        "class": "ddl",
-        "statement": "-- Tests covering different scenarios with qualified column names\n-- Scenario: column resolution scenarios with datasource table\nCREATE DATABASE mydb1",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution.sql",
-        "index": 3,
-        "class": "ddl",
-        "statement": "\n\nCREATE DATABASE mydb2",
-        "spark": "",
         "ours": "reject"
       },
       {
@@ -1013,9 +981,17 @@
       },
       {
         "file": "describe.sql",
-        "index": 27,
+        "index": 48,
         "class": "ddl",
-        "statement": "\nCREATE SCHEMA test_schema DEFAULT COLLATION UNICODE",
+        "statement": "\n\n-- Show column default values\nCREATE TABLE d (a STRING DEFAULT 'default-value', b INT DEFAULT 42) USING parquet COMMENT 'table_comment'",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "describe.sql",
+        "index": 53,
+        "class": "ddl",
+        "statement": "\n\n-- Show column default values with newlines in the string\nCREATE TABLE e (a STRING DEFAULT CONCAT('a\\n b\\n ', 'c\\n d'), b INT DEFAULT 42) USING parquet COMMENT 'table_comment'",
         "spark": "",
         "ours": "reject"
       },
@@ -1025,6 +1001,30 @@
         "class": "select",
         "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
         "spark": "1",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 29,
+        "class": "ddl",
+        "statement": "\nCREATE TABLE IDENTIFIER('ta' || 'b')(c1 INT) USING CSV",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 31,
+        "class": "ddl",
+        "statement": "\nCREATE TABLE IDENTIFIER('identifier_clauses.' || 'tab')(c1 INT) USING CSV",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 78,
+        "class": "ddl",
+        "statement": "\nCREATE TABLE IDENTIFIER(var)(c1 INT) USING CSV",
+        "spark": "",
         "ours": "reject"
       }
     ],
@@ -1113,8 +1113,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 344,
-        "implemented": 135,
+        "tested": 345,
+        "implemented": 134,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

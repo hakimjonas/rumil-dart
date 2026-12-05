@@ -23,7 +23,9 @@ final class SqlDdlGrammar {
   ///
   /// Both forms share the query and type parsers of [grammar].
   late final SqlGreenParser statement = sqlNode(SqlSyn.ddl, [
-    singlePart(createTable | createView | drop | createFunction | alter),
+    singlePart(
+      createTable | createView | createSchema | drop | createFunction | alter,
+    ),
   ]);
 
   /// `CREATE TABLE [IF NOT EXISTS] name [(columns)] [USING provider]
@@ -125,6 +127,31 @@ final class SqlDdlGrammar {
     }
     return succeed<ParseError, SqlGreen>(green);
   }
+
+  /// `CREATE SCHEMA|DATABASE [IF NOT EXISTS] name [COMMENT '...']
+  /// [LOCATION '...'] [DEFAULT COLLATION name]
+  /// [WITH (DBPROPERTIES | PROPERTIES) (...)]`.
+  ///
+  /// The pinned grammar repeats the trailing clause group in any order; the
+  /// AST keeps the first `COMMENT`, `LOCATION`, and `DEFAULT COLLATION` and
+  /// every property entry.
+  late final SqlGreenParser createSchema = sqlNode(SqlSyn.createSchema, [
+    singlePart(_keyword('create')),
+    singlePart(_keyword('database') | _keyword('schema')),
+    optionalListPart(_ifNotExists),
+    singlePart(_objectName),
+    manyParts(singlePart(_namespaceClause)),
+  ]);
+
+  late final SqlGreenParser _namespaceClause =
+      commentSpec | locationSpec | collationSpec | _namespaceProperties;
+
+  late final SqlGreenParser _namespaceProperties =
+      sqlNode(SqlSyn.namespaceProperties, [
+        singlePart(_keyword('with')),
+        singlePart(_keyword('dbproperties') | _keyword('properties')),
+        singlePart(grammar.propertyListParser),
+      ]);
 
   /// One view clause. The grammar allows these in any order before `AS`.
   late final SqlGreenParser _viewClause =

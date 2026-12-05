@@ -162,6 +162,9 @@ enum SqlSyn {
   /// `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW ...`.
   createView,
 
+  /// `CREATE SCHEMA|DATABASE ...`.
+  createSchema,
+
   /// A `DROP` statement.
   drop,
 
@@ -182,6 +185,9 @@ enum SqlSyn {
 
   /// `TBLPROPERTIES (...)`.
   tblProperties,
+
+  /// `WITH (DBPROPERTIES | PROPERTIES) (...)` on a `CREATE SCHEMA|DATABASE`.
+  namespaceProperties,
 
   /// `CREATE [OR REPLACE] [TEMPORARY] FUNCTION ...`.
   createFunction,
