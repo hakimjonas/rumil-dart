@@ -342,7 +342,7 @@ int? _hexDigit(int code) {
 /// Validates an interval literal from its source text.
 Reason validateIntervalLiteral(String source) {
   final match = RegExp(
-    r'^\s*interval\s+([\s\S]*?)\s*$',
+    r'^\s*interval\s*([\s\S]*?)\s*$',
     caseSensitive: false,
   ).firstMatch(source);
   if (match == null) return 'invalid interval "$source"';
@@ -560,6 +560,139 @@ int _fractionMicros(String? fraction) {
   if (fraction == null || fraction.isEmpty) return 0;
   final padded = fraction.padRight(6, '0').substring(0, 6);
   return int.parse(padded);
+}
+
+/// Validates a `SET TIME ZONE INTERVAL ...` value.
+///
+/// Spark's `visitSetTimeZone` rejects a month or day component, an offset
+/// beyond 18 hours, and a sub-second component, then formats the rest as a
+/// zone offset. The interval itself is validated by the normal interval
+/// rules first.
+Reason validateTimeZoneInterval(String source) {
+  final match = RegExp(
+    r'^\s*interval\s*([\s\S]*?)\s*$',
+    caseSensitive: false,
+  ).firstMatch(source);
+  if (match == null) return 'invalid interval "$source"';
+  final body = match.group(1)!;
+  final range = RegExp(
+    r'''^([+-]?)\s*('(?:[^']|'')*'|"(?:[^"]|"")*")\s+([A-Za-z]+)\s+to\s+([A-Za-z]+)$''',
+    caseSensitive: false,
+  ).firstMatch(body);
+  BigInt total;
+  if (range != null) {
+    final sign = (range.group(1) == '-') ? -1 : 1;
+    final literal = sqlStringValue(range.group(2)!);
+    final inner = RegExp(r'^([+-])?([\s\S]*)$').firstMatch(literal.trim())!;
+    final innerSign = (inner.group(1) == '-') ? -1 : 1;
+    final value = inner.group(2)!;
+    final micros = _rangeMicros(
+      '${range.group(3)!.toLowerCase()} to ${range.group(4)!.toLowerCase()}',
+      value,
+    );
+    if (micros == null) return 'invalid interval value "$literal"';
+    total = micros * BigInt.from(sign * innerSign);
+  } else {
+    final parts = <_IntervalPart>[];
+    var offset = 0;
+    final partPattern = RegExp(
+      r'''\s*([+-]?)\s*('(?:[^']|'')*'|"(?:[^"]|"")*"|\d+(?:\.\d+)?)\s+([A-Za-z]+)''',
+    );
+    while (offset < body.length) {
+      final part = partPattern.matchAsPrefix(body, offset);
+      if (part == null) return 'invalid interval form "$body"';
+      parts.add(
+        _IntervalPart(
+          sign: part.group(1) ?? '',
+          value: part.group(2)!,
+          unit: part.group(3)!.toLowerCase(),
+        ),
+      );
+      offset = part.end;
+    }
+    var micros = BigInt.zero;
+    for (final part in parts) {
+      final unit = part.unit;
+      if (unit == 'year' ||
+          unit == 'years' ||
+          unit == 'month' ||
+          unit == 'months') {
+        return 'time zone interval has a month component';
+      }
+      final isString = part.value.startsWith("'") || part.value.startsWith('"');
+      var raw = isString ? sqlStringValue(part.value) : part.value;
+      final negative = (part.sign == '-') != raw.startsWith('-');
+      if (raw.startsWith('+') || raw.startsWith('-')) {
+        raw = raw.substring(1);
+      }
+      final scaled = _dayTimeUnitMicros(raw, unit);
+      if (scaled == null) return 'invalid interval value "$raw"';
+      micros += negative ? -scaled : scaled;
+    }
+    total = micros;
+  }
+  final dayMicros = BigInt.from(_microsPerDay);
+  if (total ~/ dayMicros != BigInt.zero) {
+    return 'time zone interval has a day component';
+  }
+  final subDay = total % dayMicros;
+  if (subDay.abs() > BigInt.from(18 * _microsPerHour)) {
+    return 'time zone offset out of range';
+  }
+  if (subDay % BigInt.from(_microsPerSecond) != BigInt.zero) {
+    return 'time zone offset has sub-second precision';
+  }
+  return null;
+}
+
+BigInt? _rangeMicros(String range, String value) {
+  switch (range) {
+    case 'day to hour':
+      final m = RegExp(r'^(\d{1,9}) (\d{1,2})$').firstMatch(value);
+      if (m == null) return null;
+      return BigInt.parse(m.group(1)!) * BigInt.from(_microsPerDay) +
+          BigInt.parse(m.group(2)!) * BigInt.from(_microsPerHour);
+    case 'day to minute':
+      final m = RegExp(r'^(\d{1,9}) (\d{1,2}):(\d{1,2})$').firstMatch(value);
+      if (m == null) return null;
+      return BigInt.parse(m.group(1)!) * BigInt.from(_microsPerDay) +
+          BigInt.parse(m.group(2)!) * BigInt.from(_microsPerHour) +
+          BigInt.parse(m.group(3)!) * BigInt.from(_microsPerMinute);
+    case 'day to second':
+      final m = RegExp(
+        r'^(\d{1,9}) (\d{1,2}):(\d{1,2}):(\d{1,2})(?:\.(\d{1,9}))?$',
+      ).firstMatch(value);
+      if (m == null) return null;
+      return BigInt.parse(m.group(1)!) * BigInt.from(_microsPerDay) +
+          BigInt.parse(m.group(2)!) * BigInt.from(_microsPerHour) +
+          BigInt.parse(m.group(3)!) * BigInt.from(_microsPerMinute) +
+          BigInt.parse(m.group(4)!) * BigInt.from(_microsPerSecond) +
+          BigInt.from(_fractionMicros(m.group(5)));
+    case 'hour to minute':
+      final m = RegExp(r'^(\d{1,10}):(\d{1,2})$').firstMatch(value);
+      if (m == null) return null;
+      return BigInt.parse(m.group(1)!) * BigInt.from(_microsPerHour) +
+          BigInt.parse(m.group(2)!) * BigInt.from(_microsPerMinute);
+    case 'hour to second':
+      final m = RegExp(
+        r'^(\d{1,10}):(\d{1,2}):(\d{1,2})(?:\.(\d{1,9}))?$',
+      ).firstMatch(value);
+      if (m == null) return null;
+      return BigInt.parse(m.group(1)!) * BigInt.from(_microsPerHour) +
+          BigInt.parse(m.group(2)!) * BigInt.from(_microsPerMinute) +
+          BigInt.parse(m.group(3)!) * BigInt.from(_microsPerSecond) +
+          BigInt.from(_fractionMicros(m.group(4)));
+    case 'minute to second':
+      final m = RegExp(
+        r'^(\d{1,12}):(\d{1,2})(?:\.(\d{1,9}))?$',
+      ).firstMatch(value);
+      if (m == null) return null;
+      return BigInt.parse(m.group(1)!) * BigInt.from(_microsPerMinute) +
+          BigInt.parse(m.group(2)!) * BigInt.from(_microsPerSecond) +
+          BigInt.from(_fractionMicros(m.group(3)));
+    default:
+      return null;
+  }
 }
 
 Reason _validateIntervalMulti(List<_IntervalPart> parts) {

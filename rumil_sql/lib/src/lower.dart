@@ -129,22 +129,170 @@ SqlDml? lowerDmlDocument(SqlGreen document, SqlDialect dialect) {
 }
 
 /// Lower a metadata statement from [document], or null when it is not one.
+///
+/// The metadata bucket holds the `DESCRIBE`/`SHOW` family and the `SET`
+/// family.
 SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   final metadata = firstOfKind(childrenOf(document), SqlSyn.metadata);
-  if (metadata == null) return null;
-  for (final child in childrenOf(metadata)) {
+  if (metadata != null) {
+    for (final child in childrenOf(metadata)) {
+      switch (syntaxKindOf(child)) {
+        case SqlSyn.describeRelation:
+        case SqlSyn.describeQuery:
+        case SqlSyn.describeFunction:
+          return _lowerDescribe(child, dialect);
+        case SqlSyn.showTables:
+        case SqlSyn.showColumns:
+        case SqlSyn.showCreateTable:
+        case SqlSyn.showViews:
+        case SqlSyn.showTableExtended:
+        case SqlSyn.showTblProperties:
+          return _lowerShow(child, dialect);
+        default:
+          continue;
+      }
+    }
+  }
+  final set = firstOfKind(childrenOf(document), SqlSyn.setStatement);
+  if (set != null) return _lowerSet(set, dialect);
+  return null;
+}
+
+SqlSet? _lowerSet(SqlGreen node, SqlDialect dialect) {
+  for (final child in childrenOf(node)) {
     switch (syntaxKindOf(child)) {
-      case SqlSyn.describeRelation:
-      case SqlSyn.describeQuery:
-      case SqlSyn.describeFunction:
-        return _lowerDescribe(child, dialect);
-      case SqlSyn.showTables:
-      case SqlSyn.showColumns:
-      case SqlSyn.showCreateTable:
-      case SqlSyn.showViews:
-      case SqlSyn.showTableExtended:
-      case SqlSyn.showTblProperties:
-        return _lowerShow(child, dialect);
+      case SqlSyn.setConfig:
+        return _lowerSetConfig(child);
+      case SqlSyn.setVariable:
+        return _lowerSetVariable(child, dialect);
+      case SqlSyn.setPath:
+        return _lowerSetPath(child, dialect);
+      case SqlSyn.setTimeZone:
+        return _lowerSetTimeZone(child, dialect);
+      default:
+        continue;
+    }
+  }
+  return null;
+}
+
+SqlSet? _lowerSetConfig(SqlGreen node) {
+  final body = firstOfKind(childrenOf(node), SqlSyn.setConfigBody);
+  if (body == null) return null;
+  final raw = firstTextOfKind(childrenOf(body), SqlTok.raw) ?? '';
+  final text = raw.trim().replaceAll(RegExp(r';+$'), '');
+  if (text.isEmpty) return const SqlSet(kind: SqlSetKind.config, all: true);
+  if (text == '-v') {
+    return const SqlSet(kind: SqlSetKind.config, verbose: true);
+  }
+  final equals = text.indexOf('=');
+  if (equals < 0) {
+    return SqlSet(kind: SqlSetKind.config, key: text);
+  }
+  return SqlSet(
+    kind: SqlSetKind.config,
+    key: text.substring(0, equals).trim(),
+    value: text.substring(equals + 1).trim(),
+  );
+}
+
+SqlSet? _lowerSetVariable(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final listNode = firstOfKind(children, SqlSyn.setAssignmentList);
+  if (listNode != null) {
+    final assignments = <SqlSetAssignment>[];
+    for (final child in childrenOf(listNode)) {
+      if (syntaxKindOf(child) != SqlSyn.setAssignment) continue;
+      final assignmentChildren = childrenOf(child);
+      final name = _lowerAlterObjectName(assignmentChildren, dialect);
+      final valueNode =
+          assignmentChildren.isEmpty ? null : assignmentChildren.last;
+      final value =
+          valueNode == null ? null : lowerExpression(valueNode, dialect);
+      if (name == null || value == null) return null;
+      assignments.add(SqlSetAssignment(name, value));
+    }
+    if (assignments.isEmpty) return null;
+    return SqlSet(kind: SqlSetKind.variable, assignments: assignments);
+  }
+  final targetsNode = firstOfKind(children, SqlSyn.setVariableTargets);
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  if (targetsNode == null || queryNode == null) return null;
+  final targets = <SqlName>[];
+  for (final child in childrenOf(targetsNode)) {
+    final kind = syntaxKindOf(child);
+    if (kind != SqlSyn.qualifiedName &&
+        kind != SqlSyn.identifierLiteName &&
+        kind != SqlSyn.identifierName) {
+      continue;
+    }
+    SqlName? name;
+    if (kind == SqlSyn.identifierName) {
+      final part = _lowerIdentifierName(child);
+      name = part == null ? null : SqlName([part]);
+    } else {
+      name = _lowerAlterObjectName(<SqlGreen>[child], dialect);
+    }
+    if (name == null) return null;
+    targets.add(name);
+  }
+  final query = lowerQuery(queryNode, dialect);
+  if (query == null) return null;
+  return SqlSet(kind: SqlSetKind.variable, targets: targets, query: query);
+}
+
+SqlSet? _lowerSetPath(SqlGreen node, SqlDialect dialect) {
+  final elements = <SqlSetPathElement>[];
+  for (final child in childrenOf(node)) {
+    if (syntaxKindOf(child) != SqlSyn.setPathElement) continue;
+    final innerChildren = childrenOf(child);
+    if (innerChildren.isEmpty) return null;
+    final inner = innerChildren.first;
+    final special = _pathSpecialOf(inner);
+    if (special != null) {
+      elements.add(SqlSetPathElement.special(special));
+      continue;
+    }
+    final schema = _lowerAlterObjectName(innerChildren, dialect);
+    if (schema == null) return null;
+    elements.add(SqlSetPathElement.schema(schema));
+  }
+  if (elements.isEmpty) return null;
+  return SqlSet(kind: SqlSetKind.path, path: elements);
+}
+
+String? _pathSpecialOf(SqlGreen green) {
+  for (final word in const [
+    'default_path',
+    'system_path',
+    'path',
+    'current_database',
+    'current_schema',
+  ]) {
+    if (isKeyword(green, word)) return word.toUpperCase();
+  }
+  return null;
+}
+
+SqlSet? _lowerSetTimeZone(SqlGreen node, SqlDialect dialect) {
+  for (final child in childrenOf(node)) {
+    if (isKeyword(child, 'local')) {
+      return const SqlSet(kind: SqlSetKind.timeZone, timeZone: 'LOCAL');
+    }
+    switch (syntaxKindOf(child)) {
+      case SqlSyn.intervalLiteral:
+        return SqlSet(
+          kind: SqlSetKind.timeZone,
+          timeZone: GreenNodeOps.toSource(child).trim(),
+          timeZoneIsInterval: true,
+        );
+      case SqlSyn.stringLiteral:
+        final raw = firstTextOfKind(childrenOf(child), SqlTok.string);
+        if (raw == null) return null;
+        return SqlSet(
+          kind: SqlSetKind.timeZone,
+          timeZone: decodeStringLiteral(raw),
+        );
       default:
         continue;
     }

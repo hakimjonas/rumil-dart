@@ -37,6 +37,7 @@ import 'expression.dart';
 import 'lexer.dart';
 import 'lower.dart';
 import 'metadata.dart';
+import 'set.dart';
 import 'tokens.dart';
 import 'validation.dart';
 
@@ -66,9 +67,18 @@ final class SqlGrammar {
   /// The `DESCRIBE`/`DESC` and `SHOW` statement subset.
   late final SqlMetadataGrammar metadata = SqlMetadataGrammar(this);
 
+  /// The `SET` statement subset.
+  late final SqlSetGrammar set = SqlSetGrammar(this);
+
   /// One statement and the trailing input, if any.
   late final SqlGreenParser document = sqlNode(SqlSyn.document, [
-    singlePart(ddl.statement | dml.statement | query | metadata.statement),
+    singlePart(
+      ddl.statement |
+          dml.statement |
+          query |
+          metadata.statement |
+          set.statement,
+    ),
     optionalPart(symbolToken(';')),
     singlePart(
       syncUntil<SqlTok, SqlSyn>(eofToken(), const <String>{}, SqlTok.error),

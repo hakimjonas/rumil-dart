@@ -3394,7 +3394,119 @@ final class SqlInsert extends SqlDml {
       'ctes: $ctes, ctesRecursive: $ctesRecursive, query: $query)';
 }
 
-/// A parsed metadata statement: a `DESCRIBE`/`DESC` or `SHOW`.
+/// What a [SqlSet] sets.
+enum SqlSetKind {
+  /// `SET key[=value]`, bare `SET`, or `SET -v`.
+  config,
+
+  /// `SET VARIABLE|VAR ...`.
+  variable,
+
+  /// `SET PATH = ...`.
+  path,
+
+  /// `SET TIME ZONE ...`.
+  timeZone,
+}
+
+/// A `SET` statement.
+final class SqlSet extends SqlMetadata {
+  /// What the statement sets.
+  final SqlSetKind kind;
+
+  /// The configuration key, or null for the variable, path, and time-zone
+  /// forms and for bare `SET`.
+  final String? key;
+
+  /// The configuration value as written and trimmed, or null when it was
+  /// omitted.
+  final String? value;
+
+  /// Whether the statement is a bare `SET`.
+  final bool all;
+
+  /// Whether `SET -v` was written.
+  final bool verbose;
+
+  /// The assignments of a variable set, in source order.
+  final List<SqlSetAssignment> assignments;
+
+  /// The row targets of `SET VARIABLE (a, b) = (query)`, in source order.
+  final List<SqlName> targets;
+
+  /// The query of a row assignment, or null.
+  final SqlQuery? query;
+
+  /// The path elements of `SET PATH`, in source order.
+  final List<SqlSetPathElement> path;
+
+  /// The decoded zone or interval text of `SET TIME ZONE`, or null.
+  final String? timeZone;
+
+  /// Whether [timeZone] is an interval source text.
+  final bool timeZoneIsInterval;
+
+  /// Creates a `SET` statement.
+  const SqlSet({
+    required this.kind,
+    this.key,
+    this.value,
+    this.all = false,
+    this.verbose = false,
+    this.assignments = const [],
+    this.targets = const [],
+    this.query,
+    this.path = const [],
+    this.timeZone,
+    this.timeZoneIsInterval = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlSet(${kind.name}, key: $key, value: $value, all: $all, '
+      'verbose: $verbose, assignments: $assignments, targets: $targets, '
+      'query: $query, path: $path, timeZone: $timeZone, '
+      'timeZoneIsInterval: $timeZoneIsInterval)';
+}
+
+/// One `name = expression` of a `SET VARIABLE` statement.
+final class SqlSetAssignment {
+  /// The target name as written.
+  final SqlName name;
+
+  /// The assigned expression.
+  final SqlExpression value;
+
+  /// Creates an assignment.
+  const SqlSetAssignment(this.name, this.value);
+
+  @override
+  String toString() => 'SqlSetAssignment(${name.joined}, $value)';
+}
+
+/// One element of `SET PATH = ...`.
+///
+/// [special] is `DEFAULT_PATH`, `SYSTEM_PATH`, `PATH`, `CURRENT_DATABASE`, or
+/// `CURRENT_SCHEMA`, written as the keyword spelling. [schema] is the two-part
+/// `catalog.schema` name for a plain element; it is null for a shortcut.
+final class SqlSetPathElement {
+  /// The shortcut keyword, or null for a schema name.
+  final String? special;
+
+  /// The schema name, or null for a shortcut.
+  final SqlName? schema;
+
+  /// Creates a path element.
+  const SqlSetPathElement.special(this.special) : schema = null;
+
+  /// Creates a schema path element.
+  const SqlSetPathElement.schema(this.schema) : special = null;
+
+  @override
+  String toString() => 'SqlSetPathElement(${special ?? schema?.joined})';
+}
+
+/// A parsed metadata statement: a `DESCRIBE`/`DESC`, `SHOW`, or `SET`.
 sealed class SqlMetadata {
   /// Allows subclass construction.
   const SqlMetadata();

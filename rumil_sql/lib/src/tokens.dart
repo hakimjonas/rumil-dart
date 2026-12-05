@@ -137,6 +137,10 @@ enum SqlTok {
   /// `::`
   doubleColon,
 
+  /// Uninterpreted text in a `SET` configuration body. Produced by the parser
+  /// only; [tokenizeSql] never emits it.
+  raw,
+
   /// Text skipped by panic-mode recovery. Never produced on a `Success`.
   error,
 
@@ -227,6 +231,36 @@ enum SqlSyn {
 
   /// The `LIKE? 'pattern'` of a SHOW statement.
   showPattern,
+
+  /// A `SET` statement.
+  setStatement,
+
+  /// `SET key[=value]`, bare `SET`, or `SET -v`.
+  setConfig,
+
+  /// The raw text after the `SET` keyword in a [setConfig].
+  setConfigBody,
+
+  /// `SET VARIABLE|VAR name = value, ...`.
+  setVariable,
+
+  /// The comma-separated assignments of a [setVariable].
+  setAssignmentList,
+
+  /// One `name = expression` in a [setAssignmentList].
+  setAssignment,
+
+  /// The `(name, ...)` targets of a row-assignment [setVariable].
+  setVariableTargets,
+
+  /// `SET PATH = element, ...`.
+  setPath,
+
+  /// One path element of a [setPath]: a shortcut or a multipart name.
+  setPathElement,
+
+  /// `SET TIME ZONE zone`.
+  setTimeZone,
 
   /// `BY NAME` on an `INSERT`.
   byName,

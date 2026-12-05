@@ -19,7 +19,7 @@ recursively.
 | Upstream file | Corpus files |
 |---|---|
 | `core/src/test/resources/sql-tests/inputs/alias-resolution-edge-cases.sql` | `ddl-create-table-columns.sql` |
-| `core/src/test/resources/sql-tests/inputs/array.sql` | `complex-array-cast.sql`, `ddl-create-view-as-query.sql`, `complex-array-string.sql`, `subscript-array.sql`, `subscript-array-literal.sql`, `subscript-array-negative.sql`, `subscript-array-nested.sql` |
+| `core/src/test/resources/sql-tests/inputs/array.sql` | `complex-array-cast.sql`, `ddl-create-view-as-query.sql`, `complex-array-string.sql`, `set-config-key-value.sql`, `subscript-array.sql`, `subscript-array-literal.sql`, `subscript-array-negative.sql`, `subscript-array-nested.sql` |
 | `core/src/test/resources/sql-tests/inputs/binary.sql` | `binary-literal-empty.sql`, `binary-literal-long.sql` |
 | `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql`, `shift-and-precedence.sql`, `shift-left-associative.sql`, `shift-left.sql`, `shift-precedence-additive.sql`, `shift-right-array.sql`, `shift-right-map.sql`, `shift-right-unsigned-array.sql`, `shift-right-unsigned.sql`, `shift-right.sql` |
 | `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql`, `describe-function.sql`, `subscript-cast.sql` |
@@ -112,8 +112,8 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/show-views.sql` | `show-views.sql` |
 | `core/src/test/resources/sql-tests/inputs/show_columns.sql` | `show-columns.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-compatibility-functions.sql` | `lowercase-suffix-ifnull.sql`, `lowercase-suffix-nullif.sql`, `lowercase-suffix-nvl.sql`, `lowercase-suffix-nvl2.sql` |
-| `core/src/test/resources/sql-tests/inputs/sql-path.sql` | `function-dotted-name.sql` |
-| `core/src/test/resources/sql-tests/inputs/sql-session-variables.sql` | `drop-var.sql` |
+| `core/src/test/resources/sql-tests/inputs/sql-path.sql` | `function-dotted-name.sql`, `set-path.sql` |
+| `core/src/test/resources/sql-tests/inputs/sql-session-variables.sql` | `drop-var.sql`, `set-var.sql`, `set-variable-multi.sql`, `set-variable-row.sql`, `set-variable.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-udf-name-precedence.sql` | `drop-variable.sql`, `function-temporary.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-udf.sql` | `drop-function-if-exists.sql`, `function-contains-sql.sql`, `function-default.sql`, `function-reads-sql-data.sql`, `function-scalar.sql`, `function-table-inferred.sql`, `lateral-view-udf-generator.sql` |
 | `core/src/test/resources/sql-tests/inputs/st-functions.sql` | `complex-geography-any.sql`, `complex-geography-srid.sql`, `complex-geometry-any.sql`, `complex-geometry-srid.sql` |
@@ -137,6 +137,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/timestamp-ltz.sql` | `typed-timestamp-ltz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp-ntz.sql` | `typed-timestamp-ntz.sql` |
 | `core/src/test/resources/sql-tests/inputs/timestamp.sql` | `lowercase-suffix-timestamp-seconds.sql`, `lowercase-suffix-timestamp-truncate.sql`, `typed-timestamp.sql` |
+| `core/src/test/resources/sql-tests/inputs/timezone.sql` | `set-time-zone-interval.sql`, `set-time-zone-local.sql`, `set-time-zone-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/try_cast.sql` | `try-cast-abc-boolean.sql`, `try-cast-abc-int.sql`, `try-cast-abc-interval.sql`, `try-cast-abc-long.sql`, `try-cast-above-max-int.sql`, `try-cast-above-max-long.sql`, `try-cast-below-min-int.sql`, `try-cast-below-min-long.sql`, `try-cast-date.sql`, `try-cast-decimal-int.sql`, `try-cast-decimal-long.sql`, `try-cast-empty-int.sql`, `try-cast-empty-long.sql`, `try-cast-false-boolean.sql`, `try-cast-invalid-date.sql`, `try-cast-invalid-timestamp.sql`, `try-cast-max-int.sql`, `try-cast-max-long.sql`, `try-cast-min-int.sql`, `try-cast-min-long.sql`, `try-cast-negative-int-truncate.sql`, `try-cast-negative-long-truncate.sql`, `try-cast-null-int.sql`, `try-cast-null-long.sql`, `try-cast-string-int-truncate.sql`, `try-cast-string-interval.sql`, `try-cast-string-long-truncate.sql`, `try-cast-timestamp.sql`, `try-cast-true-boolean.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/mapZipWith.sql` | `map-zip-with-three-params.sql` |
 | `core/src/test/resources/sql-tests/inputs/typeCoercion/native/stringCastAndExpressions.sql` | `complex-cast-array.sql`, `complex-cast-map.sql`, `complex-cast-struct.sql` |
@@ -153,6 +154,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/using-join.sql` | `join-using.sql` |
 | `core/src/test/resources/sql-tests/inputs/variant-field-extractions.sql` | `semi-structured-backtick.sql`, `semi-structured-bare.sql`, `semi-structured-bracket-index.sql`, `semi-structured-bracket-string.sql`, `semi-structured-cast.sql`, `semi-structured-coalesce.sql`, `semi-structured-dot.sql`, `semi-structured-dotted-field.sql`, `semi-structured-index-field.sql`, `semi-structured-special-key.sql`, `semi-structured-tags.sql`, `semi-structured-typeof.sql`, `complex-variant-array.sql` |
 | `core/src/test/resources/sql-tests/inputs/variant/named-function-arguments.sql` | `named-arguments-variant.sql` |
+| `core/src/test/resources/sql-tests/inputs/view-schema-binding-config.sql` | `set-config-key.sql` |
 | `core/src/test/resources/sql-tests/inputs/view-schema-binding.sql` | `alter-view-schema.sql`, `view-schema-binding.sql` |
 | `core/src/test/resources/sql-tests/inputs/view-schema-compensation.sql` | `view-schema-compensation.sql` |
 | `core/src/test/resources/sql-tests/inputs/view-schema-evolution.sql` | `view-schema-type-evolution.sql` |
@@ -160,7 +162,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-624 files, 141 upstream sources.
+634 files, 143 upstream sources.
 
 ## Exclusions
 

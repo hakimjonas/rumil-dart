@@ -632,11 +632,11 @@
         "total": 281,
         "sparkAccepted": 273,
         "sparkRejected": 8,
-        "trueAccept": 0,
+        "trueAccept": 273,
         "trueReject": 8,
         "falseAccept": 0,
-        "falseReject": 273,
-        "parity": 0.028469750889679714
+        "falseReject": 0,
+        "parity": 1.0
       },
       "describe": {
         "total": 173,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 15681,
+      "trueAccept": 15954,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 591,
-      "parity": 0.9642684401451028
+      "falseReject": 318,
+      "parity": 0.9807738814993954
     },
     "composition": {
       "accepted": {
@@ -683,22 +683,6 @@
     },
     "falseAccepts": [],
     "falseRejects": [
-      {
-        "file": "array.sql",
-        "index": 58,
-        "class": "set",
-        "statement": "\n\nset spark.sql.legacy.negativeIndexInArrayInsert=true",
-        "spark": "spark.sql.legacy.negativeIndexInArrayInsert\ttrue",
-        "ours": "reject"
-      },
-      {
-        "file": "array.sql",
-        "index": 61,
-        "class": "set",
-        "statement": "\nset spark.sql.legacy.negativeIndexInArrayInsert=false",
-        "spark": "spark.sql.legacy.negativeIndexInArrayInsert\tfalse",
-        "ours": "reject"
-      },
       {
         "file": "charvarchar.sql",
         "index": 45,
@@ -725,14 +709,6 @@
       },
       {
         "file": "columnresolution-negative.sql",
-        "index": 6,
-        "class": "set",
-        "statement": "\n\n-- Negative tests: column resolution scenarios with ambiguous cases in join queries\nSET spark.sql.crossJoin.enabled = true",
-        "spark": "spark.sql.crossJoin.enabled\ttrue",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
         "index": 7,
         "class": "other",
         "statement": "\nUSE mydb1",
@@ -745,14 +721,6 @@
         "class": "other",
         "statement": "\nUSE mydb2",
         "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution-negative.sql",
-        "index": 19,
-        "class": "set",
-        "statement": "\nSET spark.sql.crossJoin.enabled = false",
-        "spark": "spark.sql.crossJoin.enabled\tfalse",
         "ours": "reject"
       },
       {
@@ -777,38 +745,6 @@
         "class": "other",
         "statement": "\n\n-- Negative tests: view cannot resolve column after incompatible schema change\nUSE mydb1",
         "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution.sql",
-        "index": 33,
-        "class": "set",
-        "statement": "\n\n-- Scenario: column resolution scenarios in join queries\nSET spark.sql.crossJoin.enabled = true",
-        "spark": "spark.sql.crossJoin.enabled\ttrue",
-        "ours": "reject"
-      },
-      {
-        "file": "columnresolution.sql",
-        "index": 38,
-        "class": "set",
-        "statement": "\nSET spark.sql.crossJoin.enabled = false",
-        "spark": "spark.sql.crossJoin.enabled\tfalse",
-        "ours": "reject"
-      },
-      {
-        "file": "count.sql",
-        "index": 13,
-        "class": "set",
-        "statement": "\n\n-- legacy behavior: allow calling function count without parameters\nset spark.sql.legacy.allowParameterlessCount=true",
-        "spark": "spark.sql.legacy.allowParameterlessCount\ttrue",
-        "ours": "reject"
-      },
-      {
-        "file": "count.sql",
-        "index": 15,
-        "class": "set",
-        "statement": "\n\n-- count without expressions\nset spark.sql.legacy.allowParameterlessCount=false",
-        "spark": "spark.sql.legacy.allowParameterlessCount\tfalse",
         "ours": "reject"
       },
       {
@@ -922,10 +858,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 146,
+        "tested": 150,
         "implemented": 2,
-        "partial": 21,
-        "missing": 115,
+        "partial": 22,
+        "missing": 110,
         "out-of-scope": 1
       },
       "byClass": {
@@ -952,10 +888,10 @@
         },
         "dml": {
           "rules": 164,
-          "tested": 109,
+          "tested": 111,
           "implemented": 1,
           "partial": 15,
-          "missing": 39
+          "missing": 37
         },
         "set": {
           "rules": 146,
@@ -973,10 +909,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 138,
+          "tested": 142,
           "implemented": 2,
-          "partial": 21,
-          "missing": 89
+          "partial": 22,
+          "missing": 84
         }
       }
     },
@@ -985,8 +921,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 347,
-        "implemented": 132,
+        "tested": 351,
+        "implemented": 128,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0
