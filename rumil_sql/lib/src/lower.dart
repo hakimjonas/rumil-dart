@@ -107,6 +107,7 @@ SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
   for (final child in childrenOf(ddl)) {
     final kind = syntaxKindOf(child);
     if (kind == SqlSyn.createTable ||
+        kind == SqlSyn.createTableLike ||
         kind == SqlSyn.createView ||
         kind == SqlSyn.createTempView ||
         kind == SqlSyn.createSchema ||
@@ -126,6 +127,8 @@ SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
   switch (syntaxKindOf(node)) {
     case SqlSyn.createTable:
       return _lowerCreateTable(node, dialect);
+    case SqlSyn.createTableLike:
+      return _lowerCreateTableLike(node, dialect);
     case SqlSyn.createView:
       return _lowerCreateView(node, dialect);
     case SqlSyn.createTempView:
@@ -150,14 +153,20 @@ SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
 SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
-  final name = nameNode == null ? null : _lowerName(nameNode);
+  final liteNode = firstOfKind(children, SqlSyn.identifierLiteName);
+  final name =
+      nameNode != null
+          ? _lowerName(nameNode)
+          : liteNode != null
+          ? _lowerIdentifierLiteNameNode(liteNode, dialect)
+          : null;
   if (name == null) return null;
   final columnsNode = firstOfKind(children, SqlSyn.colTypeList);
   final columns = <SqlColumnDefinition>[];
   if (columnsNode != null) {
     for (final child in childrenOf(columnsNode)) {
       if (syntaxKindOf(child) != SqlSyn.colType) continue;
-      final column = _lowerTableColumn(child);
+      final column = _lowerTableColumn(child, dialect);
       if (column == null) return null;
       columns.add(column);
     }
@@ -174,6 +183,10 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
       commentNode == null
           ? null
           : firstTextOfKind(childrenOf(commentNode), SqlTok.string);
+  final collationNode = firstOfKind(children, SqlSyn.collationSpec);
+  final collation =
+      collationNode == null ? null : _lowerCollationName(collationNode);
+  if (collationNode != null && collation == null) return null;
   final locationNode = firstOfKind(children, SqlSyn.locationSpec);
   final locationRaw =
       locationNode == null
@@ -211,12 +224,57 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
     provider: provider,
     comment: commentRaw == null ? null : decodeStringLiteral(commentRaw),
     location: locationRaw == null ? null : decodeStringLiteral(locationRaw),
+    collation: collation,
     properties:
         propertiesNode == null ? const [] : _lowerProperties(propertiesNode),
     options: optionsList == null ? const [] : _lowerProperties(optionsList),
     partitionBy: partitionBy,
     bucketSpec: bucketSpec,
     query: query,
+  );
+}
+
+SqlCreateTableLike? _lowerCreateTableLike(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final names = <SqlName>[];
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == SqlSyn.qualifiedName) {
+      final name = _lowerName(child);
+      if (name == null) return null;
+      names.add(name);
+    } else if (kind == SqlSyn.identifierLiteName) {
+      final name = _lowerIdentifierLiteNameNode(child, dialect);
+      if (name == null) return null;
+      names.add(name);
+    }
+  }
+  if (names.length < 2) return null;
+  final providerNode = firstOfKind(children, SqlSyn.tableProvider);
+  final providerNameNode =
+      providerNode == null
+          ? null
+          : firstOfKind(childrenOf(providerNode), SqlSyn.qualifiedName);
+  final provider =
+      providerNameNode == null ? null : _lowerName(providerNameNode);
+  final locationNode = firstOfKind(children, SqlSyn.locationSpec);
+  final locationRaw =
+      locationNode == null
+          ? null
+          : firstTextOfKind(childrenOf(locationNode), SqlTok.string);
+  final tblNode = firstOfKind(children, SqlSyn.tblProperties);
+  final propertiesList =
+      tblNode == null
+          ? null
+          : firstOfKind(childrenOf(tblNode), SqlSyn.propertyList);
+  return SqlCreateTableLike(
+    names[0],
+    names[1],
+    ifNotExists: hasKeyword(children, 'if'),
+    provider: provider,
+    location: locationRaw == null ? null : decodeStringLiteral(locationRaw),
+    properties:
+        propertiesList == null ? const [] : _lowerProperties(propertiesList),
   );
 }
 
@@ -229,7 +287,7 @@ SqlCreateTempView? _lowerCreateTempView(SqlGreen node, SqlDialect dialect) {
   if (columnsNode != null) {
     for (final child in childrenOf(columnsNode)) {
       if (syntaxKindOf(child) != SqlSyn.colType) continue;
-      final column = _lowerTableColumn(child);
+      final column = _lowerTableColumn(child, dialect);
       if (column == null) return null;
       columns.add(column);
     }
@@ -427,7 +485,7 @@ SqlFunctionReturn? _lowerFunctionReturns(SqlGreen node, SqlDialect dialect) {
     if (columnsNode != null) {
       for (final child in childrenOf(columnsNode)) {
         if (syntaxKindOf(child) != SqlSyn.colType) continue;
-        final column = _lowerTableColumn(child);
+        final column = _lowerTableColumn(child, dialect);
         if (column == null) return null;
         columns.add(column);
       }
@@ -1099,14 +1157,21 @@ SqlSchemaMode? _lowerSchemaMode(SqlGreen node) {
   return null;
 }
 
-SqlColumnDefinition? _lowerTableColumn(SqlGreen node) {
+SqlColumnDefinition? _lowerTableColumn(SqlGreen node, [SqlDialect? dialect]) {
   final column = _lowerTransformColumn(node);
   if (column == null) return null;
+  final defaultNode = firstOfKind(childrenOf(node), SqlSyn.columnDefault);
+  final defaultExpression =
+      defaultNode == null || dialect == null
+          ? null
+          : _lowerFirstExpression(childrenOf(defaultNode), dialect);
+  if (defaultNode != null && defaultExpression == null) return null;
   return SqlColumnDefinition(
     column.name,
     column.type,
     notNull: column.notNull,
     comment: column.comment,
+    defaultExpression: defaultExpression,
   );
 }
 

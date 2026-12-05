@@ -2953,6 +2953,9 @@ final class SqlCreateTable extends SqlDdl {
   /// The decoded `LOCATION`, or null.
   final String? location;
 
+  /// The decoded table `DEFAULT COLLATION` name, or null.
+  final String? collation;
+
   /// The `TBLPROPERTIES`, in source order.
   final List<SqlSerdeProperty> properties;
 
@@ -2976,6 +2979,7 @@ final class SqlCreateTable extends SqlDdl {
     this.provider,
     this.comment,
     this.location,
+    this.collation,
     this.properties = const [],
     this.options = const [],
     this.partitionBy = const [],
@@ -2989,7 +2993,49 @@ final class SqlCreateTable extends SqlDdl {
       'provider: ${provider?.joined}, comment: $comment, '
       'location: $location, properties: $properties, options: $options, '
       'partitionBy: $partitionBy, bucketSpec: $bucketSpec, query: $query, '
-      'ifNotExists: $ifNotExists)';
+      'ifNotExists: $ifNotExists'
+      '${collation == null ? '' : ', collation: $collation'})';
+}
+
+/// `CREATE TABLE [IF NOT EXISTS] name LIKE source [USING provider]`
+/// `[LOCATION '...'] [TBLPROPERTIES (...)]`.
+///
+/// The `LIKE` form. The row-format and file-format clauses are outside the
+/// subset.
+final class SqlCreateTableLike extends SqlDdl {
+  /// The decoded target table name.
+  final SqlName name;
+
+  /// Whether `IF NOT EXISTS` was written.
+  final bool ifNotExists;
+
+  /// The decoded source table name.
+  final SqlName source;
+
+  /// The `USING` provider, or null.
+  final SqlName? provider;
+
+  /// The decoded `LOCATION`, or null.
+  final String? location;
+
+  /// The `TBLPROPERTIES`, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Creates a `CREATE TABLE ... LIKE` statement.
+  const SqlCreateTableLike(
+    this.name,
+    this.source, {
+    this.ifNotExists = false,
+    this.provider,
+    this.location,
+    this.properties = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlCreateTableLike(${name.joined}, like: ${source.joined}, '
+      'ifNotExists: $ifNotExists, provider: ${provider?.joined}, '
+      'location: $location, properties: $properties)';
 }
 
 /// One `PARTITIONED BY` field.
@@ -3084,18 +3130,23 @@ final class SqlColumnDefinition {
   /// The decoded `COMMENT`, or null.
   final String? comment;
 
+  /// The `DEFAULT expression`, or null.
+  final SqlExpression? defaultExpression;
+
   /// Creates a table column.
   const SqlColumnDefinition(
     this.name,
     this.type, {
     this.notNull = false,
     this.comment,
+    this.defaultExpression,
   });
 
   @override
   String toString() =>
       'SqlColumnDefinition($name, $type, notNull: $notNull, '
-      'comment: $comment)';
+      'comment: $comment'
+      '${defaultExpression == null ? '' : ', default: $defaultExpression'})';
 }
 
 /// The `WITH SCHEMA` mode of a view.

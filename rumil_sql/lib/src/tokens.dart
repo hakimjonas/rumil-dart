@@ -159,6 +159,9 @@ enum SqlSyn {
   /// `CREATE TABLE ...`.
   createTable,
 
+  /// `CREATE TABLE name LIKE source ...`.
+  createTableLike,
+
   /// `CREATE [OR REPLACE] [GLOBAL] [TEMPORARY] VIEW ...`.
   createView,
 
@@ -248,6 +251,9 @@ enum SqlSyn {
 
   /// A `DEFAULT expression` descriptor on an added column.
   alterColumnDefault,
+
+  /// A `DEFAULT expression` on a table column.
+  columnDefault,
 
   /// `DROP COLUMN|COLUMNS ...` on an ALTER TABLE.
   alterDropColumns,

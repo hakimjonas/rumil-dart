@@ -612,11 +612,11 @@
         "total": 2075,
         "sparkAccepted": 2055,
         "sparkRejected": 20,
-        "trueAccept": 2041,
+        "trueAccept": 2052,
         "trueReject": 20,
         "falseAccept": 0,
-        "falseReject": 14,
-        "parity": 0.9932530120481927
+        "falseReject": 3,
+        "parity": 0.9985542168674699
       },
       "dml": {
         "total": 869,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 14486,
+      "trueAccept": 14497,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 1786,
-      "parity": 0.8920193470374849
+      "falseReject": 1775,
+      "parity": 0.8926844014510278
     },
     "composition": {
       "accepted": {
@@ -777,14 +777,6 @@
         "class": "describe",
         "statement": "\nshow create table char_tbl2",
         "spark": "CREATE TABLE spark_catalog.default.char_tbl2 (",
-        "ours": "reject"
-      },
-      {
-        "file": "charvarchar.sql",
-        "index": 8,
-        "class": "ddl",
-        "statement": "\n\ncreate table char_tbl3 like char_tbl",
-        "spark": "",
         "ours": "reject"
       },
       {
@@ -972,22 +964,6 @@
         "ours": "reject"
       },
       {
-        "file": "describe.sql",
-        "index": 48,
-        "class": "ddl",
-        "statement": "\n\n-- Show column default values\nCREATE TABLE d (a STRING DEFAULT 'default-value', b INT DEFAULT 42) USING parquet COMMENT 'table_comment'",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "describe.sql",
-        "index": 53,
-        "class": "ddl",
-        "statement": "\n\n-- Show column default values with newlines in the string\nCREATE TABLE e (a STRING DEFAULT CONCAT('a\\n b\\n ', 'c\\n d'), b INT DEFAULT 42) USING parquet COMMENT 'table_comment'",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
         "file": "identifier-clause.sql",
         "index": 1,
         "class": "select",
@@ -997,34 +973,18 @@
       },
       {
         "file": "identifier-clause.sql",
-        "index": 29,
+        "index": 107,
         "class": "ddl",
-        "statement": "\nCREATE TABLE IDENTIFIER('ta' || 'b')(c1 INT) USING CSV",
+        "statement": "\n\n-- SPARK-48273: Aggregation operation in statements using identifier clause for table name\ncreate temporary view identifier('v1') as (select my_col from (values (1), (2), (1) as (my_col)) group by 1…",
         "spark": "",
         "ours": "reject"
       },
       {
         "file": "identifier-clause.sql",
-        "index": 31,
+        "index": 109,
         "class": "ddl",
-        "statement": "\nCREATE TABLE IDENTIFIER('identifier_clauses.' || 'tab')(c1 INT) USING CSV",
+        "statement": "\ncreate table identifier('t2') using csv as (select my_col from (values (1), (2), (1) as (my_col)) group by 1)",
         "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 78,
-        "class": "ddl",
-        "statement": "\nCREATE TABLE IDENTIFIER(var)(c1 INT) USING CSV",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 96,
-        "class": "ddl",
-        "statement": "\n\nCREATE TABLE IDENTIFIER(1)(c1 INT) USING csv",
-        "spark": "org.apache.spark.sql.AnalysisException",
         "ours": "reject"
       }
     ],

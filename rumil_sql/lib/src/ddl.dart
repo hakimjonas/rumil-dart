@@ -24,7 +24,8 @@ final class SqlDdlGrammar {
   /// Both forms share the query and type parsers of [grammar].
   late final SqlGreenParser statement = sqlNode(SqlSyn.ddl, [
     singlePart(
-      createTable |
+      createTableLike |
+          createTable |
           createView |
           createTempView |
           createSchema |
@@ -35,16 +36,17 @@ final class SqlDdlGrammar {
   ]);
 
   /// `CREATE TABLE [IF NOT EXISTS] name [(columns)] [USING provider]
-  /// [COMMENT '...'] [LOCATION '...'] [TBLPROPERTIES (...)] [AS query]`.
+  /// [COMMENT '...'] [DEFAULT COLLATION name] [LOCATION '...']
+  /// [TBLPROPERTIES (...)] [AS query]`.
   late final SqlGreenParser createTable = sqlNode(SqlSyn.createTable, [
     singlePart(_keyword('create')),
     singlePart(_keyword('table')),
     optionalListPart(_ifNotExists),
-    singlePart(expressions.qualifiedNameParser),
+    singlePart(_objectName),
     optionalListPart(
       greenSeq([
         singlePart(symbolToken('(')),
-        singlePart(expressions.tableColumnListParser),
+        singlePart(_tableColumnList),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]),
     ),
@@ -62,6 +64,7 @@ final class SqlDdlGrammar {
     optionalListPart(singlePart(partitionBy)),
     optionalListPart(singlePart(bucketSpec)),
     optionalPart(commentSpec),
+    optionalPart(collationSpec),
     optionalPart(locationSpec),
     optionalListPart(
       greenSeq([
@@ -72,6 +75,58 @@ final class SqlDdlGrammar {
     optionalListPart(
       greenSeq([optionalPart(_keyword('as')), singlePart(grammar.query)]),
     ),
+  ]);
+
+  /// One `CREATE TABLE` column: `name type option*`.
+  ///
+  /// The trivia before the type is consumed here so the type validator sees
+  /// the type text without a leading comment.
+  late final SqlGreenParser _tableColumn = sqlNode(SqlSyn.colType, [
+    singlePart(expressions.identifierNameParser),
+    optionalListPart(triviaRun),
+    singlePart(expressions.typeNameParser),
+    manyParts(_tableColumnOption),
+  ]);
+
+  late final SqlGreenListParser _tableColumnOption =
+      greenSeq([singlePart(_keyword('not')), singlePart(_keyword('null'))]) |
+      greenSeq([singlePart(columnDefault)]) |
+      greenSeq([singlePart(commentSpec)]);
+
+  /// `DEFAULT expression` on a table column.
+  late final SqlGreenParser columnDefault = sqlNode(SqlSyn.columnDefault, [
+    singlePart(_keyword('default')),
+    singlePart(expressions.expression),
+  ]);
+
+  late final SqlGreenParser _tableColumnList = sqlNode(SqlSyn.colTypeList, [
+    singlePart(_tableColumn),
+    manyParts(pairParts(symbolToken(','), _tableColumn)),
+  ]);
+
+  /// `CREATE TABLE [IF NOT EXISTS] name LIKE source [USING provider]`
+  /// `[LOCATION '...'] [TBLPROPERTIES (...)]`.
+  late final SqlGreenParser createTableLike = sqlNode(SqlSyn.createTableLike, [
+    singlePart(_keyword('create')),
+    singlePart(_keyword('table')),
+    optionalListPart(_ifNotExists),
+    singlePart(_objectName),
+    singlePart(_keyword('like')),
+    singlePart(_objectName),
+    manyParts(singlePart(_likeClause)),
+  ]);
+
+  late final SqlGreenParser _likeClause =
+      _tableProvider |
+      locationSpec |
+      sqlNode(SqlSyn.tblProperties, [
+        singlePart(_keyword('tblproperties')),
+        singlePart(grammar.propertyListParser),
+      ]);
+
+  late final SqlGreenParser _tableProvider = sqlNode(SqlSyn.tableProvider, [
+    singlePart(_keyword('using')),
+    singlePart(expressions.qualifiedNameParser),
   ]);
 
   /// `CREATE [OR REPLACE] [GLOBAL TEMPORARY] VIEW [IF NOT EXISTS] name
@@ -179,12 +234,7 @@ final class SqlDdlGrammar {
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]),
     ),
-    singlePart(
-      sqlNode(SqlSyn.tableProvider, [
-        singlePart(_keyword('using')),
-        singlePart(expressions.qualifiedNameParser),
-      ]),
-    ),
+    singlePart(_tableProvider),
     optionalListPart(singlePart(_optionsClause)),
   ]);
 

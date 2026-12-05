@@ -24,7 +24,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/bitwise.sql` | `bitwise-group-by.sql`, `bitwise-having.sql`, `bitwise-window.sql`, `shift-and-precedence.sql`, `shift-left-associative.sql`, `shift-left.sql`, `shift-precedence-additive.sql`, `shift-right-array.sql`, `shift-right-map.sql`, `shift-right-unsigned-array.sql`, `shift-right-unsigned.sql`, `shift-right.sql` |
 | `core/src/test/resources/sql-tests/inputs/cast.sql` | `cast-date.sql`, `cast-interval.sql`, `cast-string-int.sql`, `cast-timestamp.sql`, `subscript-cast.sql` |
 | `core/src/test/resources/sql-tests/inputs/change-column.sql` | `alter-table-change-column.sql`, `alter-table-rename-column.sql`, `ddl-create-table-using.sql`, `ddl-create-view-columns.sql`, `drop-view-dotted.sql`, `view-global-temp.sql` |
-| `core/src/test/resources/sql-tests/inputs/charvarchar.sql` | `alter-table-add-columns.sql`, `alter-table-rename-partition.sql`, `alter-table-set-location.sql`, `alter-table-set-serdeproperties.sql`, `alter-view-set-tblproperties.sql`, `alter-view-unset-tblproperties.sql`, `ddl-create-table-as-select.sql`, `ddl-partitioned-typed-columns.sql` |
+| `core/src/test/resources/sql-tests/inputs/charvarchar.sql` | `alter-table-add-columns.sql`, `alter-table-rename-partition.sql`, `alter-table-set-location.sql`, `alter-table-set-serdeproperties.sql`, `alter-view-set-tblproperties.sql`, `alter-view-unset-tblproperties.sql`, `ddl-create-table-as-select.sql`, `ddl-create-table-like.sql`, `ddl-partitioned-typed-columns.sql` |
 | `core/src/test/resources/sql-tests/inputs/collations-basic.sql` | `collate-expression.sql`, `collate-type.sql`, `drop-table-if-exists.sql` |
 | `core/src/test/resources/sql-tests/inputs/columnresolution-negative.sql` | `ddl-create-database.sql`, `join-multiple.sql`, `view-temp.sql` |
 | `core/src/test/resources/sql-tests/inputs/columnresolution.sql` | `drop-database-cascade.sql` |
@@ -40,7 +40,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/describe-part-after-analyze.sql` | `drop-table-basic.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-query.sql` | `ddl-create-table-column-comment.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-table-after-alter-table.sql` | `alter-table-unset-tblproperties.sql` |
-| `core/src/test/resources/sql-tests/inputs/describe.sql` | `alter-schema-set-collation.sql`, `alter-table-add-partition.sql`, `alter-table-set-tblproperties.sql`, `ddl-create-schema-default-collation.sql`, `ddl-partitioned-as-select.sql`, `ddl-storage-combined.sql`, `ddl-temp-view-datasource-options.sql` |
+| `core/src/test/resources/sql-tests/inputs/describe.sql` | `alter-schema-set-collation.sql`, `alter-table-add-partition.sql`, `alter-table-set-tblproperties.sql`, `ddl-create-schema-default-collation.sql`, `ddl-create-table-column-default.sql`, `ddl-partitioned-as-select.sql`, `ddl-storage-combined.sql`, `ddl-temp-view-datasource-options.sql` |
 | `core/src/test/resources/sql-tests/inputs/double-quoted-identifiers.sql` | `ddl-create-view-column-comment.sql` |
 | `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
 | `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
@@ -58,7 +58,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/having-and-order-by-recursive-type-name-resolution.sql` | `dereference-subscript.sql`, `subscript-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `complex-array-function.sql`, `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql`, `row-constructor-lambda.sql` |
-| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `alter-schema-set-location.sql`, `alter-schema-set-properties.sql`, `alter-table-alter-column.sql`, `alter-table-drop-column.sql`, `ddl-create-schema.sql`, `ddl-create-schema-identifier-name.sql`, `ddl-create-schema-if-not-exists.sql`, `drop-function-temporary.sql`, `drop-table-identifier.sql`, `function-table.sql`, `identifier-lite-alias.sql`, `identifier-lite-table-function.sql`, `identifier-qualified-bare.sql`, `identifier-qualified-literal.sql`, `inline-table-identifier-alias.sql`, `inline-table-identifier-function-backtick.sql`, `inline-table-identifier-function.sql`, `inline-table-identifier-int.sql`, `inline-table-identifier-multipart.sql`, `inline-table-identifier-using.sql`, `lateral-view-identifier-outer.sql`, `lateral-view-identifier.sql`, `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `view-identifier-name.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
+| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `alter-schema-set-location.sql`, `alter-schema-set-properties.sql`, `alter-table-alter-column.sql`, `alter-table-drop-column.sql`, `ddl-create-schema.sql`, `ddl-create-schema-identifier-name.sql`, `ddl-create-schema-if-not-exists.sql`, `ddl-create-table-identifier-name.sql`, `drop-function-temporary.sql`, `drop-table-identifier.sql`, `function-table.sql`, `identifier-lite-alias.sql`, `identifier-lite-table-function.sql`, `identifier-qualified-bare.sql`, `identifier-qualified-literal.sql`, `inline-table-identifier-alias.sql`, `inline-table-identifier-function-backtick.sql`, `inline-table-identifier-function.sql`, `inline-table-identifier-int.sql`, `inline-table-identifier-multipart.sql`, `inline-table-identifier-using.sql`, `lateral-view-identifier-outer.sql`, `lateral-view-identifier.sql`, `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `view-identifier-name.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-all.sql` | `ilike-all.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-any.sql` | `ilike-any.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike.sql` | `ilike-escape.sql`, `ilike-plain.sql` |
@@ -94,7 +94,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/boolean.sql` | `predicate-is-not-false.sql`, `predicate-is-true.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/case.sql` | `simple-case-divide.sql`, `simple-case-nested.sql`, `simple-case-string.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/create_view.sql` | `alter-table-add-column.sql`, `alter-table-rename.sql`, `ddl-create-view-or-replace.sql`, `drop-schema-cascade.sql` |
-| `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `groupingsets-empty.sql`, `predicate-having-distinct.sql`, `simple-case-grouping.sql` |
+| `core/src/test/resources/sql-tests/inputs/postgreSQL/groupingsets.sql` | `ddl-create-table-block-comment.sql`, `groupingsets-empty.sql`, `predicate-having-distinct.sql`, `simple-case-grouping.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/join.sql` | `ddl-temp-view-datasource-columns.sql`, `ddl-temp-view-datasource-or-replace.sql`, `parenthesized-join-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/select_distinct.sql` | `predicate-is-distinct.sql` |
 | `core/src/test/resources/sql-tests/inputs/postgreSQL/strings.sql` | `adjacent-strings-comment.sql`, `adjacent-strings-continuation.sql`, `overlay-basic.sql`, `overlay-for-four.sql`, `overlay-for-zero.sql`, `overlay-yabadoo.sql`, `position-4.sql`, `position-5.sql`, `substring-from-for.sql`, `substring-from.sql`, `trim-binary.sql`, `trim-both-x.sql`, `trim-both.sql`, `trim-leading.sql`, `trim-trailing.sql` |
@@ -103,7 +103,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/qualify.sql` | `qualify-count.sql`, `qualify-group-alias.sql`, `qualify-group-having.sql`, `qualify-rank-alias.sql`, `qualify-rank-window.sql`, `qualify-simple.sql`, `qualify-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/predicate-functions.sql` | `cast-colon-on-null.sql`, `predicate-bang.sql` |
 | `core/src/test/resources/sql-tests/inputs/selectExcept.sql` | `in-wildcard-select.sql`, `in-wildcard-where.sql`, `parenthesized-star.sql`, `star-except-qualified.sql`, `star-except.sql` |
-| `core/src/test/resources/sql-tests/inputs/show-create-table.sql` | `ddl-bucketed.sql`, `ddl-create-table-location.sql`, `ddl-create-table-tblproperties.sql`, `ddl-options.sql`, `view-default-collation.sql` |
+| `core/src/test/resources/sql-tests/inputs/show-create-table.sql` | `ddl-bucketed.sql`, `ddl-create-table-default-collation.sql`, `ddl-create-table-location.sql`, `ddl-create-table-tblproperties.sql`, `ddl-options.sql`, `view-default-collation.sql` |
 | `core/src/test/resources/sql-tests/inputs/show-tables.sql` | `ddl-partitioned-basic.sql`, `ddl-temp-view-datasource-column.sql` |
 | `core/src/test/resources/sql-tests/inputs/show-tblproperties.sql` | `view-tblproperties.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-compatibility-functions.sql` | `lowercase-suffix-ifnull.sql`, `lowercase-suffix-nullif.sql`, `lowercase-suffix-nvl.sql`, `lowercase-suffix-nvl2.sql` |
@@ -155,7 +155,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-600 files, 136 upstream sources.
+605 files, 136 upstream sources.
 
 ## Exclusions
 
