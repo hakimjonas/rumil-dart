@@ -232,6 +232,12 @@ enum SqlSyn {
   /// The `LIKE? 'pattern'` of a SHOW statement.
   showPattern,
 
+  /// A `DECLARE` variable statement.
+  declare,
+
+  /// The `(DEFAULT | =) expression` initializer of a [declare].
+  declareDefault,
+
   /// A `SET` statement.
   setStatement,
 

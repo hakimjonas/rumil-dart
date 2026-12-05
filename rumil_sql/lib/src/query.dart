@@ -32,6 +32,7 @@ import 'package:rumil/rumil.dart';
 
 import 'ast.dart';
 import 'ddl.dart';
+import 'declare.dart';
 import 'dml.dart';
 import 'expression.dart';
 import 'lexer.dart';
@@ -70,6 +71,9 @@ final class SqlGrammar {
   /// The `SET` statement subset.
   late final SqlSetGrammar set = SqlSetGrammar(this);
 
+  /// The `DECLARE` variable subset.
+  late final SqlDeclareGrammar declare = SqlDeclareGrammar(this);
+
   /// One statement and the trailing input, if any.
   late final SqlGreenParser document = sqlNode(SqlSyn.document, [
     singlePart(
@@ -77,7 +81,8 @@ final class SqlGrammar {
           dml.statement |
           query |
           metadata.statement |
-          set.statement,
+          set.statement |
+          declare.statement,
     ),
     optionalPart(symbolToken(';')),
     singlePart(

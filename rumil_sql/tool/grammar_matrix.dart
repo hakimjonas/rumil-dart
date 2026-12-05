@@ -106,7 +106,7 @@ final class LexerRule {
 /// Curated parser coverage from the audit of `lib/src`.
 const Map<String, int> _implementedAlternatives = {
   'singleStatement': 1,
-  'statement': 26,
+  'statement': 27,
   'resource': 1,
   'defaultExpression': 1,
   'colDefinitionList': 1,
@@ -152,6 +152,7 @@ const Map<String, int> _implementedAlternatives = {
   'partitionSpecLocation': 1,
   'partitionVal': 2,
   'variable': 2,
+  'variableDefaultExpression': 1,
   'identifierReference': 2,
   'queryTerm': 5,
   'queryPrimary': 5,
@@ -337,6 +338,7 @@ const Map<String, List<String>> _testKeywords = {
   'partitionSpecLocation': ['PARTITION'],
   'partitionVal': ['PARTITION'],
   'variable': ['VARIABLE', 'VAR'],
+  'variableDefaultExpression': ['DECLARE'],
   'identifierReference': ['IDENTIFIER('],
   'queryTerm': ['SELECT'],
   'queryPrimary': ['SELECT', 'VALUES'],

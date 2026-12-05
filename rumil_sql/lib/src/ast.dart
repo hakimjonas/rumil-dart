@@ -3506,7 +3506,44 @@ final class SqlSetPathElement {
   String toString() => 'SqlSetPathElement(${special ?? schema?.joined})';
 }
 
-/// A parsed metadata statement: a `DESCRIBE`/`DESC`, `SHOW`, or `SET`.
+/// A `DECLARE` variable statement.
+///
+/// `DECLARE [OR REPLACE] [VARIABLE | VAR] name [, name ...] [dataType]`
+/// `[(DEFAULT | =) expression]`. The grammar requires a type or an
+/// initializer; `DECLARE name` alone rejects.
+final class SqlDeclare extends SqlMetadata {
+  /// Whether `OR REPLACE` was written.
+  final bool orReplace;
+
+  /// Whether `VARIABLE` or `VAR` was written.
+  final bool variable;
+
+  /// The declared names, in source order.
+  final List<SqlName> names;
+
+  /// The declared type, or null when only an initializer was written.
+  final SqlType? type;
+
+  /// The initializer expression, or null when only a type was written.
+  final SqlExpression? initializer;
+
+  /// Creates a `DECLARE` statement.
+  const SqlDeclare({
+    required this.names,
+    this.orReplace = false,
+    this.variable = false,
+    this.type,
+    this.initializer,
+  });
+
+  @override
+  String toString() =>
+      'SqlDeclare(orReplace: $orReplace, variable: $variable, '
+      'names: $names, type: $type, initializer: $initializer)';
+}
+
+/// A parsed metadata statement: a `DESCRIBE`/`DESC`, `SHOW`, `SET`, or
+/// `DECLARE`.
 sealed class SqlMetadata {
   /// Allows subclass construction.
   const SqlMetadata();

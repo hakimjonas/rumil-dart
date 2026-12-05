@@ -155,7 +155,42 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   }
   final set = firstOfKind(childrenOf(document), SqlSyn.setStatement);
   if (set != null) return _lowerSet(set, dialect);
+  final declare = firstOfKind(childrenOf(document), SqlSyn.declare);
+  if (declare != null) return _lowerDeclare(declare, dialect);
   return null;
+}
+
+SqlDeclare? _lowerDeclare(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final names = <SqlName>[];
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind != SqlSyn.qualifiedName && kind != SqlSyn.identifierLiteName) {
+      continue;
+    }
+    final name = _lowerAlterObjectName(<SqlGreen>[child], dialect);
+    if (name == null) return null;
+    names.add(name);
+  }
+  if (names.isEmpty) return null;
+  final typeNode = firstOfKind(children, SqlSyn.typeName);
+  final type = typeNode == null ? null : _lowerType(typeNode);
+  if (typeNode != null && type == null) return null;
+  final defaultNode = firstOfKind(children, SqlSyn.declareDefault);
+  SqlExpression? initializer;
+  if (defaultNode != null) {
+    final defaultChildren = childrenOf(defaultNode);
+    if (defaultChildren.isEmpty) return null;
+    initializer = lowerExpression(defaultChildren.last, dialect);
+    if (initializer == null) return null;
+  }
+  return SqlDeclare(
+    orReplace: hasKeyword(children, 'or') && hasKeyword(children, 'replace'),
+    variable: hasKeyword(children, 'variable') || hasKeyword(children, 'var'),
+    names: names,
+    type: type,
+    initializer: initializer,
+  );
 }
 
 SqlSet? _lowerSet(SqlGreen node, SqlDialect dialect) {
