@@ -3394,6 +3394,156 @@ final class SqlInsert extends SqlDml {
       'ctes: $ctes, ctesRecursive: $ctesRecursive, query: $query)';
 }
 
+/// A parsed metadata statement: a `DESCRIBE`/`DESC` or `SHOW`.
+sealed class SqlMetadata {
+  /// Allows subclass construction.
+  const SqlMetadata();
+}
+
+/// The written command of a [SqlDescribe].
+enum SqlDescribeCommand {
+  /// `DESCRIBE`.
+  describe,
+
+  /// `DESC`.
+  desc,
+}
+
+/// What a [SqlDescribe] describes.
+enum SqlDescribeKind {
+  /// A table name, with an optional partition spec and column name.
+  relation,
+
+  /// A query.
+  query,
+
+  /// A function name.
+  function,
+}
+
+/// A `DESCRIBE` or `DESC` statement.
+final class SqlDescribe extends SqlMetadata {
+  /// The written command.
+  final SqlDescribeCommand command;
+
+  /// What the statement describes.
+  final SqlDescribeKind kind;
+
+  /// Whether the `TABLE` keyword was written.
+  final bool table;
+
+  /// Whether `EXTENDED` was written.
+  final bool extended;
+
+  /// Whether `FORMATTED` was written.
+  final bool formatted;
+
+  /// The relation or function name, or null for a query describe or a
+  /// function named by a literal or operator.
+  final SqlName? name;
+
+  /// The function name when it is a string literal or an operator, or null.
+  final String? functionName;
+
+  /// The described query, or null for a relation or function describe.
+  final SqlQuery? query;
+
+  /// The `PARTITION (...)` specification, or null.
+  final SqlPartitionSpec? partition;
+
+  /// The optional column name after a relation name, or null.
+  final SqlName? column;
+
+  /// Whether `AS JSON` was written.
+  final bool asJson;
+
+  /// Creates a describe statement.
+  const SqlDescribe({
+    required this.command,
+    required this.kind,
+    this.table = false,
+    this.extended = false,
+    this.formatted = false,
+    this.name,
+    this.functionName,
+    this.query,
+    this.partition,
+    this.column,
+    this.asJson = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlDescribe(${command.name}, ${kind.name}, '
+      'table: $table, extended: $extended, formatted: $formatted, '
+      'name: ${name?.joined}, functionName: $functionName, '
+      'query: $query, partition: $partition, column: ${column?.joined}, '
+      'asJson: $asJson)';
+}
+
+/// What a [SqlShow] lists.
+enum SqlShowKind {
+  /// `SHOW TABLES`.
+  tables,
+
+  /// `SHOW COLUMNS`.
+  columns,
+
+  /// `SHOW CREATE TABLE`.
+  createTable,
+
+  /// `SHOW VIEWS`.
+  views,
+
+  /// `SHOW TABLE EXTENDED`.
+  tableExtended,
+
+  /// `SHOW TBLPROPERTIES`.
+  tblProperties,
+}
+
+/// A `SHOW` statement.
+final class SqlShow extends SqlMetadata {
+  /// What the statement lists.
+  final SqlShowKind kind;
+
+  /// The table name for `SHOW COLUMNS`, `SHOW CREATE TABLE`, and
+  /// `SHOW TBLPROPERTIES`; null for the other forms.
+  final SqlName? name;
+
+  /// The `IN|FROM` namespace, or null.
+  final SqlName? namespace;
+
+  /// The decoded `LIKE` pattern, or null.
+  final String? pattern;
+
+  /// The `PARTITION (...)` specification of `SHOW TABLE EXTENDED`, or null.
+  final SqlPartitionSpec? partition;
+
+  /// The decoded `TBLPROPERTIES` key, or null.
+  final String? key;
+
+  /// Whether `AS SERDE` was written on `SHOW CREATE TABLE`.
+  final bool asSerde;
+
+  /// Creates a show statement.
+  const SqlShow({
+    required this.kind,
+    this.name,
+    this.namespace,
+    this.pattern,
+    this.partition,
+    this.key,
+    this.asSerde = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlShow(${kind.name}, name: ${name?.joined}, '
+      'namespace: ${namespace?.joined}, pattern: $pattern, '
+      'partition: $partition, key: $key, asSerde: $asSerde)';
+}
+
 /// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.
 final class SqlQuery {
   /// The query body.

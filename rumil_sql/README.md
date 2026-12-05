@@ -8,7 +8,7 @@ one query with SELECT bodies, set operations, pipe operators, and transform
 clauses; see `SPIKE.md` for the architecture measurements and `CONFORMANCE.md`
 for the pinned Spark 4.2.1 parser-outcome baseline.
 
-The parser accepts query statements, a DDL subset (`CREATE TABLE`, `CREATE VIEW`, `CREATE FUNCTION`, `CREATE SCHEMA`/`DATABASE`, `ALTER`, `DROP`), and the single-`INSERT` DML family (`INSERT INTO`/`OVERWRITE`); `DELETE`/`UPDATE`/`MERGE`, multi-insert, and other DDL are not supported.
+The parser accepts query statements, a DDL subset (`CREATE TABLE`, `CREATE VIEW`, `CREATE FUNCTION`, `CREATE SCHEMA`/`DATABASE`, `ALTER`, `DROP`), the single-`INSERT` DML family (`INSERT INTO`/`OVERWRITE`), and the `DESCRIBE`/`DESC` and `SHOW` metadata family; `DELETE`/`UPDATE`/`MERGE`, multi-insert, and other DDL are not supported.
 `CONFORMANCE.md` reports the per-class acceptance parity against Spark's own
 `sql-tests/results`, the false accepts and false rejects, and the grammar
 coverage matrix. The parity target is 100% of the labelled default-configuration
@@ -32,7 +32,10 @@ final result = parseSql('SELECT a, count(*) FROM t GROUP BY a');
 switch (result) {
   case Success(:final value):
     value.green;   // GreenNode<SqlTok, SqlSyn>, lossless
-    value.ast;     // SqlSelect, typed
+    value.ast;     // SqlSelect, typed (null for DDL, DML, and metadata)
+    value.ddl;     // SqlDdl for a DDL statement
+    value.dml;     // SqlDml for an INSERT
+    value.metadata; // SqlMetadata for DESCRIBE and SHOW
     value.red;     // RedTree over the same green, with offsets
   case Partial(:final value):
     value.ast;     // null: the tree has recovery markers
@@ -53,6 +56,7 @@ One statement per input, optional trailing `;`.
 |---|---|
 | Statement | `queryBody [ORDER BY item, ...] [CLUSTER BY expr, ...] [DISTRIBUTE BY expr, ...] [SORT BY item, ...] [LIMIT (ALL \| expr)] [OFFSET expr]`; `WITH [RECURSIVE] name [(column, ...)] [MAX RECURSION LEVEL n] AS (query), ...` before the query |
 | DDL | `CREATE TABLE [IF NOT EXISTS] name [(column type [NOT NULL] [DEFAULT expression] [COMMENT '...'], ...)] [USING provider] [OPTIONS (...)] [PARTITIONED BY (field, ...)] [CLUSTERED BY (name, ...) [SORTED BY (name [ASC \| DESC], ...)] INTO n BUCKETS] [COMMENT '...'] [DEFAULT COLLATION name] [LOCATION '...'] [TBLPROPERTIES (...)] [AS? query]`; `CREATE TABLE [IF NOT EXISTS] name LIKE source [USING provider] [LOCATION '...'] [TBLPROPERTIES (...)]`; `CREATE [OR REPLACE] [(GLOBAL? TEMPORARY)] VIEW [IF NOT EXISTS] name [(name [COMMENT '...'], ...)] [COMMENT '...' \| WITH SCHEMA (BINDING \| COMPENSATION \| EVOLUTION \| TYPE EVOLUTION) \| DEFAULT COLLATION name \| TBLPROPERTIES (...)]* AS query` (`TEMP` is accepted; `GLOBAL` requires `TEMPORARY`); `CREATE [OR REPLACE] [GLOBAL] TEMPORARY VIEW name [(colTypeList)] USING provider [OPTIONS (...)]`; `CREATE [OR REPLACE] [TEMPORARY] FUNCTION [IF NOT EXISTS] name AS 'class' [(USING resource, ...)]`; `CREATE [OR REPLACE] [TEMPORARY] FUNCTION [IF NOT EXISTS] name (parameter type [NOT NULL] [DEFAULT expression] [COMMENT '...'], ...) [RETURNS (dataType \| TABLE [(colTypeList)])] [routine characteristics]* RETURN (query \| expression)`; `CREATE SCHEMA\|DATABASE [IF NOT EXISTS] name [COMMENT '...'] [LOCATION '...'] [DEFAULT COLLATION name] [WITH (DBPROPERTIES \| PROPERTIES) (...)]*`; `ALTER TABLE name RENAME TO newName`; `ALTER TABLE name RENAME COLUMN old TO new`; `ALTER TABLE name CHANGE [COLUMN] column TYPE type [COMMENT '...']`; `ALTER TABLE name ADD COLUMN\|COLUMNS (column type [NOT NULL] [DEFAULT expr] [COMMENT '...'] [FIRST \| AFTER name], ...)`; `ALTER TABLE name DROP COLUMN\|COLUMNS [IF EXISTS] (column, ...)`; `ALTER TABLE name SET\|UNSET TBLPROPERTIES [IF EXISTS] (...)`; `ALTER TABLE name [PARTITION (...)] SET LOCATION '...' \| SET SERDE '...' [WITH SERDEPROPERTIES (...)] \| SET SERDEPROPERTIES (...)`; `ALTER TABLE name ADD [IF NOT EXISTS] PARTITION (...) [LOCATION '...']`; `ALTER TABLE name PARTITION (...) RENAME TO PARTITION (...)`; `ALTER VIEW name AS? query \| WITH SCHEMA (BINDING \| COMPENSATION \| EVOLUTION \| TYPE EVOLUTION) \| SET\|UNSET TBLPROPERTIES [IF EXISTS] (...)`; `ALTER SCHEMA\|DATABASE name SET\|UNSET (DBPROPERTIES \| PROPERTIES) (...)`; `ALTER SCHEMA\|DATABASE name SET LOCATION '...' \| DEFAULT COLLATION name`; `DROP TABLE [IF EXISTS] name [PURGE]`; `DROP VIEW [IF EXISTS] name`; `DROP [TEMPORARY] FUNCTION [IF EXISTS] name`; `DROP SCHEMA \| DATABASE [IF EXISTS] name [CASCADE \| RESTRICT]`; `DROP TEMPORARY VARIABLE \| VAR [IF EXISTS] name`. Other DDL forms reject |
+| Metadata | `DESCRIBE \| DESC [TABLE] [EXTENDED \| FORMATTED] name [PARTITION (...)] [column] [AS JSON]`; `DESCRIBE \| DESC [QUERY] query`; `DESCRIBE \| DESC FUNCTION [EXTENDED] name` where the name is an identifier, string literal, or operator; `SHOW TABLES [IN \| FROM name] [LIKE? 'pattern']`; `SHOW TABLE EXTENDED [IN \| FROM name] LIKE 'pattern' [PARTITION (...)]`; `SHOW TBLPROPERTIES name [(key)]`; `SHOW COLUMNS (FROM \| IN) name [IN \| FROM name]`; `SHOW VIEWS [IN \| FROM name] [LIKE? 'pattern']`; `SHOW CREATE TABLE name [AS SERDE]`. `AS JSON` requires `EXTENDED` and no column name; a describe partition key without a value rejects. `DESCRIBE SCHEMA`, `SHOW CURRENT SCHEMA`, and `SHOW PARTITIONS` reject |
 | INSERT | `[WITH [RECURSIVE] cte, ...] INSERT INTO\|OVERWRITE [TABLE] name [PARTITION (...)] [IF NOT EXISTS] [(BY NAME) \| (column, ...)] (VALUES ... \| query)`; `INSERT OVERWRITE DIRECTORY` and multi-insert reject |
 | Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY item, ...] [HAVING expr] [WINDOW name AS spec, ...] [QUALIFY expr]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `FROM relation [LATERAL VIEW ...] (SELECT ... [WHERE] [GROUP BY] [HAVING] [WINDOW] [QUALIFY] [ORDER BY] [CLUSTER BY] [DISTRIBUTE BY] [SORT BY] [LIMIT] [OFFSET] \| TRANSFORM/MAP/REDUCE ... [WHERE] [ORDER BY] [CLUSTER BY] [DISTRIBUTE BY] [SORT BY] [LIMIT] [OFFSET])*`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| PIVOT \| UNPIVOT \| TABLESAMPLE ... \| ORDER BY \| CLUSTER BY \| DISTRIBUTE BY \| SORT BY \| LIMIT ... [OFFSET ...] \| OFFSET ...` and the `\|` spelling; a leading `all` followed by a comma is the column `all`, not the quantifier |
 | Transform | `SELECT TRANSFORM (expression, ...)`, `MAP expression, ...`, or `REDUCE expression, ...`, each with `[ROW FORMAT SERDE '...' [WITH SERDEPROPERTIES (...)] \| ROW FORMAT DELIMITED [FIELDS TERMINATED BY ... [ESCAPED BY ...]] [COLLECTION ITEMS TERMINATED BY ...] [MAP KEYS TERMINATED BY ...] [LINES TERMINATED BY ...] [NULL DEFINED AS ...]] [RECORDWRITER '...'] USING 'script' [AS (name, ...) \| AS (name type, ...) \| AS ((...))] [ROW FORMAT ...] [RECORDREADER '...']`, then the same optional `FROM`/`WHERE`/`GROUP BY`/`HAVING`/`WINDOW` clauses as a SELECT body. The `DISTINCT`/`ALL` quantifier, the SERDE format, and a non-newline `LINES TERMINATED BY` reject at parse time |
@@ -79,6 +83,9 @@ quantified comparison operators (`= ANY (...)`, `> ALL (...)`, which Spark
 `spark.sql.legacy.bangEqualsNot=true` (five corpus statements excluded from
 the labelled denominator); interval arithmetic semantics; timezone
 conversion; the rest of DDL, other DML statements;
+`DESCRIBE SCHEMA`/`DESCRIBE DATABASE`, `SHOW CURRENT SCHEMA`, `SHOW
+PARTITIONS`, `SHOW FUNCTIONS`, and the other commands outside the nine
+metadata alternatives;
 and Databricks commands. `GROUP BY ALL` is Databricks-only and is not in
 Spark 4.2.1; it is not implemented.
 

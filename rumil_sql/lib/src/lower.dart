@@ -128,6 +128,169 @@ SqlDml? lowerDmlDocument(SqlGreen document, SqlDialect dialect) {
   return dml == null ? null : _lowerInsert(dml, dialect);
 }
 
+/// Lower a metadata statement from [document], or null when it is not one.
+SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
+  final metadata = firstOfKind(childrenOf(document), SqlSyn.metadata);
+  if (metadata == null) return null;
+  for (final child in childrenOf(metadata)) {
+    switch (syntaxKindOf(child)) {
+      case SqlSyn.describeRelation:
+      case SqlSyn.describeQuery:
+      case SqlSyn.describeFunction:
+        return _lowerDescribe(child, dialect);
+      case SqlSyn.showTables:
+      case SqlSyn.showColumns:
+      case SqlSyn.showCreateTable:
+      case SqlSyn.showViews:
+      case SqlSyn.showTableExtended:
+      case SqlSyn.showTblProperties:
+        return _lowerShow(child, dialect);
+      default:
+        continue;
+    }
+  }
+  return null;
+}
+
+SqlDescribeCommand _describeCommandOf(List<SqlGreen> children) =>
+    hasKeyword(children, 'desc')
+        ? SqlDescribeCommand.desc
+        : SqlDescribeCommand.describe;
+
+SqlDescribe? _lowerDescribe(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final command = _describeCommandOf(children);
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.describeRelation:
+      final name = _lowerAlterObjectName(children, dialect);
+      if (name == null) return null;
+      final partitionNode = firstOfKind(children, SqlSyn.partitionSpec);
+      final partition =
+          partitionNode == null
+              ? null
+              : _lowerPartitionSpec(partitionNode, dialect);
+      if (partitionNode != null && partition == null) return null;
+      final columnNode = firstOfKind(children, SqlSyn.describeColName);
+      final column = columnNode == null ? null : _lowerName(columnNode);
+      if (columnNode != null && column == null) return null;
+      return SqlDescribe(
+        command: command,
+        kind: SqlDescribeKind.relation,
+        table: hasKeyword(children, 'table'),
+        extended: hasKeyword(children, 'extended'),
+        formatted: hasKeyword(children, 'formatted'),
+        name: name,
+        partition: partition,
+        column: column,
+        asJson: firstOfKind(children, SqlSyn.describeAsJson) != null,
+      );
+    case SqlSyn.describeQuery:
+      final queryNode = firstOfKind(children, SqlSyn.query);
+      final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+      if (query == null) return null;
+      return SqlDescribe(
+        command: command,
+        kind: SqlDescribeKind.query,
+        query: query,
+      );
+    case SqlSyn.describeFunction:
+      final nameNode = firstOfKind(children, SqlSyn.describeFunctionName);
+      if (nameNode == null) return null;
+      SqlName? name;
+      String? functionName;
+      for (final child in childrenOf(nameNode)) {
+        final kind = syntaxKindOf(child);
+        if (kind == SqlSyn.qualifiedName) {
+          name = _lowerName(child);
+        } else if (kind == SqlSyn.identifierLiteName) {
+          name = _lowerIdentifierLiteNameNode(child, dialect);
+        } else {
+          final raw = significantText(child);
+          if (raw != null) {
+            functionName =
+                child is GreenTree<SqlTok, SqlSyn> &&
+                        significantToken(child)?.kind == SqlTok.string
+                    ? decodeStringLiteral(raw)
+                    : canonicalOperator(raw);
+          }
+        }
+      }
+      if (name == null && functionName == null) return null;
+      return SqlDescribe(
+        command: command,
+        kind: SqlDescribeKind.function,
+        extended: hasKeyword(children, 'extended'),
+        name: name,
+        functionName: functionName,
+      );
+    default:
+      return null;
+  }
+}
+
+SqlShow? _lowerShow(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final kind = switch (syntaxKindOf(node)) {
+    SqlSyn.showTables => SqlShowKind.tables,
+    SqlSyn.showColumns => SqlShowKind.columns,
+    SqlSyn.showCreateTable => SqlShowKind.createTable,
+    SqlSyn.showViews => SqlShowKind.views,
+    SqlSyn.showTableExtended => SqlShowKind.tableExtended,
+    SqlSyn.showTblProperties => SqlShowKind.tblProperties,
+    _ => null,
+  };
+  if (kind == null) return null;
+  final nameNode = firstOfKind(children, SqlSyn.showName);
+  final name =
+      nameNode == null
+          ? null
+          : _lowerAlterObjectName(childrenOf(nameNode), dialect);
+  final namespaceNode = firstOfKind(children, SqlSyn.showNamespace);
+  final namespace =
+      namespaceNode == null
+          ? null
+          : _lowerAlterObjectName(childrenOf(namespaceNode), dialect);
+  final patternNode = firstOfKind(children, SqlSyn.showPattern);
+  final patternRaw =
+      patternNode == null
+          ? null
+          : firstTextOfKind(childrenOf(patternNode), SqlTok.string);
+  final partitionNode = firstOfKind(children, SqlSyn.partitionSpec);
+  final partition =
+      partitionNode == null
+          ? null
+          : _lowerPartitionSpec(partitionNode, dialect);
+  final keyNode = firstOfKind(children, SqlSyn.showTblPropertiesKey);
+  final key = keyNode == null ? null : _lowerShowKey(keyNode);
+  return SqlShow(
+    kind: kind,
+    name: name,
+    namespace: namespace,
+    pattern: patternRaw == null ? null : decodeStringLiteral(patternRaw),
+    partition: partition,
+    key: key,
+    asSerde: hasKeyword(children, 'serde'),
+  );
+}
+
+String? _lowerShowKey(SqlGreen node) {
+  for (final child in childrenOf(node)) {
+    final token = significantToken(child);
+    if (token != null && token.kind == SqlTok.string) {
+      return decodeStringLiteral(token.text);
+    }
+    if (syntaxKindOf(child) == SqlSyn.propertyKey) {
+      final parts = <String>[];
+      for (final part in childrenOf(child)) {
+        final partToken = significantToken(part);
+        if (partToken != null) parts.add(decodeIdentifier(partToken.text));
+      }
+      if (parts.isNotEmpty) return parts.join('.');
+    }
+  }
+  return null;
+}
+
 SqlInsert? _lowerInsert(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final target = _lowerAlterObjectName(children, dialect);

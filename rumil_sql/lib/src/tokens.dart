@@ -177,6 +177,57 @@ enum SqlSyn {
   /// A DML statement.
   dml,
 
+  /// A `DESCRIBE`/`DESC` or `SHOW` statement.
+  metadata,
+
+  /// `DESCRIBE|DESC [TABLE] [EXTENDED|FORMATTED] name ...`.
+  describeRelation,
+
+  /// `DESCRIBE|DESC [QUERY] query`.
+  describeQuery,
+
+  /// `DESCRIBE|DESC FUNCTION [EXTENDED] name`.
+  describeFunction,
+
+  /// The function name of a [describeFunction].
+  describeFunctionName,
+
+  /// The optional column name after a describe relation.
+  describeColName,
+
+  /// The optional `AS JSON` suffix of a describe relation.
+  describeAsJson,
+
+  /// `SHOW TABLES ...`.
+  showTables,
+
+  /// `SHOW COLUMNS ...`.
+  showColumns,
+
+  /// `SHOW CREATE TABLE ...`.
+  showCreateTable,
+
+  /// `SHOW VIEWS ...`.
+  showViews,
+
+  /// `SHOW TABLE EXTENDED ...`.
+  showTableExtended,
+
+  /// `SHOW TBLPROPERTIES ...`.
+  showTblProperties,
+
+  /// The `(key)` after a [showTblProperties].
+  showTblPropertiesKey,
+
+  /// The table name of a SHOW statement.
+  showName,
+
+  /// The `IN|FROM name` namespace of a SHOW statement.
+  showNamespace,
+
+  /// The `LIKE? 'pattern'` of a SHOW statement.
+  showPattern,
+
   /// `BY NAME` on an `INSERT`.
   byName,
 

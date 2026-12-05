@@ -131,9 +131,9 @@ false reject is the reverse.
 | ddl | 2075 | 2055 | 20 | 2055 | 20 | 0 | 0 | 100.00% |
 | dml | 869 | 869 | 0 | 866 | 0 | 0 | 3 | 99.65% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
-| describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
-| other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16540 | 16272 | 268 | 15366 | 268 | 0 | 906 | 94.52% |
+| describe | 173 | 166 | 7 | 161 | 7 | 0 | 5 | 97.11% |
+| other | 502 | 485 | 17 | 178 | 17 | 0 | 307 | 38.84% |
+| total | 16540 | 16272 | 268 | 15681 | 268 | 0 | 591 | 96.43% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
@@ -141,9 +141,13 @@ a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The DDL
 class now accepts 2,055 of its 2,075 labelled statements and rejects all 20 Spark
 rejects, a parity of 100.00%. The DML class accepts 866 of its 869 labelled
 statements, a parity of 99.65%; the 3 rejects are `DELETE`, `UPDATE`, and
-`MERGE`. The overall parity is 94.52%; the parser still does
-not attempt most of the non-query statements. The labelled corpus is 16,540
-after excluding the two config-region pipe statements, the five
+`MERGE`. The describe class accepts 161 of its 166 labelled accepts, a parity
+of 97.11%; the 5 rejects are the three `DESCRIBE SCHEMA` forms, `SHOW CURRENT
+SCHEMA`, and `SHOW PARTITIONS`. The other class accepts 178 of its 485 labelled
+accepts; all 154 `DESC`-prefixed statements parse and 307 other-class statements
+remain outside the parser's scope. The overall parity is 96.43%; the parser
+still does not attempt most of the non-query statements. The labelled corpus is
+16,540 after excluding the two config-region pipe statements, the five
 `bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
 statements.
 
@@ -1839,13 +1843,58 @@ can contain a `VALUES` subquery. The 3 remaining DML false rejects are
 those forms have unit coverage. `INSERT OVERWRITE DIRECTORY` and multi-insert
 are outside the subset.
 
+## Metadata statements
+
+Increment 57 added the `DESCRIBE`/`DESC` and `SHOW` family:
+
+```text
+DESCRIBE | DESC [TABLE] [EXTENDED | FORMATTED] name [PARTITION (...)]
+                     [column] [AS JSON]
+DESCRIBE | DESC [QUERY] query
+DESCRIBE | DESC FUNCTION [EXTENDED] describeFuncName
+SHOW TABLES [IN | FROM name] [LIKE? 'pattern']
+SHOW TABLE EXTENDED [IN | FROM name] LIKE 'pattern' [PARTITION (...)]
+SHOW TBLPROPERTIES name [(key)]
+SHOW COLUMNS (FROM | IN) name [IN | FROM name]
+SHOW VIEWS [IN | FROM name] [LIKE? 'pattern']
+SHOW CREATE TABLE name [AS SERDE]
+```
+
+The name reuses the DDL identifier-lite or multipart name rule; `PARTITION`
+reuses the DDL partition spec; `DESCRIBE ... query` reuses the query grammar.
+`describeFuncName` accepts an identifier reference, a string literal, or an
+operator. `SqlDescribe` carries the command, the `TABLE`/`EXTENDED`/`FORMATTED`
+flags, the name or query, the partition spec, the optional column, and
+`AS JSON`; `SqlShow` carries the kind, the table name, the namespace, the
+pattern, the partition spec, the `TBLPROPERTIES` key, and `AS SERDE`. Both are
+`SqlMetadata` subclasses on `SqlParsed.metadata`; `ast`, `ddl`, and `dml` stay
+null.
+
+Two parse-time checks mirror Spark's `AstBuilder`: `AS JSON` requires
+`EXTENDED` and rejects a column name, and a describe partition key without a
+value rejects. Both forms are labelled rejects in `describe.sql`, so accepting
+them would be a false accept. The relation name rule refuses `SELECT`, `WITH`,
+`VALUES`, and `FROM` so the query alternative takes those statements.
+
+All 154 `DESC`-prefixed other-class statements parse, and 161 of the 166
+describe-class statements parse. The 5 blocked forms need alternatives outside
+the family and stay rejected: `DESCRIBE SCHEMA` (`describeNamespace`) at
+`describe.sql:28` and `:30` and `identifier-clause.sql:61`, `SHOW CURRENT
+SCHEMA` (`showCurrentNamespace`) at `identifier-clause.sql:65`, and
+`SHOW PARTITIONS` (`showPartitions`) at `identifier-clause.sql:156`. The
+metadata forms move describe true accepts 0 -> 161 and false rejects 166 -> 5,
+and other true accepts 24 -> 178 and false rejects 461 -> 307. Overall true
+accepts move 15,366 -> 15,681 and false rejects 906 -> 591; overall parity
+moves 94.52% -> 96.43%. False accepts remain 0.
+
 ## False rejects
 
-The parser rejects 906 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 3 DML, 273 SET, 166 DESCRIBE, and 461 other. SET, DESCRIBE, and
-other are not implemented; DML is implemented for the single-insert family and
-rejects `DELETE`, `UPDATE`, and `MERGE`; DDL is complete. The SELECT causes are
-the distance to the query-class gate:
+The parser rejects 591 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 3 DML, 273 SET, 5 DESCRIBE, and 307 other. SET and most of other
+are not implemented; DML is implemented for the single-insert family and
+rejects `DELETE`, `UPDATE`, and `MERGE`; DDL is complete; the metadata family
+leaves the 5 namespace and partition-listing forms listed above. The SELECT
+causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
@@ -1880,7 +1929,7 @@ windows, `FILTER`, `WITHIN GROUP`, hex/binary literals, grouping sets,
 `UNPIVOT`, the row constructor, the predicate rule, the transform clause, and
 table sampling are 0 as first causes.
 
-The false-reject samples are in `conformance/out/oracle.json` (30 samples, up to
+The false-reject samples are in `conformance/out/oracle.json` (27 samples, up to
 8 per class) and every per-statement label is in
 `conformance/out/oracle-statements.jsonl`.
 
@@ -1938,10 +1987,10 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 144 |
+| Tested | 146 |
 | Implemented, untested | 2 |
 | Partial | 21 |
-| Missing | 117 |
+| Missing | 115 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
@@ -1952,12 +2001,12 @@ identifiers, so it counts as implemented and tested.
 | dml | 164 | 109 | 1 | 15 | 39 | 67.07% |
 | set | 146 | 106 | 1 | 13 | 26 | 73.29% |
 | describe | 150 | 108 | 1 | 14 | 27 | 72.67% |
-| other | 250 | 136 | 2 | 21 | 91 | 55.20% |
+| other | 250 | 138 | 2 | 21 | 89 | 56.00% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 27 missing rules, mostly hints and the expression
 forms listed under the false rejects. The DDL row has 52 missing rules; DML 39;
-other 91.
+other 89.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -1988,7 +2037,11 @@ inline-table alias without moving a matrix count: `inlineTable`, `tableAlias`,
 `constant` stays 6 of 8 partial, and increment 56 moved `statement` to 17
 implemented alternatives by adding the `dmlStatementNoWith` alternative,
 `insertInto` to 2 of 6 partial, and `dmlStatementNoWith` to 1 of 5 partial;
-`OVERWRITE` moved to tested in the lexer. `colDefinitionOption` stays 3 of 5
+`OVERWRITE` moved to tested in the lexer, and increment 57 moved `statement` to
+26 implemented alternatives by adding the six `SHOW` alternatives and the three
+`DESCRIBE` alternatives, and `describeFuncName` (7 of 7) and `describeColName`
+(1 of 1) from missing to tested. `FORMATTED` moved to tested in the lexer; the
+`DESCRIBE` and `SHOW` keyword rules were already tested. `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
 `GENERATED ALWAYS AS` and `GENERATED ... AS IDENTITY` remain. `collationSpec`
@@ -2040,7 +2093,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 13 | partial | other |
+| `statement` | 92 | 26 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2071,8 +2124,8 @@ instead of tested.
 | `namespace` | 3 | 2 | partial | ddl, describe, other |
 | `namespaces` | 3 | 0 | missing | describe, other |
 | `variable` | 2 | 2 | tested | ddl, other |
-| `describeFuncName` | 7 | 0 | missing | other |
-| `describeColName` | 1 | 0 | missing | other |
+| `describeFuncName` | 7 | 7 | tested | other |
+| `describeColName` | 1 | 1 | tested | other |
 | `ctes` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `namedQuery` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `tableProvider` | 1 | 1 | tested | ddl, dml, other |
@@ -3622,6 +3675,21 @@ parser accepted found 0 AST differences and 0 removals; the 933 new successes
 are 866 labelled DML accepts and 67 unlabelled scripting statements. The
 statement SHA-256 did not change. False accepts remain 0. The gate remains 19
 FAIL check rows / 16 PASS.
+
+Increment 57 added the `DESCRIBE`/`DESC` and `SHOW` metadata family. All 154
+`DESC`-prefixed other-class statements and 161 of the 166 describe-class
+statements parse; the 5 blocked forms are `DESCRIBE SCHEMA` (three), `SHOW
+CURRENT SCHEMA`, and `SHOW PARTITIONS`, which are separate grammar
+alternatives. Describe true accepts moved 0 -> 161 and false rejects 166 -> 5;
+other true accepts 24 -> 178 and false rejects 461 -> 307. Overall true accepts
+15,366 -> 15,681, false rejects 906 -> 591, and overall parity 94.52% ->
+96.43%. False accepts remain 0. The 12 new corpus files cover each sub-form and
+bring the corpus to 624 files and 141 upstream sources. The parser matrix is
+146 tested, 2 implemented, 21 partial, 115 missing, and 1 out-of-scope;
+`statement` has 26 implemented alternatives and `describeFuncName` (7 of 7) and
+`describeColName` (1 of 1) moved from missing to tested. The lexer is 347
+tested and 132 implemented. No query, DDL, or DML AST changed; the statement
+SHA-256 did not change. The gate remains 19 FAIL check rows / 16 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

@@ -10,7 +10,10 @@ SqlParsed parseOk(String source) {
   expect(GreenNodeOps.toSource(parsed.green), source);
   expect(parsed.errors, isEmpty);
   expect(
-    parsed.ast != null || parsed.ddl != null || parsed.dml != null,
+    parsed.ast != null ||
+        parsed.ddl != null ||
+        parsed.dml != null ||
+        parsed.metadata != null,
     isTrue,
     reason: 'lowering produced no statement',
   );

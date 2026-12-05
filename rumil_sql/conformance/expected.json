@@ -642,32 +642,32 @@
         "total": 173,
         "sparkAccepted": 166,
         "sparkRejected": 7,
-        "trueAccept": 0,
+        "trueAccept": 161,
         "trueReject": 7,
         "falseAccept": 0,
-        "falseReject": 166,
-        "parity": 0.04046242774566474
+        "falseReject": 5,
+        "parity": 0.9710982658959537
       },
       "other": {
         "total": 502,
         "sparkAccepted": 485,
         "sparkRejected": 17,
-        "trueAccept": 24,
+        "trueAccept": 178,
         "trueReject": 17,
         "falseAccept": 0,
-        "falseReject": 461,
-        "parity": 0.08167330677290836
+        "falseReject": 307,
+        "parity": 0.3884462151394422
       }
     },
     "overall": {
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 15366,
+      "trueAccept": 15681,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 906,
-      "parity": 0.9452237001209189
+      "falseReject": 591,
+      "parity": 0.9642684401451028
     },
     "composition": {
       "accepted": {
@@ -700,107 +700,27 @@
         "ours": "reject"
       },
       {
-        "file": "cast.sql",
-        "index": 37,
+        "file": "charvarchar.sql",
+        "index": 45,
         "class": "other",
-        "statement": "\n\nDESC FUNCTION boolean",
-        "spark": "Class: org.apache.spark.sql.catalyst.expressions.Cast",
+        "statement": "\n\nMSCK REPAIR TABLE char_part",
+        "spark": "",
         "ours": "reject"
       },
       {
-        "file": "cast.sql",
-        "index": 38,
-        "class": "other",
-        "statement": "\nDESC FUNCTION EXTENDED boolean",
-        "spark": "Class: org.apache.spark.sql.catalyst.expressions.Cast",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
+        "file": "columnresolution-negative.sql",
         "index": 1,
         "class": "other",
-        "statement": "\nDESC test_change",
-        "spark": "a                   \tint",
+        "statement": "\nUSE mydb1",
+        "spark": "",
         "ours": "reject"
       },
       {
-        "file": "change-column.sql",
-        "index": 3,
+        "file": "columnresolution-negative.sql",
+        "index": 4,
         "class": "other",
-        "statement": "\nDESC test_change",
-        "spark": "a                   \tint",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 5,
-        "class": "other",
-        "statement": "\nDESC test_change",
-        "spark": "a                   \tint",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 7,
-        "class": "other",
-        "statement": "\nDESC test_change",
-        "spark": "a                   \tint",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 10,
-        "class": "other",
-        "statement": "\nDESC test_change",
-        "spark": "a                   \tint",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 14,
-        "class": "other",
-        "statement": "\nDESC test_change",
-        "spark": "a                   \tint                 \tthis is column a",
-        "ours": "reject"
-      },
-      {
-        "file": "charvarchar.sql",
-        "index": 3,
-        "class": "describe",
-        "statement": "\nshow create table char_tbl",
-        "spark": "CREATE TABLE spark_catalog.default.char_tbl (",
-        "ours": "reject"
-      },
-      {
-        "file": "charvarchar.sql",
-        "index": 5,
-        "class": "describe",
-        "statement": "\nshow create table char_tbl2",
-        "spark": "CREATE TABLE spark_catalog.default.char_tbl2 (",
-        "ours": "reject"
-      },
-      {
-        "file": "charvarchar.sql",
-        "index": 11,
-        "class": "describe",
-        "statement": "\nshow create table char_tbl3",
-        "spark": "CREATE TABLE spark_catalog.default.char_tbl3 (",
-        "ours": "reject"
-      },
-      {
-        "file": "charvarchar.sql",
-        "index": 15,
-        "class": "describe",
-        "statement": "\nshow create table char_view",
-        "spark": "CREATE VIEW default.char_view (",
-        "ours": "reject"
-      },
-      {
-        "file": "collations-basic.sql",
-        "index": 7,
-        "class": "describe",
-        "statement": "\n\n-- describe\ndescribe table t1",
-        "spark": "utf8_binary         \tstring collate UTF8_BINARY",
+        "statement": "\nUSE mydb2",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -813,10 +733,50 @@
       },
       {
         "file": "columnresolution-negative.sql",
+        "index": 7,
+        "class": "other",
+        "statement": "\nUSE mydb1",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
+        "index": 13,
+        "class": "other",
+        "statement": "\nUSE mydb2",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
         "index": 19,
         "class": "set",
         "statement": "\nSET spark.sql.crossJoin.enabled = false",
         "spark": "spark.sql.crossJoin.enabled\tfalse",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
+        "index": 20,
+        "class": "other",
+        "statement": "\n\n-- Negative tests\nUSE mydb1",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
+        "index": 24,
+        "class": "other",
+        "statement": "\nUSE mydb2",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
+        "index": 26,
+        "class": "other",
+        "statement": "\n\n-- Negative tests: view cannot resolve column after incompatible schema change\nUSE mydb1",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -868,27 +828,19 @@
         "ours": "reject"
       },
       {
-        "file": "describe-query.sql",
-        "index": 10,
+        "file": "describe.sql",
+        "index": 28,
         "class": "describe",
-        "statement": "\nDESCRIBE QUERY WITH s AS (SELECT * from desc_temp1) SELECT * FROM s",
-        "spark": "key                 \tint                 \tcolumn_comment",
-        "ours": "reject"
-      },
-      {
-        "file": "describe-query.sql",
-        "index": 11,
-        "class": "describe",
-        "statement": "\nDESCRIBE SELECT * FROM (FROM desc_temp2 select * select *)",
-        "spark": "key                 \tint",
+        "statement": "\nDESCRIBE SCHEMA EXTENDED test_schema",
+        "spark": "Catalog Name\tspark_catalog",
         "ours": "reject"
       },
       {
         "file": "describe.sql",
-        "index": 6,
+        "index": 30,
         "class": "describe",
-        "statement": "\n\nDESCRIBE t",
-        "spark": "a                   \tstring",
+        "statement": "\nDESCRIBE SCHEMA EXTENDED test_schema",
+        "spark": "Catalog Name\tspark_catalog",
         "ours": "reject"
       },
       {
@@ -922,6 +874,30 @@
         "statement": "\nMERGE INTO IDENTIFIER('ta' || 'b') AS t USING IDENTIFIER('ta' || 'b') AS s ON s.c1 = t.c1\n  WHEN MATCHED THEN UPDATE SET c1 = 3",
         "spark": "org.apache.spark.SparkUnsupportedOperationException",
         "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 61,
+        "class": "describe",
+        "statement": "\nDESCRIBE SCHEMA IDENTIFIER('id' || 'ent')",
+        "spark": "Catalog Name\tspark_catalog",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 65,
+        "class": "describe",
+        "statement": "\nSHOW CURRENT SCHEMA",
+        "spark": "spark_catalog\tident",
+        "ours": "reject"
+      },
+      {
+        "file": "identifier-clause.sql",
+        "index": 156,
+        "class": "describe",
+        "statement": "\nSHOW PARTITIONS IDENTIFIER('test_show')",
+        "spark": "org.apache.spark.sql.AnalysisException",
+        "ours": "reject"
       }
     ],
     "analyzer": {
@@ -946,10 +922,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 144,
+        "tested": 146,
         "implemented": 2,
         "partial": 21,
-        "missing": 117,
+        "missing": 115,
         "out-of-scope": 1
       },
       "byClass": {
@@ -997,10 +973,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 136,
+          "tested": 138,
           "implemented": 2,
           "partial": 21,
-          "missing": 91
+          "missing": 89
         }
       }
     },
@@ -1009,8 +985,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 346,
-        "implemented": 133,
+        "tested": 347,
+        "implemented": 132,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0
