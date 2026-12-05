@@ -2414,6 +2414,454 @@ final class SqlRoutineCharacteristic {
       'SqlRoutineCharacteristic(${kind.name}${value == null ? '' : ', $value'})';
 }
 
+/// `ALTER TABLE name operation`.
+final class SqlAlterTable extends SqlDdl {
+  /// The decoded table name.
+  final SqlName name;
+
+  /// The table operation.
+  final SqlAlterTableOperation operation;
+
+  /// Creates an `ALTER TABLE` statement.
+  const SqlAlterTable(this.name, this.operation);
+
+  @override
+  String toString() => 'SqlAlterTable(${name.joined}, $operation)';
+}
+
+/// One `ALTER TABLE` operation.
+sealed class SqlAlterTableOperation {
+  /// Allows subclass construction.
+  const SqlAlterTableOperation();
+}
+
+/// `RENAME TO newName`.
+final class SqlAlterRenameTable extends SqlAlterTableOperation {
+  /// The new name.
+  final SqlName newName;
+
+  /// Creates a table rename.
+  const SqlAlterRenameTable(this.newName);
+
+  @override
+  String toString() => 'SqlAlterRenameTable(${newName.joined})';
+}
+
+/// `RENAME COLUMN oldName TO newName`.
+final class SqlAlterRenameColumn extends SqlAlterTableOperation {
+  /// The existing column.
+  final SqlName oldName;
+
+  /// The new column name.
+  final SqlName newName;
+
+  /// Creates a column rename.
+  const SqlAlterRenameColumn(this.oldName, this.newName);
+
+  @override
+  String toString() =>
+      'SqlAlterRenameColumn(${oldName.joined}, ${newName.joined})';
+}
+
+/// `ALTER|CHANGE COLUMN` with one or more column actions.
+final class SqlAlterColumnActions extends SqlAlterTableOperation {
+  /// The actions, in source order.
+  final List<SqlAlterColumnAction> actions;
+
+  /// Creates a column action list.
+  const SqlAlterColumnActions(this.actions);
+
+  @override
+  String toString() => 'SqlAlterColumnActions($actions)';
+}
+
+/// `ADD COLUMN|COLUMNS` with one or more column definitions.
+final class SqlAlterAddColumns extends SqlAlterTableOperation {
+  /// The new columns, in source order.
+  final List<SqlAlterColumnDefinition> columns;
+
+  /// Creates an add-columns operation.
+  const SqlAlterAddColumns(this.columns);
+
+  @override
+  String toString() => 'SqlAlterAddColumns($columns)';
+}
+
+/// `DROP COLUMN|COLUMNS` with one or more names.
+final class SqlAlterDropColumns extends SqlAlterTableOperation {
+  /// The dropped column names, in source order.
+  final List<SqlName> columns;
+
+  /// Whether `IF EXISTS` was written.
+  final bool ifExists;
+
+  /// Creates a drop-columns operation.
+  const SqlAlterDropColumns(this.columns, {this.ifExists = false});
+
+  @override
+  String toString() =>
+      'SqlAlterDropColumns(${columns.map((column) => column.joined).toList()}, '
+      'ifExists: $ifExists)';
+}
+
+/// `ADD [IF NOT EXISTS] PARTITION ...`.
+final class SqlAlterAddPartition extends SqlAlterTableOperation {
+  /// The partitions and their optional locations, in source order.
+  final List<SqlPartitionSpecLocation> partitions;
+
+  /// Creates an add-partition operation.
+  const SqlAlterAddPartition(this.partitions);
+
+  @override
+  String toString() => 'SqlAlterAddPartition($partitions)';
+}
+
+/// `PARTITION ... RENAME TO PARTITION ...`.
+final class SqlAlterRenamePartition extends SqlAlterTableOperation {
+  /// The existing partition.
+  final SqlPartitionSpec from;
+
+  /// The new partition.
+  final SqlPartitionSpec to;
+
+  /// Creates a partition rename.
+  const SqlAlterRenamePartition(this.from, this.to);
+
+  @override
+  String toString() => 'SqlAlterRenamePartition($from, $to)';
+}
+
+/// `SET TBLPROPERTIES (...)`.
+final class SqlAlterSetProperties extends SqlAlterTableOperation {
+  /// The properties, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Creates a set-properties operation.
+  const SqlAlterSetProperties(this.properties);
+
+  @override
+  String toString() => 'SqlAlterSetProperties($properties)';
+}
+
+/// `UNSET TBLPROPERTIES [IF EXISTS] (...)`.
+final class SqlAlterUnsetProperties extends SqlAlterTableOperation {
+  /// The property names, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Whether `IF EXISTS` was written.
+  final bool ifExists;
+
+  /// Creates an unset-properties operation.
+  const SqlAlterUnsetProperties(this.properties, {this.ifExists = false});
+
+  @override
+  String toString() =>
+      'SqlAlterUnsetProperties($properties, ifExists: $ifExists)';
+}
+
+/// `[PARTITION ...] SET LOCATION '...'`.
+final class SqlAlterSetLocation extends SqlAlterTableOperation {
+  /// The optional partition, or null for the table location.
+  final SqlPartitionSpec? partition;
+
+  /// The decoded location.
+  final String location;
+
+  /// Creates a set-location operation.
+  const SqlAlterSetLocation(this.location, {this.partition});
+
+  @override
+  String toString() => 'SqlAlterSetLocation($location, partition: $partition)';
+}
+
+/// `SET SERDE '...' [WITH SERDEPROPERTIES (...)]` or
+/// `SET SERDEPROPERTIES (...)`.
+final class SqlAlterSetSerde extends SqlAlterTableOperation {
+  /// The decoded serde class, or null for `SET SERDEPROPERTIES`.
+  final String? serde;
+
+  /// The serde properties, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Creates a set-serde operation.
+  const SqlAlterSetSerde({this.serde, this.properties = const []});
+
+  @override
+  String toString() => 'SqlAlterSetSerde($serde, $properties)';
+}
+
+/// One `name action` entry of `ALTER|CHANGE COLUMN`.
+final class SqlAlterColumnAction {
+  /// The decoded column name.
+  final SqlName name;
+
+  /// The new type, or null.
+  final SqlType? type;
+
+  /// The decoded comment, or null.
+  final String? comment;
+
+  /// The column position, or null.
+  final SqlColumnPosition? position;
+
+  /// The `SET NOT NULL`/`DROP NOT NULL` action, or null.
+  final SqlAlterNullAction? nullAction;
+
+  /// Creates a column action.
+  const SqlAlterColumnAction(
+    this.name, {
+    this.type,
+    this.comment,
+    this.position,
+    this.nullAction,
+  });
+
+  @override
+  String toString() =>
+      'SqlAlterColumnAction(${name.joined}, type: $type, comment: $comment, '
+      'position: $position, nullAction: $nullAction)';
+}
+
+/// The `SET NOT NULL` or `DROP NOT NULL` choice.
+enum SqlAlterNullAction {
+  /// `SET NOT NULL`.
+  setNotNull,
+
+  /// `DROP NOT NULL`.
+  dropNotNull,
+}
+
+/// One `name type [descriptor]` on `ADD COLUMN`.
+final class SqlAlterColumnDefinition {
+  /// The decoded column name.
+  final SqlName name;
+
+  /// The column type.
+  final SqlType type;
+
+  /// Whether `NOT NULL` was written.
+  final bool notNull;
+
+  /// The `DEFAULT` expression, or null.
+  final SqlExpression? defaultExpression;
+
+  /// The decoded comment, or null.
+  final String? comment;
+
+  /// The column position, or null.
+  final SqlColumnPosition? position;
+
+  /// Creates an added column.
+  const SqlAlterColumnDefinition(
+    this.name,
+    this.type, {
+    this.notNull = false,
+    this.defaultExpression,
+    this.comment,
+    this.position,
+  });
+
+  @override
+  String toString() =>
+      'SqlAlterColumnDefinition(${name.joined}, $type, notNull: $notNull, '
+      'default: $defaultExpression, comment: $comment, position: $position)';
+}
+
+/// `FIRST` or `AFTER name`.
+final class SqlColumnPosition {
+  /// The position kind.
+  final SqlColumnPositionKind kind;
+
+  /// The column after which to place the new column, for [SqlColumnPositionKind.after].
+  final SqlName? after;
+
+  /// Creates a column position.
+  const SqlColumnPosition(this.kind, {this.after});
+
+  @override
+  String toString() =>
+      'SqlColumnPosition(${kind.name}${after == null ? '' : ', ${after!.joined}'})';
+}
+
+/// The kind of a column position.
+enum SqlColumnPositionKind {
+  /// `FIRST`.
+  first,
+
+  /// `AFTER name`.
+  after,
+}
+
+/// `PARTITION (name [= value], ...)`.
+final class SqlPartitionSpec {
+  /// The partition values, in source order.
+  final List<SqlPartitionValue> values;
+
+  /// Creates a partition spec.
+  const SqlPartitionSpec(this.values);
+
+  @override
+  String toString() => 'SqlPartitionSpec($values)';
+}
+
+/// One `name [= value]` in a partition spec.
+final class SqlPartitionValue {
+  /// The decoded field name.
+  final SqlName name;
+
+  /// The value, or null when it was omitted or `DEFAULT`.
+  final SqlExpression? value;
+
+  /// Whether the value was `DEFAULT`.
+  final bool isDefault;
+
+  /// Creates a partition value.
+  const SqlPartitionValue(this.name, {this.value, this.isDefault = false});
+
+  @override
+  String toString() =>
+      'SqlPartitionValue(${name.joined}, value: $value, default: $isDefault)';
+}
+
+/// A partition spec with an optional `LOCATION '...'`.
+final class SqlPartitionSpecLocation {
+  /// The partition.
+  final SqlPartitionSpec spec;
+
+  /// The decoded location, or null.
+  final String? location;
+
+  /// Creates a partition spec location.
+  const SqlPartitionSpecLocation(this.spec, {this.location});
+
+  @override
+  String toString() => 'SqlPartitionSpecLocation($spec, location: $location)';
+}
+
+/// `ALTER VIEW name operation`.
+final class SqlAlterView extends SqlDdl {
+  /// The decoded view name.
+  final SqlName name;
+
+  /// The view operation.
+  final SqlAlterViewOperation operation;
+
+  /// Creates an `ALTER VIEW` statement.
+  const SqlAlterView(this.name, this.operation);
+
+  @override
+  String toString() => 'SqlAlterView(${name.joined}, $operation)';
+}
+
+/// One `ALTER VIEW` operation.
+sealed class SqlAlterViewOperation {
+  /// Allows subclass construction.
+  const SqlAlterViewOperation();
+}
+
+/// `AS? query`.
+final class SqlAlterViewQuery extends SqlAlterViewOperation {
+  /// The new view body.
+  final SqlQuery query;
+
+  /// Creates a view query operation.
+  const SqlAlterViewQuery(this.query);
+
+  @override
+  String toString() => 'SqlAlterViewQuery($query)';
+}
+
+/// `WITH SCHEMA ...`.
+final class SqlAlterViewSchema extends SqlAlterViewOperation {
+  /// The schema mode.
+  final SqlSchemaMode mode;
+
+  /// Creates a view schema operation.
+  const SqlAlterViewSchema(this.mode);
+
+  @override
+  String toString() => 'SqlAlterViewSchema(${mode.name})';
+}
+
+/// `SET TBLPROPERTIES (...)` on a view.
+final class SqlAlterViewSetProperties extends SqlAlterViewOperation {
+  /// The properties, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Creates a view set-properties operation.
+  const SqlAlterViewSetProperties(this.properties);
+
+  @override
+  String toString() => 'SqlAlterViewSetProperties($properties)';
+}
+
+/// `UNSET TBLPROPERTIES [IF EXISTS] (...)` on a view.
+final class SqlAlterViewUnsetProperties extends SqlAlterViewOperation {
+  /// The property names, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Whether `IF EXISTS` was written.
+  final bool ifExists;
+
+  /// Creates a view unset-properties operation.
+  const SqlAlterViewUnsetProperties(this.properties, {this.ifExists = false});
+
+  @override
+  String toString() =>
+      'SqlAlterViewUnsetProperties($properties, ifExists: $ifExists)';
+}
+
+/// `ALTER SCHEMA|DATABASE name operation`.
+final class SqlAlterSchema extends SqlDdl {
+  /// The decoded schema or database name.
+  final SqlName name;
+
+  /// The operation kind.
+  final SqlAlterSchemaKind kind;
+
+  /// The `SET|UNSET (DBPROPERTIES|PROPERTIES)` entries.
+  final List<SqlSerdeProperty> properties;
+
+  /// The decoded `SET LOCATION`, or null.
+  final String? location;
+
+  /// The decoded `DEFAULT COLLATION`, or null.
+  final String? collation;
+
+  /// Whether `UNSET` was written or `IF EXISTS` on an unset.
+  final bool ifExists;
+
+  /// Creates an `ALTER SCHEMA` statement.
+  const SqlAlterSchema(
+    this.name,
+    this.kind, {
+    this.properties = const [],
+    this.location,
+    this.collation,
+    this.ifExists = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlAlterSchema(${name.joined}, ${kind.name}, properties: $properties, '
+      'location: $location, collation: $collation, ifExists: $ifExists)';
+}
+
+/// The kind of an `ALTER SCHEMA|DATABASE` operation.
+enum SqlAlterSchemaKind {
+  /// `SET (DBPROPERTIES|PROPERTIES)`.
+  setProperties,
+
+  /// `UNSET (DBPROPERTIES|PROPERTIES)`.
+  unsetProperties,
+
+  /// `SET LOCATION`.
+  setLocation,
+
+  /// `DEFAULT COLLATION`.
+  setCollation,
+}
+
 /// The object kind of a `DROP` statement.
 enum SqlDropKind {
   /// `DROP TABLE`.

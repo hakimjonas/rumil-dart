@@ -612,11 +612,11 @@
         "total": 2075,
         "sparkAccepted": 2055,
         "sparkRejected": 20,
-        "trueAccept": 1933,
+        "trueAccept": 2005,
         "trueReject": 20,
         "falseAccept": 0,
-        "falseReject": 122,
-        "parity": 0.9412048192771084
+        "falseReject": 50,
+        "parity": 0.9759036144578314
       },
       "dml": {
         "total": 869,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 14378,
+      "trueAccept": 14450,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 1894,
-      "parity": 0.8854897218863361
+      "falseReject": 1822,
+      "parity": 0.8898428053204354
     },
     "composition": {
       "accepted": {
@@ -733,26 +733,10 @@
       },
       {
         "file": "change-column.sql",
-        "index": 4,
-        "class": "ddl",
-        "statement": "\n\n-- Change column name (not supported on v1 table)\nALTER TABLE test_change RENAME COLUMN a TO a1",
-        "spark": "org.apache.spark.sql.AnalysisException",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
         "index": 5,
         "class": "other",
         "statement": "\nDESC test_change",
         "spark": "a                   \tint",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 6,
-        "class": "ddl",
-        "statement": "\n\n-- Change column dataType (not supported yet)\nALTER TABLE test_change CHANGE a TYPE STRING",
-        "spark": "org.apache.spark.sql.AnalysisException",
         "ours": "reject"
       },
       {
@@ -765,22 +749,6 @@
       },
       {
         "file": "change-column.sql",
-        "index": 8,
-        "class": "ddl",
-        "statement": "\n\n-- Change column position (not supported yet)\nALTER TABLE test_change CHANGE a AFTER b",
-        "spark": "org.apache.spark.sql.AnalysisException",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 9,
-        "class": "ddl",
-        "statement": "\nALTER TABLE test_change CHANGE b FIRST",
-        "spark": "org.apache.spark.sql.AnalysisException",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
         "index": 10,
         "class": "other",
         "statement": "\nDESC test_change",
@@ -789,42 +757,10 @@
       },
       {
         "file": "change-column.sql",
-        "index": 11,
-        "class": "ddl",
-        "statement": "\n\n-- Change column comment\nALTER TABLE test_change CHANGE a COMMENT 'this is column a'",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 12,
-        "class": "ddl",
-        "statement": "\nALTER TABLE test_change CHANGE b COMMENT '#*02?`'",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 13,
-        "class": "ddl",
-        "statement": "\nALTER TABLE test_change CHANGE c COMMENT ''",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
         "index": 14,
         "class": "other",
         "statement": "\nDESC test_change",
         "spark": "a                   \tint                 \tthis is column a",
-        "ours": "reject"
-      },
-      {
-        "file": "change-column.sql",
-        "index": 15,
-        "class": "ddl",
-        "statement": "\n\n-- Don't change anything.\nALTER TABLE test_change CHANGE a TYPE INT",
-        "spark": "",
         "ours": "reject"
       },
       {
@@ -841,6 +777,14 @@
         "class": "describe",
         "statement": "\nshow create table char_tbl2",
         "spark": "CREATE TABLE spark_catalog.default.char_tbl2 (",
+        "ours": "reject"
+      },
+      {
+        "file": "charvarchar.sql",
+        "index": 8,
+        "class": "ddl",
+        "statement": "\n\ncreate table char_tbl3 like char_tbl",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -933,6 +877,22 @@
       },
       {
         "file": "columnresolution-negative.sql",
+        "index": 0,
+        "class": "ddl",
+        "statement": "-- Negative testcases for column resolution\nCREATE DATABASE mydb1",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
+        "index": 3,
+        "class": "ddl",
+        "statement": "\n\nCREATE DATABASE mydb2",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution-negative.sql",
         "index": 6,
         "class": "set",
         "statement": "\n\n-- Negative tests: column resolution scenarios with ambiguous cases in join queries\nSET spark.sql.crossJoin.enabled = true",
@@ -945,6 +905,22 @@
         "class": "set",
         "statement": "\nSET spark.sql.crossJoin.enabled = false",
         "spark": "spark.sql.crossJoin.enabled\tfalse",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution.sql",
+        "index": 0,
+        "class": "ddl",
+        "statement": "-- Tests covering different scenarios with qualified column names\n-- Scenario: column resolution scenarios with datasource table\nCREATE DATABASE mydb1",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "columnresolution.sql",
+        "index": 3,
+        "class": "ddl",
+        "statement": "\n\nCREATE DATABASE mydb2",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -996,6 +972,14 @@
         "ours": "reject"
       },
       {
+        "file": "datetime-formatting.sql",
+        "index": 0,
+        "class": "ddl",
+        "statement": "--- TESTS FOR DATETIME FORMATTING FUNCTIONS ---\n\ncreate temporary view v as select col from values\n (timestamp '1582-06-01 11:33:33.123UTC+080000'),\n (timestamp '1970-01-01 00:00:00.000Europe/Paris'),…",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
         "file": "describe-query.sql",
         "index": 10,
         "class": "describe",
@@ -1013,10 +997,26 @@
       },
       {
         "file": "describe.sql",
+        "index": 2,
+        "class": "ddl",
+        "statement": "\n\nCREATE TEMPORARY VIEW temp_Data_Source_View\n  USING org.apache.spark.sql.sources.DDLScanSource\n  OPTIONS (\n    From '1',\n    To '10',\n    Table 'test1')",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "describe.sql",
         "index": 6,
         "class": "describe",
         "statement": "\n\nDESCRIBE t",
         "spark": "a                   \tstring",
+        "ours": "reject"
+      },
+      {
+        "file": "describe.sql",
+        "index": 27,
+        "class": "ddl",
+        "statement": "\nCREATE SCHEMA test_schema DEFAULT COLLATION UNICODE",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -1050,10 +1050,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 138,
+        "tested": 144,
         "implemented": 2,
-        "partial": 18,
-        "missing": 126,
+        "partial": 19,
+        "missing": 119,
         "out-of-scope": 1
       },
       "byClass": {
@@ -1073,17 +1073,17 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 125,
+          "tested": 131,
           "implemented": 1,
-          "partial": 15,
-          "missing": 59
+          "partial": 16,
+          "missing": 52
         },
         "dml": {
           "rules": 164,
-          "tested": 107,
+          "tested": 109,
           "implemented": 1,
           "partial": 13,
-          "missing": 43
+          "missing": 41
         },
         "set": {
           "rules": 146,
@@ -1094,17 +1094,17 @@
         },
         "describe": {
           "rules": 150,
-          "tested": 106,
+          "tested": 108,
           "implemented": 1,
           "partial": 14,
-          "missing": 29
+          "missing": 27
         },
         "other": {
           "rules": 250,
-          "tested": 130,
+          "tested": 136,
           "implemented": 2,
-          "partial": 18,
-          "missing": 100
+          "partial": 19,
+          "missing": 93
         }
       }
     },
@@ -1113,8 +1113,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 339,
-        "implemented": 140,
+        "tested": 344,
+        "implemented": 135,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

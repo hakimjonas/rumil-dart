@@ -109,7 +109,10 @@ SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
     if (kind == SqlSyn.createTable ||
         kind == SqlSyn.createView ||
         kind == SqlSyn.drop ||
-        kind == SqlSyn.createFunction) {
+        kind == SqlSyn.createFunction ||
+        kind == SqlSyn.alterTable ||
+        kind == SqlSyn.alterView ||
+        kind == SqlSyn.alterSchema) {
       return lowerDdl(child, dialect);
     }
   }
@@ -127,6 +130,12 @@ SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
       return _lowerDrop(node, dialect);
     case SqlSyn.createFunction:
       return _lowerCreateFunction(node, dialect);
+    case SqlSyn.alterTable:
+      return _lowerAlterTable(node, dialect);
+    case SqlSyn.alterView:
+      return _lowerAlterView(node, dialect);
+    case SqlSyn.alterSchema:
+      return _lowerAlterSchema(node, dialect);
     default:
       return null;
   }
@@ -468,6 +477,402 @@ SqlRoutineCharacteristic? _lowerRoutineCharacteristic(SqlGreen node) {
         );
   }
   return null;
+}
+
+SqlAlterTable? _lowerAlterTable(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  SqlGreen? body;
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == null) continue;
+    if (_alterTableBodyKinds.contains(kind)) {
+      body = child;
+      break;
+    }
+  }
+  if (body == null) return null;
+  final bodyChildren = childrenOf(body);
+  final SqlAlterTableOperation operation;
+  switch (syntaxKindOf(body)) {
+    case SqlSyn.alterRenameTable:
+      final newName = _lowerAlterObjectName(bodyChildren, dialect);
+      if (newName == null) return null;
+      operation = SqlAlterRenameTable(newName);
+    case SqlSyn.alterRenameColumn:
+      final names = _lowerAlterNames(bodyChildren, dialect);
+      if (names.length != 2) return null;
+      operation = SqlAlterRenameColumn(names.first, names.last);
+    case SqlSyn.alterColumnActions:
+      final actions = <SqlAlterColumnAction>[];
+      final actionNodes = bodyChildren.where(
+        (child) => syntaxKindOf(child) == SqlSyn.alterColumnAction,
+      );
+      if (actionNodes.isEmpty) {
+        final hive = _lowerAlterChangeType(bodyChildren, dialect);
+        if (hive == null) return null;
+        actions.add(hive);
+      } else {
+        for (final actionNode in actionNodes) {
+          final action = _lowerAlterColumnAction(actionNode, dialect);
+          if (action == null) return null;
+          actions.add(action);
+        }
+      }
+      operation = SqlAlterColumnActions(actions);
+    case SqlSyn.alterAddColumns:
+      final columns = <SqlAlterColumnDefinition>[];
+      for (final child in bodyChildren) {
+        if (syntaxKindOf(child) != SqlSyn.alterColumnDefinition) continue;
+        final column = _lowerAlterColumnDefinition(child, dialect);
+        if (column == null) return null;
+        columns.add(column);
+      }
+      if (columns.isEmpty) return null;
+      operation = SqlAlterAddColumns(columns);
+    case SqlSyn.alterDropColumns:
+      final names = _lowerAlterNames(bodyChildren, dialect);
+      if (names.isEmpty) return null;
+      operation = SqlAlterDropColumns(
+        names,
+        ifExists: hasKeyword(bodyChildren, 'if'),
+      );
+    case SqlSyn.alterAddPartition:
+      final partitions = <SqlPartitionSpecLocation>[];
+      for (final child in bodyChildren) {
+        if (syntaxKindOf(child) != SqlSyn.partitionSpecLocation) continue;
+        final partition = _lowerPartitionSpecLocation(child, dialect);
+        if (partition == null) return null;
+        partitions.add(partition);
+      }
+      if (partitions.isEmpty) return null;
+      operation = SqlAlterAddPartition(partitions);
+    case SqlSyn.alterRenamePartition:
+      final specs = <SqlPartitionSpec>[];
+      for (final child in bodyChildren) {
+        if (syntaxKindOf(child) != SqlSyn.partitionSpec) continue;
+        final spec = _lowerPartitionSpec(child, dialect);
+        if (spec == null) return null;
+        specs.add(spec);
+      }
+      if (specs.length != 2) return null;
+      operation = SqlAlterRenamePartition(specs.first, specs.last);
+    case SqlSyn.alterSetProperties:
+      operation = SqlAlterSetProperties(_lowerAlterProperties(bodyChildren));
+    case SqlSyn.alterUnsetProperties:
+      operation = SqlAlterUnsetProperties(
+        _lowerAlterProperties(bodyChildren),
+        ifExists: hasKeyword(bodyChildren, 'if'),
+      );
+    case SqlSyn.alterSetLocation:
+      final location = _lowerAlterLocation(bodyChildren);
+      if (location == null) return null;
+      final partitionNode = firstOfKind(bodyChildren, SqlSyn.partitionSpec);
+      final partition =
+          partitionNode == null
+              ? null
+              : _lowerPartitionSpec(partitionNode, dialect);
+      if (partitionNode != null && partition == null) return null;
+      operation = SqlAlterSetLocation(location, partition: partition);
+    case SqlSyn.alterSetSerde:
+      final serdeRaw = firstTextOfKind(bodyChildren, SqlTok.string);
+      operation = SqlAlterSetSerde(
+        serde: serdeRaw == null ? null : decodeStringLiteral(serdeRaw),
+        properties: _lowerAlterProperties(bodyChildren),
+      );
+    default:
+      return null;
+  }
+  return SqlAlterTable(name, operation);
+}
+
+const Set<SqlSyn> _alterTableBodyKinds = {
+  SqlSyn.alterRenameTable,
+  SqlSyn.alterRenameColumn,
+  SqlSyn.alterColumnActions,
+  SqlSyn.alterAddColumns,
+  SqlSyn.alterDropColumns,
+  SqlSyn.alterAddPartition,
+  SqlSyn.alterRenamePartition,
+  SqlSyn.alterSetProperties,
+  SqlSyn.alterUnsetProperties,
+  SqlSyn.alterSetLocation,
+  SqlSyn.alterSetSerde,
+};
+
+SqlName? _lowerAlterObjectName(List<SqlGreen> children, SqlDialect dialect) {
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final liteNode = firstOfKind(children, SqlSyn.identifierLiteName);
+  if (nameNode != null) return _lowerName(nameNode);
+  if (liteNode != null) {
+    return _lowerIdentifierLiteNameNode(liteNode, dialect);
+  }
+  return null;
+}
+
+List<SqlName> _lowerAlterNames(List<SqlGreen> children, SqlDialect dialect) {
+  final names = <SqlName>[];
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == SqlSyn.qualifiedName) {
+      final name = _lowerName(child);
+      if (name == null) return const [];
+      names.add(name);
+    } else if (kind == SqlSyn.identifierLiteName) {
+      final name = _lowerIdentifierLiteNameNode(child, dialect);
+      if (name == null) return const [];
+      names.add(name);
+    }
+  }
+  return names;
+}
+
+SqlAlterColumnAction? _lowerAlterColumnAction(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final valueNode = firstOfKind(children, SqlSyn.alterColumnActionValue);
+  if (valueNode == null) return null;
+  final valueChildren = childrenOf(valueNode);
+  final typeNode = firstOfKind(valueChildren, SqlSyn.typeName);
+  final commentNode = firstOfKind(valueChildren, SqlSyn.commentSpec);
+  final positionNode = firstOfKind(valueChildren, SqlSyn.columnPosition);
+  return SqlAlterColumnAction(
+    name,
+    type: typeNode == null ? null : _lowerType(typeNode),
+    comment: commentNode == null ? null : _lowerAlterComment(commentNode),
+    position: positionNode == null ? null : _lowerColumnPosition(positionNode),
+    nullAction:
+        hasKeyword(valueChildren, 'set')
+            ? SqlAlterNullAction.setNotNull
+            : hasKeyword(valueChildren, 'drop')
+            ? SqlAlterNullAction.dropNotNull
+            : null,
+  );
+}
+
+SqlAlterColumnAction? _lowerAlterChangeType(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final name = _lowerAlterObjectName(children, dialect);
+  final typeNode = firstOfKind(children, SqlSyn.typeName);
+  if (name == null || typeNode == null) return null;
+  final positionNode = firstOfKind(children, SqlSyn.columnPosition);
+  return SqlAlterColumnAction(
+    name,
+    type: _lowerType(typeNode),
+    position: positionNode == null ? null : _lowerColumnPosition(positionNode),
+  );
+}
+
+SqlAlterColumnDefinition? _lowerAlterColumnDefinition(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  final typeNode = firstOfKind(children, SqlSyn.typeName);
+  if (name == null || typeNode == null) return null;
+  final type = _lowerType(typeNode);
+  if (type == null) return null;
+  final commentNode = firstOfKind(children, SqlSyn.commentSpec);
+  final positionNode = firstOfKind(children, SqlSyn.columnPosition);
+  final defaultNode = firstOfKind(children, SqlSyn.alterColumnDefault);
+  SqlExpression? defaultExpression;
+  if (defaultNode != null) {
+    defaultExpression = _lowerFirstExpression(childrenOf(defaultNode), dialect);
+    if (defaultExpression == null) return null;
+  }
+  return SqlAlterColumnDefinition(
+    name,
+    type,
+    notNull: firstOfKind(children, SqlSyn.alterColumnOption) != null,
+    defaultExpression: defaultExpression,
+    comment: commentNode == null ? null : _lowerAlterComment(commentNode),
+    position: positionNode == null ? null : _lowerColumnPosition(positionNode),
+  );
+}
+
+String? _lowerAlterComment(SqlGreen node) {
+  final raw = firstTextOfKind(childrenOf(node), SqlTok.string);
+  return raw == null ? null : decodeStringLiteral(raw);
+}
+
+SqlColumnPosition? _lowerColumnPosition(SqlGreen node) {
+  final children = childrenOf(node);
+  if (hasKeyword(children, 'first')) {
+    return const SqlColumnPosition(SqlColumnPositionKind.first);
+  }
+  final afterNode = firstOfKind(children, SqlSyn.identifierName);
+  final after = afterNode == null ? null : _lowerIdentifierName(afterNode);
+  return after == null
+      ? null
+      : SqlColumnPosition(SqlColumnPositionKind.after, after: SqlName([after]));
+}
+
+SqlPartitionSpec? _lowerPartitionSpec(SqlGreen node, SqlDialect dialect) {
+  final values = <SqlPartitionValue>[];
+  for (final child in childrenOf(node)) {
+    if (syntaxKindOf(child) != SqlSyn.partitionValue) continue;
+    final valueChildren = childrenOf(child);
+    final nameNode = firstOfKind(valueChildren, SqlSyn.identifierName);
+    final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+    if (name == null) return null;
+    final isDefault = hasKeyword(valueChildren, 'default');
+    final expression =
+        isDefault ? null : _lowerFirstExpression(valueChildren, dialect);
+    values.add(
+      SqlPartitionValue(
+        SqlName([name]),
+        value: expression,
+        isDefault: isDefault,
+      ),
+    );
+  }
+  return values.isEmpty ? null : SqlPartitionSpec(values);
+}
+
+SqlPartitionSpecLocation? _lowerPartitionSpecLocation(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  final specNode = firstOfKind(children, SqlSyn.partitionSpec);
+  if (specNode == null) return null;
+  final spec = _lowerPartitionSpec(specNode, dialect);
+  if (spec == null) return null;
+  final locationNode = firstOfKind(children, SqlSyn.locationSpec);
+  final locationRaw =
+      locationNode == null
+          ? null
+          : firstTextOfKind(childrenOf(locationNode), SqlTok.string);
+  return SqlPartitionSpecLocation(
+    spec,
+    location: locationRaw == null ? null : decodeStringLiteral(locationRaw),
+  );
+}
+
+List<SqlSerdeProperty> _lowerAlterProperties(List<SqlGreen> children) {
+  final list = firstOfKind(children, SqlSyn.propertyList);
+  return list == null ? const [] : _lowerProperties(list);
+}
+
+String? _lowerAlterLocation(List<SqlGreen> children) {
+  final locationNode = firstOfKind(children, SqlSyn.locationSpec);
+  if (locationNode == null) return null;
+  final raw = firstTextOfKind(childrenOf(locationNode), SqlTok.string);
+  return raw == null ? null : decodeStringLiteral(raw);
+}
+
+SqlAlterView? _lowerAlterView(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  SqlGreen? body;
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == null) continue;
+    if (kind == SqlSyn.alterViewQuery ||
+        kind == SqlSyn.alterViewSchema ||
+        kind == SqlSyn.alterSetProperties ||
+        kind == SqlSyn.alterUnsetProperties) {
+      body = child;
+      break;
+    }
+  }
+  if (body == null) return null;
+  final bodyChildren = childrenOf(body);
+  final SqlAlterViewOperation operation;
+  switch (syntaxKindOf(body)) {
+    case SqlSyn.alterViewQuery:
+      final queryNode = firstOfKind(bodyChildren, SqlSyn.query);
+      final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+      if (query == null) return null;
+      operation = SqlAlterViewQuery(query);
+    case SqlSyn.alterViewSchema:
+      final bindingNode = firstOfKind(bodyChildren, SqlSyn.schemaBinding);
+      final mode = bindingNode == null ? null : _lowerSchemaMode(bindingNode);
+      if (mode == null) return null;
+      operation = SqlAlterViewSchema(mode);
+    case SqlSyn.alterSetProperties:
+      operation = SqlAlterViewSetProperties(
+        _lowerAlterProperties(bodyChildren),
+      );
+    case SqlSyn.alterUnsetProperties:
+      operation = SqlAlterViewUnsetProperties(
+        _lowerAlterProperties(bodyChildren),
+        ifExists: hasKeyword(bodyChildren, 'if'),
+      );
+    default:
+      return null;
+  }
+  return SqlAlterView(name, operation);
+}
+
+SqlAlterSchema? _lowerAlterSchema(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  SqlGreen? body;
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == null) continue;
+    if (kind == SqlSyn.alterSetProperties ||
+        kind == SqlSyn.alterUnsetProperties ||
+        kind == SqlSyn.alterSetLocation ||
+        kind == SqlSyn.alterSetCollation) {
+      body = child;
+      break;
+    }
+  }
+  if (body == null) return null;
+  final bodyChildren = childrenOf(body);
+  switch (syntaxKindOf(body)) {
+    case SqlSyn.alterSetProperties:
+      return SqlAlterSchema(
+        name,
+        SqlAlterSchemaKind.setProperties,
+        properties: _lowerAlterProperties(bodyChildren),
+        ifExists: hasKeyword(bodyChildren, 'if'),
+      );
+    case SqlSyn.alterUnsetProperties:
+      return SqlAlterSchema(
+        name,
+        SqlAlterSchemaKind.unsetProperties,
+        properties: _lowerAlterProperties(bodyChildren),
+        ifExists: hasKeyword(bodyChildren, 'if'),
+      );
+    case SqlSyn.alterSetLocation:
+      final location = _lowerAlterLocation(bodyChildren);
+      if (location == null) return null;
+      return SqlAlterSchema(
+        name,
+        SqlAlterSchemaKind.setLocation,
+        location: location,
+      );
+    case SqlSyn.alterSetCollation:
+      final collationNode = firstOfKind(bodyChildren, SqlSyn.collationSpec);
+      final collation =
+          collationNode == null ? null : _lowerCollationName(collationNode);
+      if (collation == null) return null;
+      return SqlAlterSchema(
+        name,
+        SqlAlterSchemaKind.setCollation,
+        collation: collation,
+      );
+    default:
+      return null;
+  }
+}
+
+String? _lowerCollationName(SqlGreen node) {
+  final nameNode = firstOfKind(childrenOf(node), SqlSyn.identifierName);
+  return nameNode == null ? null : _lowerIdentifierName(nameNode);
 }
 
 SqlDrop? _lowerDrop(SqlGreen node, SqlDialect dialect) {

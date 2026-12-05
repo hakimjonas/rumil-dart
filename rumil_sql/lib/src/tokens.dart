@@ -204,6 +204,84 @@ enum SqlSyn {
   /// One `USING resource` entry on the `AS 'class'` form.
   functionResource,
 
+  /// `ALTER TABLE ...`.
+  alterTable,
+
+  /// `ALTER VIEW ...`.
+  alterView,
+
+  /// `ALTER SCHEMA|DATABASE ...`.
+  alterSchema,
+
+  /// `RENAME TO newName` on an ALTER.
+  alterRenameTable,
+
+  /// `RENAME COLUMN old TO new` on an ALTER.
+  alterRenameColumn,
+
+  /// One `name action, ...` entry of an ALTER/CHANGE COLUMN clause.
+  alterColumnAction,
+
+  /// The action of one [SqlSyn.alterColumnAction].
+  alterColumnActionValue,
+
+  /// The comma-separated `ALTER|CHANGE COLUMN` action list.
+  alterColumnActions,
+
+  /// `ADD COLUMN|COLUMNS ...` on an ALTER TABLE.
+  alterAddColumns,
+
+  /// One `name type [descriptor]` on `ADD COLUMN`.
+  alterColumnDefinition,
+
+  /// A `NOT NULL` descriptor on an added column.
+  alterColumnOption,
+
+  /// A `DEFAULT expression` descriptor on an added column.
+  alterColumnDefault,
+
+  /// `DROP COLUMN|COLUMNS ...` on an ALTER TABLE.
+  alterDropColumns,
+
+  /// `ADD [IF NOT EXISTS] PARTITION ...` on an ALTER TABLE.
+  alterAddPartition,
+
+  /// `RENAME TO PARTITION` on an ALTER TABLE.
+  alterRenamePartition,
+
+  /// `SET TBLPROPERTIES (...)` on an ALTER.
+  alterSetProperties,
+
+  /// `UNSET TBLPROPERTIES (...)` on an ALTER.
+  alterUnsetProperties,
+
+  /// `SET LOCATION '...'` on an ALTER.
+  alterSetLocation,
+
+  /// `SET SERDE` or `SET SERDEPROPERTIES` on an ALTER TABLE.
+  alterSetSerde,
+
+  /// `DEFAULT COLLATION name` on an ALTER SCHEMA.
+  alterSetCollation,
+
+  /// `ALTER VIEW name AS? query`.
+  alterViewQuery,
+
+  /// `ALTER VIEW name WITH SCHEMA ...`.
+  alterViewSchema,
+
+  /// `FIRST` or `AFTER name` on an ALTER column.
+  columnPosition,
+
+  /// `PARTITION (name = value, ...)`.
+  partitionSpec,
+
+  /// One `name [= value]` in a partition spec.
+  partitionValue,
+
+  /// A partition spec with an optional `LOCATION '...'`.
+  partitionSpecLocation,
+
   /// `OPTIONS (...)` on a `CREATE TABLE`.
   optionsClause,
 

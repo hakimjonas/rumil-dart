@@ -23,7 +23,7 @@ final class SqlDdlGrammar {
   ///
   /// Both forms share the query and type parsers of [grammar].
   late final SqlGreenParser statement = sqlNode(SqlSyn.ddl, [
-    singlePart(createTable | createView | drop | createFunction),
+    singlePart(createTable | createView | drop | createFunction | alter),
   ]);
 
   /// `CREATE TABLE [IF NOT EXISTS] name [(columns)] [USING provider]
@@ -334,6 +334,287 @@ final class SqlDdlGrammar {
         singlePart(_keyword('security')),
         singlePart(_keyword('invoker') | _keyword('definer')),
       ]);
+
+  /// `ALTER TABLE ...`, `ALTER VIEW ...`, or `ALTER SCHEMA|DATABASE ...`.
+  late final SqlGreenParser alter = _alterTable | _alterView | _alterSchema;
+
+  late final SqlGreenParser _alterTable = sqlNode(SqlSyn.alterTable, [
+    singlePart(_keyword('alter')),
+    singlePart(_keyword('table')),
+    singlePart(_objectName),
+    singlePart(_alterTableBody),
+  ]);
+
+  late final SqlGreenParser _alterTableBody =
+      _alterRenameColumn |
+      _alterRenameTable |
+      _alterAddColumns |
+      _alterDropColumns |
+      _alterAddPartition |
+      _alterRenamePartition |
+      _alterSetProperties |
+      _alterUnsetProperties |
+      _alterSetSerde |
+      _alterSetLocation |
+      _alterColumnActions |
+      _alterChangeType;
+
+  late final SqlGreenParser _alterRenameTable =
+      sqlNode(SqlSyn.alterRenameTable, [
+        singlePart(_keyword('rename')),
+        singlePart(_keyword('to')),
+        singlePart(_objectName),
+      ]);
+
+  late final SqlGreenParser _alterRenameColumn =
+      sqlNode(SqlSyn.alterRenameColumn, [
+        singlePart(_keyword('rename')),
+        singlePart(_keyword('column')),
+        singlePart(_objectName),
+        singlePart(_keyword('to')),
+        singlePart(_objectName),
+      ]);
+
+  late final SqlGreenParser _alterAddColumns =
+      _alterAddColumnsParen | _alterAddColumnsBare;
+
+  late final SqlGreenParser _alterAddColumnsParen =
+      sqlNode(SqlSyn.alterAddColumns, [
+        singlePart(_keyword('add')),
+        singlePart(_keyword('column') | _keyword('columns')),
+        singlePart(symbolToken('(')),
+        singlePart(_alterColumnDefinition),
+        manyParts(pairParts(symbolToken(','), _alterColumnDefinition)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  late final SqlGreenParser _alterAddColumnsBare =
+      sqlNode(SqlSyn.alterAddColumns, [
+        singlePart(_keyword('add')),
+        singlePart(_keyword('column') | _keyword('columns')),
+        singlePart(_alterColumnDefinition),
+        manyParts(pairParts(symbolToken(','), _alterColumnDefinition)),
+      ]);
+
+  /// One `name type [NOT NULL] [DEFAULT expression] [COMMENT '...']
+  /// [FIRST | AFTER name]` added column.
+  late final SqlGreenParser _alterColumnDefinition =
+      sqlNode(SqlSyn.alterColumnDefinition, [
+        singlePart(_objectName),
+        singlePart(expressions.typeNameParser),
+        manyParts(singlePart(_alterColumnDescriptor)),
+      ]);
+
+  late final SqlGreenParser _alterColumnDescriptor =
+      sqlNode(SqlSyn.alterColumnOption, [
+        singlePart(_keyword('not')),
+        singlePart(_keyword('null')),
+      ]) |
+      sqlNode(SqlSyn.alterColumnDefault, [
+        singlePart(_keyword('default')),
+        singlePart(expressions.expression),
+      ]) |
+      commentSpec |
+      columnPosition;
+
+  late final SqlGreenParser _alterDropColumns =
+      _alterDropColumnsParen | _alterDropColumnsBare;
+
+  late final SqlGreenParser _alterDropColumnsParen =
+      sqlNode(SqlSyn.alterDropColumns, [
+        singlePart(_keyword('drop')),
+        singlePart(_keyword('column') | _keyword('columns')),
+        optionalListPart(_ifExists),
+        singlePart(symbolToken('(')),
+        singlePart(_objectName),
+        manyParts(pairParts(symbolToken(','), _objectName)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  late final SqlGreenParser _alterDropColumnsBare =
+      sqlNode(SqlSyn.alterDropColumns, [
+        singlePart(_keyword('drop')),
+        singlePart(_keyword('column') | _keyword('columns')),
+        optionalListPart(_ifExists),
+        singlePart(_objectName),
+        manyParts(pairParts(symbolToken(','), _objectName)),
+      ]);
+
+  late final SqlGreenParser _alterAddPartition =
+      sqlNode(SqlSyn.alterAddPartition, [
+        singlePart(_keyword('add')),
+        optionalListPart(_ifNotExists),
+        singlePart(_partitionSpecLocation),
+        manyParts(singlePart(_partitionSpecLocation)),
+      ]);
+
+  late final SqlGreenParser _partitionSpecLocation = sqlNode(
+    SqlSyn.partitionSpecLocation,
+    [singlePart(_partitionSpec), optionalPart(locationSpec)],
+  );
+
+  late final SqlGreenParser _alterRenamePartition =
+      sqlNode(SqlSyn.alterRenamePartition, [
+        singlePart(_partitionSpec),
+        singlePart(_keyword('rename')),
+        singlePart(_keyword('to')),
+        singlePart(_partitionSpec),
+      ]);
+
+  late final SqlGreenParser _partitionSpec = sqlNode(SqlSyn.partitionSpec, [
+    singlePart(_keyword('partition')),
+    singlePart(symbolToken('(')),
+    singlePart(_partitionValue),
+    manyParts(pairParts(symbolToken(','), _partitionValue)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenParser _partitionValue = sqlNode(SqlSyn.partitionValue, [
+    singlePart(expressions.identifierNameParser),
+    optionalListPart(
+      greenSeq([
+        singlePart(symbolToken('=')),
+        singlePart(_keyword('default') | expressions.expression),
+      ]),
+    ),
+  ]);
+
+  late final SqlGreenParser _alterSetProperties =
+      sqlNode(SqlSyn.alterSetProperties, [
+        singlePart(_keyword('set')),
+        singlePart(_keyword('tblproperties')),
+        singlePart(grammar.propertyListParser),
+      ]);
+
+  late final SqlGreenParser _alterUnsetProperties =
+      sqlNode(SqlSyn.alterUnsetProperties, [
+        singlePart(_keyword('unset')),
+        singlePart(_keyword('tblproperties')),
+        optionalListPart(_ifExists),
+        singlePart(grammar.propertyListParser),
+      ]);
+
+  late final SqlGreenParser _alterSetSerde =
+      sqlNode(SqlSyn.alterSetSerde, [
+        singlePart(_keyword('set')),
+        singlePart(_keyword('serde')),
+        singlePart(stringToken()),
+        optionalListPart(
+          greenSeq([
+            singlePart(_keyword('with')),
+            singlePart(_keyword('serdeproperties')),
+            singlePart(grammar.propertyListParser),
+          ]),
+        ),
+      ]) |
+      sqlNode(SqlSyn.alterSetSerde, [
+        singlePart(_keyword('set')),
+        singlePart(_keyword('serdeproperties')),
+        singlePart(grammar.propertyListParser),
+      ]);
+
+  late final SqlGreenParser _alterSetLocation =
+      sqlNode(SqlSyn.alterSetLocation, [
+        optionalPart(_partitionSpec),
+        singlePart(_keyword('set')),
+        singlePart(locationSpec),
+      ]);
+
+  late final SqlGreenParser _alterColumnActions =
+      sqlNode(SqlSyn.alterColumnActions, [
+        singlePart(_keyword('alter') | _keyword('change')),
+        optionalPart(_keyword('column')),
+        singlePart(_alterColumnAction),
+        manyParts(pairParts(symbolToken(','), _alterColumnAction)),
+      ]);
+
+  late final SqlGreenParser _alterColumnAction = sqlNode(
+    SqlSyn.alterColumnAction,
+    [singlePart(_objectName), singlePart(_alterColumnActionValue)],
+  );
+
+  late final SqlGreenParser _alterColumnActionValue =
+      sqlNode(SqlSyn.alterColumnActionValue, [
+        singlePart(_keyword('type')),
+        singlePart(expressions.typeNameParser),
+      ]) |
+      sqlNode(SqlSyn.alterColumnActionValue, [singlePart(commentSpec)]) |
+      sqlNode(SqlSyn.alterColumnActionValue, [singlePart(columnPosition)]) |
+      sqlNode(SqlSyn.alterColumnActionValue, [
+        singlePart(_keyword('set')),
+        singlePart(_keyword('not')),
+        singlePart(_keyword('null')),
+      ]) |
+      sqlNode(SqlSyn.alterColumnActionValue, [
+        singlePart(_keyword('drop')),
+        singlePart(_keyword('not')),
+        singlePart(_keyword('null')),
+      ]);
+
+  /// The Hive `CHANGE [COLUMN] name type [FIRST | AFTER name]` spelling.
+  late final SqlGreenParser _alterChangeType =
+      sqlNode(SqlSyn.alterColumnActions, [
+        singlePart(_keyword('change')),
+        optionalPart(_keyword('column')),
+        singlePart(_objectName),
+        singlePart(expressions.typeNameParser),
+        optionalPart(columnPosition),
+      ]);
+
+  /// `FIRST` or `AFTER name`.
+  late final SqlGreenParser columnPosition =
+      sqlNode(SqlSyn.columnPosition, [singlePart(_keyword('first'))]) |
+      sqlNode(SqlSyn.columnPosition, [
+        singlePart(_keyword('after')),
+        singlePart(expressions.identifierNameParser),
+      ]);
+
+  late final SqlGreenParser _alterView = sqlNode(SqlSyn.alterView, [
+    singlePart(_keyword('alter')),
+    singlePart(_keyword('view')),
+    singlePart(_objectName),
+    singlePart(_alterViewBody),
+  ]);
+
+  late final SqlGreenParser _alterViewBody =
+      _alterViewSchema |
+      _alterSetProperties |
+      _alterUnsetProperties |
+      _alterViewQuery;
+
+  late final SqlGreenParser _alterViewQuery = sqlNode(SqlSyn.alterViewQuery, [
+    optionalPart(_keyword('as')),
+    singlePart(grammar.query),
+  ]);
+
+  late final SqlGreenParser _alterViewSchema = sqlNode(SqlSyn.alterViewSchema, [
+    singlePart(schemaBinding),
+  ]);
+
+  late final SqlGreenParser _alterSchema = sqlNode(SqlSyn.alterSchema, [
+    singlePart(_keyword('alter')),
+    singlePart(_keyword('schema') | _keyword('database')),
+    singlePart(_objectName),
+    singlePart(_alterSchemaBody),
+  ]);
+
+  late final SqlGreenParser _alterSchemaBody =
+      sqlNode(SqlSyn.alterSetProperties, [
+        singlePart(_keyword('set')),
+        singlePart(_keyword('dbproperties') | _keyword('properties')),
+        singlePart(grammar.propertyListParser),
+      ]) |
+      sqlNode(SqlSyn.alterUnsetProperties, [
+        singlePart(_keyword('unset')),
+        singlePart(_keyword('dbproperties') | _keyword('properties')),
+        optionalListPart(_ifExists),
+        singlePart(grammar.propertyListParser),
+      ]) |
+      sqlNode(SqlSyn.alterSetLocation, [
+        singlePart(_keyword('set')),
+        singlePart(locationSpec),
+      ]) |
+      sqlNode(SqlSyn.alterSetCollation, [singlePart(collationSpec)]);
 
   /// `DROP TABLE`, `DROP VIEW`, `DROP [TEMPORARY] FUNCTION`,
   /// `DROP SCHEMA|DATABASE`, or `DROP TEMPORARY VARIABLE|VAR`.

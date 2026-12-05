@@ -87,7 +87,7 @@ void main() {
     test('routine characteristics', () {
       final function = functionOf(
         'CREATE FUNCTION f(a INT) RETURNS INT '
-        'LANGUAGE SQL DETERMINISTIC CONTAINS SQL '
+        'LANGUAGE SQL DETERMINISTIC CONTAINS SQL READS SQL DATA '
         "SQL SECURITY INVOKER COMMENT 'c' RETURN a",
       );
       expect(
@@ -96,6 +96,7 @@ void main() {
           SqlRoutineCharacteristicKind.language,
           SqlRoutineCharacteristicKind.deterministic,
           SqlRoutineCharacteristicKind.containsSql,
+          SqlRoutineCharacteristicKind.readsSqlData,
           SqlRoutineCharacteristicKind.securityInvoker,
           SqlRoutineCharacteristicKind.comment,
         ],
