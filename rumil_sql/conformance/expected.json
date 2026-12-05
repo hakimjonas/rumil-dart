@@ -612,11 +612,11 @@
         "total": 2075,
         "sparkAccepted": 2055,
         "sparkRejected": 20,
-        "trueAccept": 2052,
+        "trueAccept": 2055,
         "trueReject": 20,
         "falseAccept": 0,
-        "falseReject": 3,
-        "parity": 0.9985542168674699
+        "falseReject": 0,
+        "parity": 1.0
       },
       "dml": {
         "total": 869,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 14497,
+      "trueAccept": 14500,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 1775,
-      "parity": 0.8926844014510278
+      "falseReject": 1772,
+      "parity": 0.8928657799274486
     },
     "composition": {
       "accepted": {
@@ -932,14 +932,6 @@
         "ours": "reject"
       },
       {
-        "file": "datetime-formatting.sql",
-        "index": 0,
-        "class": "ddl",
-        "statement": "--- TESTS FOR DATETIME FORMATTING FUNCTIONS ---\n\ncreate temporary view v as select col from values\n (timestamp '1582-06-01 11:33:33.123UTC+080000'),\n (timestamp '1970-01-01 00:00:00.000Europe/Paris'),…",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
         "file": "describe-query.sql",
         "index": 10,
         "class": "describe",
@@ -969,22 +961,6 @@
         "class": "select",
         "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
         "spark": "1",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 107,
-        "class": "ddl",
-        "statement": "\n\n-- SPARK-48273: Aggregation operation in statements using identifier clause for table name\ncreate temporary view identifier('v1') as (select my_col from (values (1), (2), (1) as (my_col)) group by 1…",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 109,
-        "class": "ddl",
-        "statement": "\ncreate table identifier('t2') using csv as (select my_col from (values (1), (2), (1) as (my_col)) group by 1)",
-        "spark": "",
         "ours": "reject"
       }
     ],

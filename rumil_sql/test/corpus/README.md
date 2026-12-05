@@ -37,6 +37,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/cte.sql` | `cte-exists-shadow.sql`, `cte-scalar-self-reference.sql`, `cte-self-reference.sql` |
 | `core/src/test/resources/sql-tests/inputs/cross-join.sql` | `join-cross.sql`, `join-parenthesized.sql` |
 | `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
+| `core/src/test/resources/sql-tests/inputs/datetime-formatting.sql` | `query-timestamp-utc-offset.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-part-after-analyze.sql` | `drop-table-basic.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-query.sql` | `ddl-create-table-column-comment.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-table-after-alter-table.sql` | `alter-table-unset-tblproperties.sql` |
@@ -58,7 +59,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/having-and-order-by-recursive-type-name-resolution.sql` | `dereference-subscript.sql`, `subscript-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/having.sql` | `having-aggregate.sql`, `having-grouping-expr.sql`, `having-or-null-test.sql`, `having-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/higher-order-functions.sql` | `complex-array-function.sql`, `higher-order-aggregate.sql`, `higher-order-exists.sql`, `higher-order-filter.sql`, `higher-order-transform-one.sql`, `higher-order-transform-two.sql`, `row-constructor-lambda.sql` |
-| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `alter-schema-set-location.sql`, `alter-schema-set-properties.sql`, `alter-table-alter-column.sql`, `alter-table-drop-column.sql`, `ddl-create-schema.sql`, `ddl-create-schema-identifier-name.sql`, `ddl-create-schema-if-not-exists.sql`, `ddl-create-table-identifier-name.sql`, `drop-function-temporary.sql`, `drop-table-identifier.sql`, `function-table.sql`, `identifier-lite-alias.sql`, `identifier-lite-table-function.sql`, `identifier-qualified-bare.sql`, `identifier-qualified-literal.sql`, `inline-table-identifier-alias.sql`, `inline-table-identifier-function-backtick.sql`, `inline-table-identifier-function.sql`, `inline-table-identifier-int.sql`, `inline-table-identifier-multipart.sql`, `inline-table-identifier-using.sql`, `lateral-view-identifier-outer.sql`, `lateral-view-identifier.sql`, `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `view-identifier-name.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
+| `core/src/test/resources/sql-tests/inputs/identifier-clause.sql` | `alter-schema-set-location.sql`, `alter-schema-set-properties.sql`, `alter-table-alter-column.sql`, `alter-table-drop-column.sql`, `ddl-create-schema.sql`, `ddl-create-schema-identifier-name.sql`, `ddl-create-schema-if-not-exists.sql`, `ddl-create-table-identifier-name.sql`, `drop-function-temporary.sql`, `drop-table-identifier.sql`, `function-table.sql`, `identifier-lite-alias.sql`, `identifier-lite-table-function.sql`, `identifier-qualified-bare.sql`, `identifier-qualified-literal.sql`, `inline-table-identifier-alias.sql`, `inline-table-identifier-function-backtick.sql`, `inline-table-identifier-function.sql`, `inline-table-identifier-int.sql`, `inline-table-identifier-multipart.sql`, `inline-table-identifier-using.sql`, `lateral-view-identifier-outer.sql`, `lateral-view-identifier.sql`, `query-inline-table-column-alias.sql`, `unpivot-identifier-aliases.sql`, `unpivot-multi-identifier-aliases.sql`, `view-identifier-name.sql`, `window-identifier-def.sql`, `window-identifier-over.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-all.sql` | `ilike-all.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike-any.sql` | `ilike-any.sql` |
 | `core/src/test/resources/sql-tests/inputs/ilike.sql` | `ilike-escape.sql`, `ilike-plain.sql` |
@@ -155,7 +156,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-605 files, 136 upstream sources.
+607 files, 137 upstream sources.
 
 ## Exclusions
 

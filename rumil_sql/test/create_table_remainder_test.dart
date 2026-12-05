@@ -158,13 +158,13 @@ void main() {
       );
     });
 
-    test('the query-blocked identifier table stays rejected', () {
+    test('the identifier table with a query now parses', () {
       expect(
-        parseSql(
+        parseOk(
           "create table identifier('t2') using csv as "
           '(select my_col from (values (1), (2), (1) as (my_col)) group by 1)',
-        ),
-        isNot(isA<Success<ParseError, SqlParsed>>()),
+        ).ddl,
+        isA<SqlCreateTable>(),
       );
     });
 

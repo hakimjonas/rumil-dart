@@ -1844,14 +1844,20 @@ final class SqlInlineTable extends SqlRelation {
   @override
   final SqlTableAlias? alias;
 
+  /// The `AS (name, ...)` column aliases with no table name, in source order.
+  final List<String> columnAliases;
+
   /// Creates an inline table.
-  const SqlInlineTable(this.rows, [this.alias]);
+  const SqlInlineTable(this.rows, [this.alias, this.columnAliases = const []]);
 
   @override
-  String toString() =>
-      alias == null
-          ? 'SqlInlineTable($rows)'
-          : 'SqlInlineTable($rows AS $alias)';
+  String toString() {
+    final base = 'SqlInlineTable($rows';
+    if (columnAliases.isNotEmpty) {
+      return '$base AS (${columnAliases.join(', ')}))';
+    }
+    return alias == null ? '$base)' : '$base AS $alias)';
+  }
 }
 
 /// A table-valued function call used as a relation.
@@ -3405,14 +3411,24 @@ final class SqlInlineTableQuery extends SqlQueryBody {
   /// The table alias, or null.
   final SqlTableAlias? alias;
 
+  /// The `AS (name, ...)` column aliases with no table name, in source order.
+  final List<String> columnAliases;
+
   /// Creates an inline-table query.
-  const SqlInlineTableQuery(this.rows, [this.alias]);
+  const SqlInlineTableQuery(
+    this.rows, [
+    this.alias,
+    this.columnAliases = const [],
+  ]);
 
   @override
-  String toString() =>
-      alias == null
-          ? 'SqlInlineTableQuery($rows)'
-          : 'SqlInlineTableQuery($rows AS $alias)';
+  String toString() {
+    final base = 'SqlInlineTableQuery($rows';
+    if (columnAliases.isNotEmpty) {
+      return '$base AS (${columnAliases.join(', ')}))';
+    }
+    return alias == null ? '$base)' : '$base AS $alias)';
+  }
 }
 
 /// A parenthesized query used as a set-operation operand.

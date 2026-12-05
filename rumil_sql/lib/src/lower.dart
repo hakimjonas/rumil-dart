@@ -1270,7 +1270,7 @@ SqlQueryBody? _lowerQueryBody(SqlGreen node, SqlDialect dialect) {
       final table = _lowerInlineTable(node, dialect);
       return table == null
           ? null
-          : SqlInlineTableQuery(table.rows, table.alias);
+          : SqlInlineTableQuery(table.rows, table.alias, table.columnAliases);
     case SqlSyn.parenQuery:
       final query = firstOfKind(childrenOf(node), SqlSyn.query);
       final lowered = query == null ? null : lowerQuery(query, dialect);
@@ -2316,7 +2316,17 @@ SqlInlineTable? _lowerInlineTable(SqlGreen node, SqlDialect dialect) {
     }
     rows.add(row);
   }
-  return SqlInlineTable(rows, _lowerTableAlias(children));
+  return SqlInlineTable(
+    rows,
+    _lowerTableAlias(children),
+    _lowerInlineTableColumnAliases(children),
+  );
+}
+
+List<String> _lowerInlineTableColumnAliases(List<SqlGreen> children) {
+  final node = firstOfKind(children, SqlSyn.inlineTableAlias);
+  if (node == null) return const [];
+  return _lowerColumnNames(firstOfKind(childrenOf(node), SqlSyn.columnList));
 }
 
 SqlTableFunction? _lowerTableFunction(SqlGreen node, SqlDialect dialect) {

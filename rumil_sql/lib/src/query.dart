@@ -1142,7 +1142,7 @@ final class SqlGrammar {
     singlePart(_keyword('values')),
     singlePart(_inlineRow),
     manyParts(pairParts(symbolToken(','), _inlineRow)),
-    optionalPart(tableAliasParser),
+    optionalPart(tableAliasParser | _inlineTableColumnAlias),
   ]).flatMap((green) {
     final widths = <int>[];
     int? aliasWidth;
@@ -1154,7 +1154,8 @@ final class SqlGrammar {
       if (child is GreenTree<SqlTok, SqlSyn>) {
         if (child.kind == SqlSyn.inlineRow) {
           widths.add(_inlineRowWidth(child));
-        } else if (child.kind == SqlSyn.tableAlias) {
+        } else if (child.kind == SqlSyn.tableAlias ||
+            child.kind == SqlSyn.inlineTableAlias) {
           aliasWidth = _aliasWidth(child);
         }
       }
@@ -1164,6 +1165,12 @@ final class SqlGrammar {
       validateInlineTable(widths, aliasWidth) ?? _validateInlineCasts(green),
     );
   });
+
+  /// `AS (name, ...)` on an inline table, with no table name.
+  late final SqlGreenParser _inlineTableColumnAlias = sqlNode(
+    SqlSyn.inlineTableAlias,
+    [singlePart(_keyword('as')), singlePart(columnList)],
+  );
 
   /// One inline-table row: `(expr, ...)` or a single expression.
   late final SqlGreenParser _inlineRow =

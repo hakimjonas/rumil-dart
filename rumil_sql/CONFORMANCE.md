@@ -128,18 +128,18 @@ false reject is the reverse.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | select | 12368 | 12156 | 212 | 12155 | 212 | 0 | 1 | 99.99% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
-| ddl | 2075 | 2055 | 20 | 2052 | 20 | 0 | 3 | 99.86% |
+| ddl | 2075 | 2055 | 20 | 2055 | 20 | 0 | 0 | 100.00% |
 | dml | 869 | 869 | 0 | 0 | 0 | 0 | 869 | 0.00% |
 | set | 281 | 273 | 8 | 0 | 8 | 0 | 273 | 2.85% |
 | describe | 173 | 166 | 7 | 0 | 7 | 0 | 166 | 4.05% |
 | other | 502 | 485 | 17 | 24 | 17 | 0 | 461 | 8.17% |
-| total | 16540 | 16272 | 268 | 14497 | 268 | 0 | 1775 | 89.27% |
+| total | 16540 | 16272 | 268 | 14500 | 268 | 0 | 1772 | 89.29% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
 a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The DDL
-class now accepts 2,052 of its 2,075 labelled statements and rejects all 20 Spark
-rejects, a parity of 99.86%. The overall parity is 89.27%; the parser still does
+class now accepts 2,055 of its 2,075 labelled statements and rejects all 20 Spark
+rejects, a parity of 100.00%. The overall parity is 89.29%; the parser still does
 not attempt most of the non-query statements. The labelled corpus is 16,540
 after excluding the two config-region pipe statements, the five
 `bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
@@ -189,6 +189,11 @@ Fixed samples and their valid counterparts:
 | `select * from t1 JOIN LATERAL (SELECT 1) USING (c2)` | `select * from t1 JOIN LATERAL (SELECT 1) ON c2 = 1` |
 | `select IDENTIFIER('c 1')` | ``select IDENTIFIER('`c 1`')`` |
 | the unclosed comment in `comments.sql` | a closed block comment |
+
+The timestamp literal accepts the `UTC` and `GMT` numeric offsets
+(`UTC+080000`, `GMT+08:00:00`) in addition to the named zones and the bare
+offsets. The offset is validated as the equivalent bare offset, and the
+original text stays in the AST.
 
 The pinned oracle rejects the mixed-unit literal `interval 3 month 1 hour`
 (`_LEGACY_ERROR_TEMP_0029` when used in `CAST(interval 3 month 1 hour AS
@@ -1347,6 +1352,10 @@ expressions:
   parser does not evaluate the name expression; a non-literal name keeps its
   source text, and the analyzer resolves or rejects it. The backticked variant
   `` `IDENTIFIER`('abs')(c1) `` is accepted the same way.
+- `VALUES ... AS (c1, c2)` applies a column alias list with no table name. The
+  inline table carries `columnAliases` and leaves the table alias null; a width
+  mismatch rejects. The existing `AS tableAlias` and `AS tableAlias(c1, c2)`
+  forms keep their `alias` shape.
 
 The narrow eager evaluation is unchanged: only a string literal cast to an
 integer type is checked. `VALUES(CAST('3' AS INT))` parses;
@@ -1777,11 +1786,11 @@ the `CASCADE`/`RESTRICT` choice. `SqlParsed.ddl` carries the DDL AST;
 `SqlParsed.ast` stays the query AST. The document parser tries the DDL subset
 first and then the query, so a query statement keeps its path and AST.
 
-Subset size: **2,052** of the 2,075 labelled DDL statements (2,079 minus the 4
+Subset size: **2,055** of the 2,075 labelled DDL statements (2,079 minus the 4
 config-variant schema-binding statements): 1,933 earlier `CREATE`/`DROP`
 statements, **72 `ALTER` statements** (55 `ALTER TABLE`, 14 `ALTER VIEW`, and
 3 `ALTER SCHEMA`), **26 `CREATE SCHEMA`/`DATABASE` statements**,
-**10 datasource temporary views**, and **11 `CREATE TABLE` statements**. The
+**10 datasource temporary views**, and **12 `CREATE TABLE` statements**. The
 table
 forms are 7 renames (6 table and
 1 partition), 2 column renames, 17 column actions, 15 add-column statements, 1
@@ -1790,25 +1799,20 @@ drop-column, 7 table-property statements, 1 serde-properties, 3 add-partition,
 are 8 query bodies, 4 `WITH SCHEMA` modes, and 2 property statements. The three
 schema forms are set properties, set location, and default collation. The
 namespace forms are 21 plain, 3 with `IF NOT EXISTS`, 1 with
-`DEFAULT COLLATION`, and 1 with an identifier-lite name. The
-remaining **3** DDL false rejects are 2 `CREATE VIEW`/`CREATE TEMP` and 1
-`CREATE TABLE` statement. The 2 view rejects are the query
-blockers: `datetime-formatting.sql:0` (a timestamp literal in the query) and
-`identifier-clause.sql:107` (an inline table with `AS (column)` and no table
-alias, a query grammar gap). The 1 table reject is `identifier-clause.sql:109`:
-its identifier-lite table header now parses, but its `AS (select ... values ...
-as (my_col))` query hits the same inline-table gap. The DDL class has 0 false
-accepts and keeps all 20
-Spark DDL rejects. Deltas: DDL true accepts 2,041 -> 2,052; overall true accepts
-14,486 -> 14,497 and false rejects 1,786 -> 1,775; DDL parity 99.33% -> 99.86%,
-overall parity 89.20% -> 89.27%. The query class is unchanged.
+`DEFAULT COLLATION`, and 1 with an identifier-lite name. The DDL class has **no
+false rejects**: all 2,055 Spark-accepted statements parse, and all 20 Spark
+rejects stay rejected. That closes the DDL class at 2,055 true accepts, 20 true
+rejects, and parity 100.00%. Deltas: DDL true accepts 2,052 -> 2,055; overall
+true accepts 14,497 -> 14,500 and false rejects 1,775 -> 1,772; DDL parity
+99.86% -> 100.00%, overall parity 89.27% -> 89.29%. The query class is
+unchanged.
 
 ## False rejects
 
-The parser rejects 1,775 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 3 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The DML, SET,
-DESCRIBE, and other classes are not implemented; the DDL class is implemented
-for the current 2,052-statement subset and rejects the rest. The SELECT causes are the
+The parser rejects 1,772 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 869 DML, 273 SET, 166 DESCRIBE, and 461 other. The DML, SET,
+DESCRIBE, and other classes are not implemented; the DDL class parses all 2,055
+accepted statements and keeps the 20 rejects. The SELECT causes are the
 distance to the query-class gate:
 
 | Cause | Statements | Sample |
@@ -1816,8 +1820,7 @@ distance to the query-class gate:
 | other | 1 | `identifier-clause.sql:1` (hivevar template) |
 | total | 1 | |
 
-The 3 DDL false rejects are 2 `CREATE VIEW`/`CREATE TEMP` and 1 `CREATE TABLE`
-statement. A statement can carry several gaps; the causes are the first partial cause from
+A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
 overlap. The 2 WITH false rejects are the two multi-INSERT DML bodies outside
 the CTE query grammar. The `TRANSFORM ... USING` body, the FROM-first main
@@ -1845,7 +1848,7 @@ windows, `FILTER`, `WITHIN GROUP`, hex/binary literals, grouping sets,
 `UNPIVOT`, the row constructor, the predicate rule, the transform clause, and
 table sampling are 0 as first causes.
 
-The false-reject samples are in `conformance/out/oracle.json` (38 samples, up to
+The false-reject samples are in `conformance/out/oracle.json` (35 samples, up to
 8 per class) and every per-statement label is in
 `conformance/out/oracle-statements.jsonl`.
 
@@ -1947,7 +1950,10 @@ partial, and increment 52 moved `statement` to 14 implemented alternatives by
 adding the `createNamespace` alternative, and increment 53 moved `statement` to
 15 implemented alternatives by adding the `createTempViewUsing` alternative,
 and increment 54 moved `statement` to 16 implemented alternatives by adding the
-`createTableLike` alternative. `colDefinitionOption` stays 3 of 5 partial: the
+`createTableLike` alternative, and increment 55 extended the timestamp zone and
+inline-table alias without moving a matrix count: `inlineTable`, `tableAlias`,
+`identifierList`, and `literalType` were already implemented and tested, and
+`constant` stays 6 of 8 partial. `colDefinitionOption` stays 3 of 5 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
 `GENERATED ALWAYS AS` and `GENERATED ... AS IDENTITY` remain. `collationSpec`
 was already tested by the view and ALTER forms.
@@ -2399,7 +2405,7 @@ check passes.
 |---|---|---|---|
 | SELECT parity | 100%, zero false accepts and rejects | 99.99%, 0 false accepts, 1 false reject | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
-| DDL parity | 100%, zero false accepts and rejects | 99.86%, 0 false accepts, 3 false rejects | FAIL |
+| DDL parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DML parity | 100%, zero false accepts and rejects | 0.00%, 0 false accepts, 869 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 2.85%, 0 false accepts, 273 false rejects | FAIL |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 4.05%, 0 false accepts, 166 false rejects | FAIL |
@@ -2453,9 +2459,8 @@ cases are the fourth check. The full language is the finish line.
    - Implement the next cause: the Hive variable template (1).
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,075 labelled statements (2,079 minus 4 config-variant
-   view-schema statements), 2,055 accepted, 20 rejected. The subset accepts
-   2,052 and rejects all 20 Spark rejects; 3 accepted statements remain outside
-   the subset (2 `CREATE VIEW`/`CREATE TEMP` and 1 `CREATE TABLE`).
+   view-schema statements), 2,055 accepted, 20 rejected. The DDL class is
+   complete: it accepts all 2,055 and rejects all 20 Spark rejects.
 3. DML to 100%: 865 labelled statements, all accepted by Spark.
 4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
 
@@ -2508,10 +2513,7 @@ organization.
 
 Not implemented:
 
-- The rest of DDL (2 `CREATE VIEW`/`CREATE TEMP` and 1 `CREATE TABLE`), DML,
-  `SET`, `DESCRIBE`/`SHOW`, and all other commands. The 2 views and the 1 table
-  are query-blocked: the timestamp literal, the inline table `AS (column)`, and
-  the inline table inside the `CREATE TABLE ... AS` query.
+- DML, `SET`, `DESCRIBE`/`SHOW`, and all other commands.
 - Hive variable substitution (`SET hivevar:name = value` then `${name}`). The
   parser sees the raw template; Spark substitutes it before parsing. The
   `identifier-clause.sql:1` statement is the only labelled SELECT statement in
@@ -3531,6 +3533,29 @@ statements the `26dd938` parser accepted found 0 AST differences and 0 removals;
 the 11 new successes are 10 `SqlCreateTable` and 1 `SqlCreateTableLike`. The
 statement SHA-256 did not change. False accepts remain 0. The gate has 21 FAIL
 check rows and 14 PASS.
+
+Increment 55 fixed the two query-grammar gaps behind the last 3 DDL false
+rejects. The timestamp literal accepts the `UTC`/`GMT` numeric offsets
+(`UTC+080000`, `GMT+08:00:00`); the value is validated as the equivalent bare
+offset and the original text stays in the AST, so the named-zone literals keep
+their AST. The inline table accepts `AS (col, ...)` with no table name as
+`columnAliases` on `SqlInlineTable` and `SqlInlineTableQuery`; the existing
+`AS tableAlias` and `AS tableAlias(col, ...)` shapes are unchanged. All 3
+statements parse: `datetime-formatting.sql:0`, `identifier-clause.sql:107`, and
+`identifier-clause.sql:109`. DDL true accepts moved from 2,052 to 2,055 and
+false rejects from 3 to 0; overall true accepts 14,497 -> 14,500 and false
+rejects 1,775 -> 1,772. DDL parity is 100.00% and overall parity 89.29%. The DDL
+class is complete at 2,055 true accepts and 20 true rejects. The Hive variable
+template (`identifier-clause.sql:1`) stays the only SELECT false reject and is
+untouched. The 2 new corpus files cover the gaps; they bring the corpus to 607
+files and 137 upstream sources. The parser matrix summary is unchanged; no
+per-rule count moves. The lexer is unchanged at 345 tested and 134 implemented.
+No earlier AST changed: a probe over the 14,515 statements the `2ebeee6` parser
+accepted found 0 AST differences and 0 removals; the 3 new successes are the 3
+statements. The statement SHA-256 did not change. False accepts remain 0. The
+gate has 19 FAIL check rows and 16 PASS: the DDL acceptance-parity and DDL
+false-reject rows moved from FAIL to PASS, so the count is no longer the
+baseline 21/14.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

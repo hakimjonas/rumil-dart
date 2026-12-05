@@ -952,9 +952,12 @@ final class SqlExpressions {
     final reason = switch (type) {
       'date' => validateDateLiteral(value),
       'time' => validateTimeLiteral(value),
-      'timestamp_ntz' => validateTimestampLiteral(value, withoutTimeZone: true),
+      'timestamp_ntz' => validateTimestampLiteral(
+        _normalizeTimestampZone(value),
+        withoutTimeZone: true,
+      ),
       'timestamp' || 'timestamp_ltz' => validateTimestampLiteral(
-        value,
+        _normalizeTimestampZone(value),
         withoutTimeZone: false,
       ),
       'interval' => validateStringIntervalLiteral(value),
@@ -2121,3 +2124,14 @@ String? _stringLiteralText(SqlGreen node) {
   }
   return null;
 }
+
+/// Strips the `UTC` or `GMT` label from a numeric zone offset so the shared
+/// timestamp validator sees the equivalent bare offset.
+///
+/// Spark's formatter accepts `UTC+08:00`, `UTC+080000`, and the `GMT` forms as
+/// well as the bare offsets; `validateTimestampLiteral` already accepts the
+/// bare forms.
+String _normalizeTimestampZone(String value) => value.replaceFirst(
+  RegExp(r'(UTC|GMT)(?=[+-]\d)', caseSensitive: false),
+  '',
+);

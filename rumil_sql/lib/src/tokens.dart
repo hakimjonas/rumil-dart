@@ -493,6 +493,9 @@ enum SqlSyn {
   /// A table alias with an optional column list.
   tableAlias,
 
+  /// `AS (name, ...)` on an inline table, with no table name.
+  inlineTableAlias,
+
   /// Parenthesized identifiers used by a table alias or `USING`.
   columnList,
 
