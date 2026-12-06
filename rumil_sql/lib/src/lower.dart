@@ -3281,14 +3281,24 @@ SqlTemporalClause? _lowerTemporalClause(SqlGreen node, SqlDialect dialect) {
 }
 
 SqlVersion? _lowerVersion(SqlGreen node) {
-  final children = childrenOf(node);
-  final number = firstTextOfKind(children, SqlTok.number);
+  final number = firstTextOfKind(childrenOf(node), SqlTok.number);
   if (number != null) return SqlVersion(number, integer: true);
-  final string = firstTextOfKind(children, SqlTok.string);
-  if (string != null) {
-    return SqlVersion(decodeStringLiteral(string), integer: false);
+  final raws = <String>[];
+  void collect(SqlGreen green) {
+    if (green is GreenToken<SqlTok, SqlSyn>) {
+      if (green.kind == SqlTok.string) raws.add(green.text);
+      return;
+    }
+    if (green is GreenTree<SqlTok, SqlSyn>) {
+      for (final child in green.children) {
+        collect(child);
+      }
+    }
   }
-  return null;
+
+  collect(node);
+  if (raws.isEmpty) return null;
+  return SqlVersion(raws.map(decodeStringLiteral).join(), integer: false);
 }
 
 SqlTemporalKind? _temporalKindOf(List<SqlGreen> children) {

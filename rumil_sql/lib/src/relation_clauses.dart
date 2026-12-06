@@ -32,7 +32,7 @@ final class SqlRelationClausesGrammar {
 
   /// `INTEGER_VALUE | stringLit`.
   late final SqlGreenParser version = sqlNode(SqlSyn.version, [
-    singlePart(_integerVersion | stringToken()),
+    singlePart(_integerVersion | _stringVersion),
   ]);
 
   late final SqlGreenParser _integerVersion = numberToken().flatMap((green) {
@@ -43,6 +43,16 @@ final class SqlRelationClausesGrammar {
           CustomError('integer version', Location.zero),
         ).expect('integer version');
   });
+
+  /// The expression grammar's `stringLit`, which coalesces adjacent literals.
+  late final SqlGreenParser _stringVersion = expressions.expression.flatMap(
+    (green) =>
+        syntaxKindOf(green) == SqlSyn.stringLiteral
+            ? succeed<ParseError, SqlGreen>(green)
+            : failure<ParseError, SqlGreen>(
+              CustomError('string version', Location.zero),
+            ).expect('string version'),
+  );
 
   // ---- temporalClause ----
 
@@ -224,12 +234,79 @@ final class SqlRelationClausesGrammar {
 
   // ---- streamRelationPrimary ----
 
+  /// Tokens that can follow a `relationPrimary` in the pinned grammar.
+  ///
+  /// This is a lookahead over the next significant token; it consumes nothing.
+  /// It covers the from-list comma, the join keywords and criteria, the
+  /// relation extensions, the query clauses, the set operators, the FROM-first
+  /// body heads, the multi-insert head, the pipe operators, `)`, `;`, and end
+  /// of input.
+  late final Parser<ParseError, void> relationFollow =
+      _followWords(const [
+        'join',
+        'inner',
+        'cross',
+        'left',
+        'right',
+        'full',
+        'semi',
+        'anti',
+        'natural',
+        'on',
+        'using',
+        'lateral',
+        'pivot',
+        'unpivot',
+        'where',
+        'group',
+        'having',
+        'qualify',
+        'window',
+        'order',
+        'cluster',
+        'distribute',
+        'sort',
+        'limit',
+        'offset',
+        'union',
+        'except',
+        'intersect',
+        'minus',
+        'select',
+        'map',
+        'reduce',
+        'insert',
+      ]) |
+      _followSymbols(const [',', ')', ';', '|>', '|']) |
+      eofToken().lookAhead;
+
+  Parser<ParseError, void> _followWords(List<String> words) {
+    Parser<ParseError, void>? choice;
+    for (final word in words) {
+      final branch = _keyword(word).lookAhead;
+      choice = choice == null ? branch : choice | branch;
+    }
+    return choice!;
+  }
+
+  Parser<ParseError, void> _followSymbols(List<String> symbols) {
+    Parser<ParseError, void>? choice;
+    for (final symbol in symbols) {
+      final branch = symbolToken(symbol).lookAhead;
+      choice = choice == null ? branch : choice | branch;
+    }
+    return choice!;
+  }
+
   /// The four pinned `STREAM` alternatives.
-  late final SqlGreenParser streamRelationPrimary =
-      _streamParenthesizedName |
-      _streamParenthesizedFunction |
-      _streamFunction |
-      _streamName;
+  ///
+  /// The stream branch keeps its parse only when the next token can follow a
+  /// relation. Otherwise it fails and the changelog and table alternatives run.
+  late final SqlGreenParser streamRelationPrimary = (_streamParenthesizedName |
+          _streamParenthesizedFunction |
+          _streamFunction |
+          _streamName)
+      .flatMap((green) => relationFollow.map((_) => green));
 
   /// `STREAM multipartIdentifier streamChangesClause? optionsClause?`
   /// `identifiedByClause? watermarkClause? tableAlias`.

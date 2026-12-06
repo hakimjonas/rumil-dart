@@ -1355,11 +1355,41 @@ optionsClause? tableAlias`; the parenthesized query and relation forms take
 `sample? watermarkClause? tableAlias`; the inline table is unchanged; and the
 table function is `tableFunctionCallWithTrailingClauses`.
 
-Two guards stand in for Spark's parse-token prediction. The table name rejects
-`VALUES`, the inline-table head, and a name immediately followed by `(`, which
-belongs to the table function. That keeps `FROM VALUES 1, 2 AS t(a)` and
-`FROM f() t` on their existing paths while the pinned alternative order puts
-the table before the inline table and the table function.
+A relation-follow lookahead stands in for Spark's parse-token prediction. It
+peeks the next significant token without consuming it and accepts the from-list
+comma; the join keywords and `ON`/`USING`; `LATERAL`, `PIVOT`, and `UNPIVOT`;
+`WHERE`, `GROUP`, `HAVING`, `QUALIFY`, `WINDOW`, `ORDER`, `CLUSTER`,
+`DISTRIBUTE`, `SORT`, `LIMIT`, and `OFFSET`; the set operators; the FROM-first
+body heads `SELECT`, `MAP`, and `REDUCE`; the multi-insert `INSERT`; the pipe
+operators; `)`, `;`, and end of input.
+
+The table name resolves `values` by the alternative order. A name followed by
+`(` is a table function, and `VALUES (...)` is the inline table. Otherwise a
+single-part `values` is the table when the next token can follow a relation:
+`FROM values` is the table, `FROM values v` and `FROM values AS v` are the
+table with the alias, and `FROM values VERSION AS OF 1`,
+`FROM values WITH (...)`, `FROM values TABLESAMPLE ...`, and
+`FROM values WATERMARK ...` take the clause. `FROM VALUES a` is the table
+`VALUES` aliased `a`, and `FROM VALUES a, b` is that table followed by `b`. If
+the next token cannot follow a relation, the table alternative fails and the
+inline table runs: `FROM VALUES (1)`, `FROM VALUES 1`, and
+`FROM VALUES 1, 2 AS t(a)` stay inline, and `FROM VALUES a b` is the inline
+table `VALUES a` aliased `b`.
+
+The stream branch applies the same check after each of its four forms. A stream
+parse that leaves a token which cannot follow a relation fails, so the changelog
+and table alternatives run: `FROM stream VERSION AS OF 1` is the table
+`stream` with the temporal, `FROM stream CHANGES FROM VERSION 1` is the
+changelog of `stream`, and `FROM stream WATERMARK ...` is the table `stream`
+with the watermark. The correct stream forms stay stream: `FROM stream AS s` is
+a stream of the table `AS` aliased `s` (the first pinned alternative, since `AS`
+is nonReserved), `FROM stream t` is a stream of `t`, and the four `STREAM`
+shapes and `STREAM t` clauses keep their current ASTs.
+
+`version` is an integer literal or the expression grammar's `stringLit`, so
+`VERSION AS OF 'a' 'b'` coalesces to `SqlVersion('ab')`; `VERSION AS OF '1'`
+stays a string version, distinct from the integer `1`. A decimal or negative
+version rejects.
 
 `optionsClause` is the pinned `WITH propertyList`. It is not the DDL
 `OPTIONS (...)` clause: `SqlDdlGrammar.optionsClause` stays the `OPTIONS (...)`
@@ -4622,6 +4652,31 @@ found 0 AST differences and 0 removals, and there are no new accepted
 statements. The corpus stays 697 files and 146 sources. The gate remains 7 FAIL
 check rows / 28 PASS; the coverage rows are select 80.82%, with 60.00%, ddl
 72.00%, dml 79.27%, set 80.82%, describe 80.67%, and other 66.80%.
+
+Increment 74 resolved the relation disambiguation cases that the ordered
+alternatives read differently. `FROM values` is the table, `FROM values v` and
+`FROM values AS v` are the table with the alias, and `FROM values VERSION AS OF
+1`, `FROM values WITH (...)`, `FROM values TABLESAMPLE ...`, and `FROM values
+WATERMARK ...` take the clause. `FROM VALUES a` is the table `VALUES` aliased
+`a`; `FROM VALUES a, b` is that table followed by `b`; `FROM VALUES a b` is the
+inline table `VALUES a` aliased `b`. The inline tables `FROM VALUES (1)`,
+`FROM VALUES 1`, and `FROM VALUES 1, 2 AS t(a)` stay inline. The stream branch
+falls back on an invalid follow, so `FROM stream VERSION AS OF 1` is the table
+`stream` with the temporal, `FROM stream CHANGES FROM VERSION 1` is the
+changelog of `stream`, and `FROM stream WATERMARK ...` is the table `stream`
+with the watermark. The correct stream forms are preserved: `FROM stream AS s`
+is a stream of the table `AS` aliased `s`, `FROM stream t` is a stream of `t`,
+and the four `STREAM` shapes and `STREAM t` clauses keep their ASTs.
+`version` now uses the expression grammar's `stringLit`, so
+`VERSION AS OF 'a' 'b'` is `SqlVersion('ab')` and `VERSION AS OF '1'` stays a
+string version; `1.5` and `-1` reject. The lookahead is a single pass and
+consumes nothing. The probe over the 16,928 accepted statements found 0 AST
+differences, 0 removals, and 0 additions. The labelled corpus, the statement
+SHA-256, the parser matrix (173/2/19/90/1), the lexer (377/102/2/1), the gate
+(7 FAIL / 28 PASS), and the l0 summary are unchanged. The increment-73
+`STREAM CHANGES FROM VERSION 1` rejection became the valid changelog, so that
+test now uses the unclosed `STREAM (t` and `STREAM (SELECT 1)` forms; the other
+73 tests are unchanged.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

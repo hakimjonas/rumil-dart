@@ -325,8 +325,8 @@ void main() {
     });
 
     test('STREAM with no source name rejects', () {
-      expectRejected('SELECT * FROM STREAM CHANGES FROM VERSION 1');
       expectRejected('SELECT * FROM STREAM (t');
+      expectRejected('SELECT * FROM STREAM (SELECT 1)');
     });
 
     test('IDENTIFIED BY with no name rejects', () {
@@ -346,6 +346,150 @@ void main() {
       final star = select.items.single as SqlStarItem;
       expect(star.excluded, hasLength(1));
       expect(star.excluded.single.joined, 'a');
+    });
+  });
+
+  group('VALUES as a table name', () {
+    test('values at end of input is the table', () {
+      final table = tableOf('SELECT * FROM values');
+      expect(table.name.joined, 'values');
+      expect(table.alias, isNull);
+    });
+
+    test('values v and values AS v are the table with the alias', () {
+      for (final source in [
+        'SELECT * FROM values v',
+        'SELECT * FROM values AS v',
+      ]) {
+        final table = tableOf(source);
+        expect(table.name.joined, 'values', reason: source);
+        expect(table.alias!.name, 'v', reason: source);
+      }
+    });
+
+    test('values with a temporal clause is the table', () {
+      final table = tableOf('SELECT * FROM values VERSION AS OF 1');
+      expect(table.name.joined, 'values');
+      expect(table.temporal!.version!.value, '1');
+      expect(table.alias, isNull);
+    });
+
+    test('values with options, sample, or watermark is the table', () {
+      final options = tableOf("SELECT * FROM values WITH (k = 'v')");
+      expect(options.options!.properties.single.key, 'k');
+
+      final sampled = relationOf(
+        'SELECT * FROM values TABLESAMPLE (10 PERCENT)',
+      );
+      expect(sampled, isA<SqlSampledRelation>());
+      expect((sampled as SqlSampledRelation).relation, isA<SqlTable>());
+
+      final watermarked = watermarkedOf(
+        'SELECT * FROM values WATERMARK c DELAY OF INTERVAL 1 SECOND',
+      );
+      expect((watermarked.relation as SqlTable).name.joined, 'values');
+    });
+
+    test('values WHERE true is the table with the WHERE clause', () {
+      final select = selectOf(parseOk('SELECT * FROM values WHERE true'));
+      expect((select.from!.relations.single as SqlTable).name.joined, 'values');
+      expect(select.where, isA<SqlBoolean>());
+    });
+
+    test('VALUES a at end is the table aliased a', () {
+      final table = tableOf('SELECT * FROM VALUES a');
+      expect(table.name.joined, 'VALUES');
+      expect(table.alias!.name, 'a');
+      expect(table.toString(), 'SqlTable(VALUES AS a)');
+    });
+
+    test('VALUES a, b is the table aliased a followed by b', () {
+      final select = selectOf(parseOk('SELECT * FROM VALUES a, b'));
+      final relations = select.from!.relations;
+      expect(relations, hasLength(2));
+      expect((relations[0] as SqlTable).name.joined, 'VALUES');
+      expect(relations[0].alias!.name, 'a');
+      expect((relations[1] as SqlTable).name.joined, 'b');
+    });
+
+    test('VALUES a b is the inline table VALUES a aliased b', () {
+      final relation = relationOf('SELECT * FROM VALUES a b');
+      expect(relation, isA<SqlInlineTable>());
+      final inline = relation as SqlInlineTable;
+      expect(inline.alias!.name, 'b');
+      expect(inline.rows.single.single, isA<SqlColumn>());
+    });
+
+    test('the inline-table forms stay inline', () {
+      for (final source in [
+        'SELECT * FROM VALUES (1)',
+        'SELECT * FROM VALUES 1',
+        'SELECT * FROM VALUES 1, 2 AS t(a)',
+      ]) {
+        expect(relationOf(source), isA<SqlInlineTable>(), reason: source);
+      }
+    });
+  });
+
+  group('STREAM fallback', () {
+    test('stream VERSION AS OF 1 is the table stream', () {
+      final table = tableOf('SELECT * FROM stream VERSION AS OF 1');
+      expect(table.name.joined, 'stream');
+      expect(table.temporal!.version!.value, '1');
+    });
+
+    test('stream CHANGES FROM VERSION 1 is the changelog of stream', () {
+      final changelog = changelogOf(
+        'SELECT * FROM stream CHANGES FROM VERSION 1',
+      );
+      expect(changelog.table.name.joined, 'stream');
+      expect(changelog.changes.start!.version!.value, '1');
+    });
+
+    test('stream WATERMARK is the table stream with the watermark', () {
+      final watermarked = watermarkedOf(
+        'SELECT * FROM stream WATERMARK c DELAY OF INTERVAL 1 SECOND',
+      );
+      expect((watermarked.relation as SqlTable).name.joined, 'stream');
+    });
+
+    test('stream AS s stays a stream of the table AS aliased s', () {
+      final stream = streamOf('SELECT * FROM stream AS s');
+      final table = stream.source as SqlTable;
+      expect(table.name.joined, 'AS');
+      expect(table.alias!.name, 's');
+      expect(stream.toString(), 'SqlStreamRelation(SqlTable(AS AS s))');
+    });
+
+    test('stream t stays a stream of t', () {
+      final stream = streamOf('SELECT * FROM stream t');
+      expect((stream.source as SqlTable).name.joined, 't');
+    });
+  });
+
+  group('version stringLit', () {
+    test('adjacent string literals coalesce into one string version', () {
+      final table = tableOf("SELECT * FROM t VERSION AS OF 'a' 'b'");
+      final version = table.temporal!.version!;
+      expect(version.value, 'ab');
+      expect(version.integer, isFalse);
+      expect(
+        table.temporal.toString(),
+        'SqlTemporalClause(version, forClause: false, '
+        "version: SqlVersion('ab'))",
+      );
+    });
+
+    test("'1' stays a string version, distinct from the integer 1", () {
+      final table = tableOf("SELECT * FROM t VERSION AS OF '1'");
+      final version = table.temporal!.version!;
+      expect(version.value, '1');
+      expect(version.integer, isFalse);
+    });
+
+    test('a decimal or negative version rejects', () {
+      expectRejected('SELECT * FROM t VERSION AS OF 1.5');
+      expectRejected('SELECT * FROM t VERSION AS OF -1');
     });
   });
 }

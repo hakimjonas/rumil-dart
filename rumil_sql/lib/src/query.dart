@@ -1263,26 +1263,39 @@ final class SqlGrammar {
     _samplePart,
     optionalPart(relationClauses.watermarkClause),
     optionalPart(tableAliasParser),
-  ]);
+  ]).flatMap((green) {
+    // `values` is the one table name that the inline table can also claim.
+    // The pinned alternative order keeps the table when the next token can
+    // follow a relation, and lets the inline table try otherwise.
+    if (!_isSinglePartValues(green)) {
+      return succeed<ParseError, SqlGreen>(green);
+    }
+    return relationClauses.relationFollow.map((_) => green);
+  });
 
   /// The table name of a table relation.
   ///
-  /// `VALUES` is the inline-table head, and a name followed by `(` is a table
-  /// function call. Both are left to the later relation alternatives.
+  /// A name followed by `(` is a table function call, so it is left to the
+  /// later relation alternatives.
   late final SqlGreenParser _tableName = expressions.qualifiedNameParser
-      .flatMap((name) {
-        final parts = _greenChildren(name);
-        if (parts.isNotEmpty &&
-            _identifierCount(name) == 1 &&
-            _identifierNameText(parts.first)?.toLowerCase() == 'values') {
-          return failure<ParseError, SqlGreen>(
-            CustomError('table name', Location.zero),
-          );
-        }
-        return symbolToken(
+      .flatMap(
+        (name) => symbolToken(
           '(',
-        ).notFollowedBy.skipThen(succeed<ParseError, SqlGreen>(name));
-      });
+        ).notFollowedBy.skipThen(succeed<ParseError, SqlGreen>(name)),
+      );
+
+  /// Whether [green] is a table relation whose name is the single-part
+  /// `values`.
+  bool _isSinglePartValues(SqlGreen green) {
+    for (final child in _greenChildren(green)) {
+      if (syntaxKindOf(child) != SqlSyn.qualifiedName) continue;
+      final parts = _greenChildren(child);
+      return parts.isNotEmpty &&
+          _identifierCount(child) == 1 &&
+          _identifierNameText(parts.first)?.toLowerCase() == 'values';
+    }
+    return false;
+  }
 
   /// `identifierReference CHANGES FROM ... optionsClause? tableAlias`.
   late final SqlGreenParser _changelogPrimary = sqlNode(
