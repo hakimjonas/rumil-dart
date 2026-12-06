@@ -652,22 +652,22 @@
         "total": 502,
         "sparkAccepted": 485,
         "sparkRejected": 17,
-        "trueAccept": 303,
+        "trueAccept": 333,
         "trueReject": 17,
         "falseAccept": 0,
-        "falseReject": 182,
-        "parity": 0.6374501992031872
+        "falseReject": 152,
+        "parity": 0.6972111553784861
       }
     },
     "overall": {
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16079,
+      "trueAccept": 16109,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 193,
-      "parity": 0.9883313180169286
+      "falseReject": 163,
+      "parity": 0.9901451027811367
     },
     "composition": {
       "accepted": {
@@ -732,22 +732,6 @@
         "ours": "reject"
       },
       {
-        "file": "describe-query.sql",
-        "index": 15,
-        "class": "other",
-        "statement": "\n\n-- Explain\nEXPLAIN DESC QUERY SELECT * FROM desc_temp2 WHERE key > 0",
-        "spark": "== Physical Plan ==",
-        "ours": "reject"
-      },
-      {
-        "file": "describe-query.sql",
-        "index": 16,
-        "class": "other",
-        "statement": "\nEXPLAIN EXTENDED DESC WITH s AS (SELECT 'hello' as col1) SELECT * FROM s",
-        "spark": "== Parsed Logical Plan ==",
-        "ours": "reject"
-      },
-      {
         "file": "describe.sql",
         "index": 28,
         "class": "describe",
@@ -764,19 +748,35 @@
         "ours": "reject"
       },
       {
-        "file": "describe.sql",
-        "index": 42,
+        "file": "execute-immediate.sql",
+        "index": 4,
         "class": "other",
-        "statement": "\n\n-- Explain Describe Table\nEXPLAIN DESC t",
-        "spark": "== Physical Plan ==",
+        "statement": "\n\n-- test commands\nEXECUTE IMMEDIATE 'SET spark.sql.ansi.enabled=true'",
+        "spark": "spark.sql.ansi.enabled\ttrue",
         "ours": "reject"
       },
       {
-        "file": "describe.sql",
-        "index": 43,
+        "file": "execute-immediate.sql",
+        "index": 5,
         "class": "other",
-        "statement": "\nEXPLAIN DESC EXTENDED t",
-        "spark": "== Physical Plan ==",
+        "statement": "\nEXECUTE IMMEDIATE 'CREATE TEMPORARY VIEW IDENTIFIER(:tblName) AS SELECT id, name FROM tbl_view' USING 'tbl_view_tmp' as tblName",
+        "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "execute-immediate.sql",
+        "index": 6,
+        "class": "other",
+        "statement": "\nEXECUTE IMMEDIATE 'SELECT * FROM tbl_view_tmp'",
+        "spark": "10\tname1",
+        "ours": "reject"
+      },
+      {
+        "file": "execute-immediate.sql",
+        "index": 7,
+        "class": "other",
+        "statement": "\n\nEXECUTE IMMEDIATE 'REFRESH TABLE IDENTIFIER(:tblName)' USING 'x' as tblName",
+        "spark": "",
         "ours": "reject"
       },
       {
@@ -921,8 +921,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 354,
-        "implemented": 125,
+        "tested": 357,
+        "implemented": 122,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

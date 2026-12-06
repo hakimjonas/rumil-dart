@@ -241,6 +241,9 @@ enum SqlSyn {
   /// A `USE` statement.
   use,
 
+  /// An `EXPLAIN` statement.
+  explain,
+
   /// A `SET` statement.
   setStatement,
 

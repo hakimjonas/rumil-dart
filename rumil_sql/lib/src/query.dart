@@ -34,6 +34,7 @@ import 'ast.dart';
 import 'ddl.dart';
 import 'declare.dart';
 import 'dml.dart';
+import 'explain.dart';
 import 'expression.dart';
 import 'lexer.dart';
 import 'lower.dart';
@@ -78,17 +79,26 @@ final class SqlGrammar {
   /// The `USE` subset.
   late final SqlUseGrammar use = SqlUseGrammar(this);
 
+  /// The `EXPLAIN` subset.
+  late final SqlExplainGrammar explain = SqlExplainGrammar(this);
+
+  /// One statement, without the document terminator.
+  ///
+  /// The `EXPLAIN` alternative wraps this same parser, so a nested `EXPLAIN`
+  /// parses; the reference is deferred to break the construction cycle.
+  late final SqlGreenParser statement =
+      ddl.statement |
+      dml.statement |
+      query |
+      metadata.statement |
+      set.statement |
+      declare.statement |
+      use.statement |
+      defer<ParseError, SqlGreen>(() => explain.statement);
+
   /// One statement and the trailing input, if any.
   late final SqlGreenParser document = sqlNode(SqlSyn.document, [
-    singlePart(
-      ddl.statement |
-          dml.statement |
-          query |
-          metadata.statement |
-          set.statement |
-          declare.statement |
-          use.statement,
-    ),
+    singlePart(statement),
     optionalPart(symbolToken(';')),
     singlePart(
       syncUntil<SqlTok, SqlSyn>(eofToken(), const <String>{}, SqlTok.error),

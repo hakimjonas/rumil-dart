@@ -40,14 +40,15 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/date.sql` | `typed-date.sql` |
 | `core/src/test/resources/sql-tests/inputs/datetime-formatting.sql` | `query-timestamp-utc-offset.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-part-after-analyze.sql` | `dml-insert-partition.sql`, `drop-table-basic.sql` |
-| `core/src/test/resources/sql-tests/inputs/describe-query.sql` | `ddl-create-table-column-comment.sql`, `describe-query.sql` |
+| `core/src/test/resources/sql-tests/inputs/describe-query.sql` | `ddl-create-table-column-comment.sql`, `describe-query.sql`, `explain-describe-query.sql` |
 | `core/src/test/resources/sql-tests/inputs/describe-table-after-alter-table.sql` | `alter-table-unset-tblproperties.sql` |
-| `core/src/test/resources/sql-tests/inputs/describe.sql` | `alter-schema-set-collation.sql`, `alter-table-add-partition.sql`, `alter-table-set-tblproperties.sql`, `ddl-create-schema-default-collation.sql`, `ddl-create-table-column-default.sql`, `ddl-partitioned-as-select.sql`, `ddl-storage-combined.sql`, `ddl-temp-view-datasource-options.sql`, `describe-extended-partition-json.sql`, `describe-relation.sql`, `describe-table.sql` |
+| `core/src/test/resources/sql-tests/inputs/describe.sql` | `alter-schema-set-collation.sql`, `alter-table-add-partition.sql`, `alter-table-set-tblproperties.sql`, `ddl-create-schema-default-collation.sql`, `ddl-create-table-column-default.sql`, `ddl-partitioned-as-select.sql`, `ddl-storage-combined.sql`, `ddl-temp-view-datasource-options.sql`, `describe-extended-partition-json.sql`, `describe-relation.sql`, `describe-table.sql`, `explain-describe.sql` |
 | `core/src/test/resources/sql-tests/inputs/double-quoted-identifiers.sql` | `ddl-create-view-column-comment.sql`, `use-schema-backticked.sql` |
 | `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
 | `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
 | `core/src/test/resources/sql-tests/inputs/execute-immediate.sql` | `declare-initializer.sql`, `declare-or-replace.sql`, `declare-typed.sql` |
-| `core/src/test/resources/sql-tests/inputs/explain.sql` | `ddl-partitioned-typed.sql` |
+| `core/src/test/resources/sql-tests/inputs/explain-cbo.sql` | `explain-cost.sql` |
+| `core/src/test/resources/sql-tests/inputs/explain.sql` | `ddl-partitioned-typed.sql`, `explain-extended-insert.sql`, `explain-extended-query.sql`, `explain-formatted-create-view.sql`, `explain-formatted-query.sql`, `explain-query.sql` |
 | `core/src/test/resources/sql-tests/inputs/extract.sql` | `extract-abbreviation.sql`, `extract-arithmetic.sql`, `extract-function-source.sql`, `extract-function.sql`, `extract-interval-negative.sql`, `extract-interval.sql`, `extract-not-supported.sql`, `extract-units.sql` |
 | `core/src/test/resources/sql-tests/inputs/extract-value-resolution-edge-cases.sql` | `subscript-function.sql`, `subscript-null-column.sql`, `subscript-null-key.sql` |
 | `core/src/test/resources/sql-tests/inputs/generators-resolution-edge-cases.sql` | `multi-alias-case-generator.sql`, `multi-alias-column-references.sql`, `multi-alias-group-by.sql`, `multi-alias-having.sql`, `multi-alias-multiple-generators.sql`, `multi-alias-non-generator.sql`, `multi-alias-ordinals.sql`, `multi-alias-shadowing-aggregate.sql`, `multi-alias-shadowing.sql`, `multi-alias-table-column-aggregate.sql`, `multi-alias-table-column.sql` |
@@ -71,7 +72,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/interval.sql` | `interval-day-to-second.sql`, `interval-day.sql`, `interval-multi-years.sql`, `interval-multi.sql`, `interval-negative-day-time.sql`, `interval-negative-year-month.sql`, `interval-null-multiply-seconds.sql`, `interval-negative.sql`, `interval-positive-day-time.sql`, `interval-positive-year-month.sql`, `interval-range.sql`, `interval-seconds-divide-null.sql`, `interval-seconds-divide-zero.sql`, `interval-seconds-multiply-null.sql`, `interval-string-multi.sql`, `interval-string-typed-multi.sql`, `interval-string-typed-year-month.sql`, `interval-string-year-month.sql`, `interval-whitespace-inner.sql`, `interval-whitespace-leading.sql`, `interval-whitespace-tabs.sql` |
 | `core/src/test/resources/sql-tests/inputs/join-empty-relation.sql` | `join-anti.sql`, `join-full-outer.sql`, `join-left-outer.sql`, `join-right-outer.sql`, `join-semi.sql` |
 | `core/src/test/resources/sql-tests/inputs/join-lateral.sql` | `join-lateral.sql` |
-| `core/src/test/resources/sql-tests/inputs/join-nearest-by.sql` | `nearest-approx-distance-k2.sql`, `nearest-approx-distance-rand-k2.sql`, `nearest-approx-rand-subquery.sql`, `nearest-approx-similarity-k1.sql`, `nearest-approx-similarity-star.sql`, `nearest-cross-join-enabled.sql`, `nearest-exact-rand-subquery.sql`, `nearest-exact-similarity-default.sql`, `nearest-inner-distance.sql`, `nearest-inner-subquery.sql`, `nearest-left-outer-star.sql`, `nearest-left-outer-subquery.sql`, `nearest-map-ranking.sql`, `nearest-self-join.sql`, `nearest-tied-products.sql` |
+| `core/src/test/resources/sql-tests/inputs/join-nearest-by.sql` | `explain-nearest.sql`, `nearest-approx-distance-k2.sql`, `nearest-approx-distance-rand-k2.sql`, `nearest-approx-rand-subquery.sql`, `nearest-approx-similarity-k1.sql`, `nearest-approx-similarity-star.sql`, `nearest-cross-join-enabled.sql`, `nearest-exact-rand-subquery.sql`, `nearest-exact-similarity-default.sql`, `nearest-inner-distance.sql`, `nearest-inner-subquery.sql`, `nearest-left-outer-star.sql`, `nearest-left-outer-subquery.sql`, `nearest-map-ranking.sql`, `nearest-self-join.sql`, `nearest-tied-products.sql` |
 | `core/src/test/resources/sql-tests/inputs/kllquantiles.sql` | `binary-literal-function.sql` |
 | `core/src/test/resources/sql-tests/inputs/like-all.sql` | `like-all.sql` |
 | `core/src/test/resources/sql-tests/inputs/like-any.sql` | `like-any.sql` |
@@ -163,7 +164,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-653 files, 144 upstream sources.
+662 files, 145 upstream sources.
 
 ## Exclusions
 

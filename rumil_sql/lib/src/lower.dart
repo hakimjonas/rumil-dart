@@ -103,7 +103,10 @@ SqlQuery? lowerDocument(SqlGreen document, SqlDialect dialect) {
 /// Lower a DDL statement from [document], or null when it is a query.
 SqlDdl? lowerDdlDocument(SqlGreen document, SqlDialect dialect) {
   final ddl = firstOfKind(childrenOf(document), SqlSyn.ddl);
-  if (ddl == null) return null;
+  return ddl == null ? null : _lowerDdlNode(ddl, dialect);
+}
+
+SqlDdl? _lowerDdlNode(SqlGreen ddl, SqlDialect dialect) {
   for (final child in childrenOf(ddl)) {
     final kind = syntaxKindOf(child);
     if (kind == SqlSyn.createTable ||
@@ -130,28 +133,13 @@ SqlDml? lowerDmlDocument(SqlGreen document, SqlDialect dialect) {
 
 /// Lower a metadata statement from [document], or null when it is not one.
 ///
-/// The metadata bucket holds the `DESCRIBE`/`SHOW` family and the `SET`
-/// family.
+/// The metadata bucket holds the `DESCRIBE`/`SHOW` family, the `SET` family,
+/// `DECLARE`, `USE`, and `EXPLAIN`.
 SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   final metadata = firstOfKind(childrenOf(document), SqlSyn.metadata);
   if (metadata != null) {
-    for (final child in childrenOf(metadata)) {
-      switch (syntaxKindOf(child)) {
-        case SqlSyn.describeRelation:
-        case SqlSyn.describeQuery:
-        case SqlSyn.describeFunction:
-          return _lowerDescribe(child, dialect);
-        case SqlSyn.showTables:
-        case SqlSyn.showColumns:
-        case SqlSyn.showCreateTable:
-        case SqlSyn.showViews:
-        case SqlSyn.showTableExtended:
-        case SqlSyn.showTblProperties:
-          return _lowerShow(child, dialect);
-        default:
-          continue;
-      }
-    }
+    final lowered = _lowerMetadataWrapper(metadata, dialect);
+    if (lowered != null) return lowered;
   }
   final set = firstOfKind(childrenOf(document), SqlSyn.setStatement);
   if (set != null) return _lowerSet(set, dialect);
@@ -159,6 +147,77 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (declare != null) return _lowerDeclare(declare, dialect);
   final use = firstOfKind(childrenOf(document), SqlSyn.use);
   if (use != null) return _lowerUse(use, dialect);
+  final explain = firstOfKind(childrenOf(document), SqlSyn.explain);
+  if (explain != null) return _lowerExplain(explain, dialect);
+  return null;
+}
+
+SqlMetadata? _lowerMetadataWrapper(SqlGreen metadata, SqlDialect dialect) {
+  for (final child in childrenOf(metadata)) {
+    switch (syntaxKindOf(child)) {
+      case SqlSyn.describeRelation:
+      case SqlSyn.describeQuery:
+      case SqlSyn.describeFunction:
+        return _lowerDescribe(child, dialect);
+      case SqlSyn.showTables:
+      case SqlSyn.showColumns:
+      case SqlSyn.showCreateTable:
+      case SqlSyn.showViews:
+      case SqlSyn.showTableExtended:
+      case SqlSyn.showTblProperties:
+        return _lowerShow(child, dialect);
+      default:
+        continue;
+    }
+  }
+  return null;
+}
+
+/// Lower one wrapped statement of an `EXPLAIN`, or null when the kind is not
+/// a statement node.
+SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.ddl:
+      return _lowerDdlNode(node, dialect);
+    case SqlSyn.dml:
+      return _lowerInsert(node, dialect);
+    case SqlSyn.query:
+      return lowerQuery(node, dialect);
+    case SqlSyn.metadata:
+      return _lowerMetadataWrapper(node, dialect);
+    case SqlSyn.setStatement:
+      return _lowerSet(node, dialect);
+    case SqlSyn.declare:
+      return _lowerDeclare(node, dialect);
+    case SqlSyn.use:
+      return _lowerUse(node, dialect);
+    case SqlSyn.explain:
+      return _lowerExplain(node, dialect);
+    default:
+      return null;
+  }
+}
+
+SqlExplain? _lowerExplain(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final mode =
+      hasKeyword(children, 'logical')
+          ? SqlExplainMode.logical
+          : hasKeyword(children, 'formatted')
+          ? SqlExplainMode.formatted
+          : hasKeyword(children, 'extended')
+          ? SqlExplainMode.extended
+          : hasKeyword(children, 'codegen')
+          ? SqlExplainMode.codegen
+          : hasKeyword(children, 'cost')
+          ? SqlExplainMode.cost
+          : SqlExplainMode.simple;
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == null || kind == SqlSyn.token) continue;
+    final statement = _lowerStatementNode(child, dialect);
+    if (statement != null) return SqlExplain(mode, statement);
+  }
   return null;
 }
 

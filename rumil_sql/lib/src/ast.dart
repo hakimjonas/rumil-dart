@@ -2186,8 +2186,17 @@ final class SqlWith extends SqlQueryBody {
           : 'SqlWith($ctes, $body)';
 }
 
+/// A parsed top-level statement.
+///
+/// The query, DDL, DML, and metadata families all implement it, so an
+/// `EXPLAIN` can carry any of them.
+sealed class SqlParsedStatement {
+  /// Allows subclass construction.
+  const SqlParsedStatement();
+}
+
 /// A parsed non-query statement.
-sealed class SqlDdl {
+sealed class SqlDdl implements SqlParsedStatement {
   /// Allows subclass construction.
   const SqlDdl();
 }
@@ -3338,7 +3347,7 @@ final class SqlCreateSchema extends SqlDdl {
 }
 
 /// A DML statement.
-sealed class SqlDml {
+sealed class SqlDml implements SqlParsedStatement {
   /// Allows subclass construction.
   const SqlDml();
 }
@@ -3573,10 +3582,46 @@ final class SqlUse extends SqlMetadata {
 }
 
 /// A parsed metadata statement: a `DESCRIBE`/`DESC`, `SHOW`, `SET`,
-/// `DECLARE`, or `USE`.
-sealed class SqlMetadata {
+/// `DECLARE`, `USE`, or `EXPLAIN`.
+sealed class SqlMetadata implements SqlParsedStatement {
   /// Allows subclass construction.
   const SqlMetadata();
+}
+
+/// The written mode of a [SqlExplain].
+enum SqlExplainMode {
+  /// Bare `EXPLAIN`.
+  simple,
+
+  /// `EXPLAIN LOGICAL`.
+  logical,
+
+  /// `EXPLAIN FORMATTED`.
+  formatted,
+
+  /// `EXPLAIN EXTENDED`.
+  extended,
+
+  /// `EXPLAIN CODEGEN`.
+  codegen,
+
+  /// `EXPLAIN COST`.
+  cost,
+}
+
+/// An `EXPLAIN` statement wrapping another statement.
+final class SqlExplain extends SqlMetadata {
+  /// The written mode.
+  final SqlExplainMode mode;
+
+  /// The wrapped statement.
+  final SqlParsedStatement statement;
+
+  /// Creates an `EXPLAIN` statement.
+  const SqlExplain(this.mode, this.statement);
+
+  @override
+  String toString() => 'SqlExplain(${mode.name}, $statement)';
 }
 
 /// The written command of a [SqlDescribe].
@@ -3724,7 +3769,7 @@ final class SqlShow extends SqlMetadata {
 }
 
 /// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.
-final class SqlQuery {
+final class SqlQuery implements SqlParsedStatement {
   /// The query body.
   final SqlQueryBody body;
 
