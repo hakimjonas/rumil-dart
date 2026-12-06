@@ -106,7 +106,7 @@ final class LexerRule {
 /// Curated parser coverage from the audit of `lib/src`.
 const Map<String, int> _implementedAlternatives = {
   'singleStatement': 1,
-  'statement': 47,
+  'statement': 50,
   'resource': 1,
   'defaultExpression': 1,
   'colDefinitionList': 1,
@@ -126,6 +126,7 @@ const Map<String, int> _implementedAlternatives = {
   'singleFunctionIdentifier': 1,
   'singleDataType': 1,
   'namespace': 3,
+  'replaceTableHeader': 1,
   'setResetStatement': 7,
   'pathElement': 6,
   'timezone': 2,
@@ -327,6 +328,7 @@ const Map<String, List<String>> _testKeywords = {
   'assignment': ['SET VARIABLE'],
   'multiInsertQueryBody': ['INSERT INTO'],
   'dmlStatementNoWith': ['INSERT INTO'],
+  'replaceTableHeader': ['REPLACE TABLE'],
   'setClause': ['UPDATE'],
   'matchedClause': ['WHEN MATCHED'],
   'notMatchedClause': ['WHEN NOT MATCHED'],

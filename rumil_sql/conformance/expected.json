@@ -652,22 +652,22 @@
         "total": 502,
         "sparkAccepted": 485,
         "sparkRejected": 17,
-        "trueAccept": 376,
+        "trueAccept": 379,
         "trueReject": 17,
         "falseAccept": 0,
-        "falseReject": 109,
-        "parity": 0.7828685258964143
+        "falseReject": 106,
+        "parity": 0.7888446215139442
       }
     },
     "overall": {
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16162,
+      "trueAccept": 16165,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 110,
-      "parity": 0.9933494558645707
+      "falseReject": 107,
+      "parity": 0.9935308343409915
     },
     "composition": {
       "accepted": {
@@ -683,14 +683,6 @@
     },
     "falseAccepts": [],
     "falseRejects": [
-      {
-        "file": "charvarchar.sql",
-        "index": 45,
-        "class": "other",
-        "statement": "\n\nMSCK REPAIR TABLE char_part",
-        "spark": "",
-        "ours": "reject"
-      },
       {
         "file": "execute-immediate.sql",
         "index": 4,
@@ -748,6 +740,14 @@
         "ours": "reject"
       },
       {
+        "file": "execute-immediate.sql",
+        "index": 14,
+        "class": "other",
+        "statement": "\nEXECUTE IMMEDIATE sql_string USING a, 'name2'",
+        "spark": "10\tname1\t{\"f1\":1,\"s2\":{\"f2\":101,\"f3\":\"a\"}}",
+        "ours": "reject"
+      },
+      {
         "file": "identifier-clause.sql",
         "index": 1,
         "class": "select",
@@ -778,10 +778,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 159,
+        "tested": 160,
         "implemented": 2,
         "partial": 20,
-        "missing": 103,
+        "missing": 102,
         "out-of-scope": 1
       },
       "byClass": {
@@ -829,10 +829,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 151,
+          "tested": 152,
           "implemented": 2,
           "partial": 20,
-          "missing": 77
+          "missing": 76
         }
       }
     },
@@ -841,8 +841,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 365,
-        "implemented": 114,
+        "tested": 367,
+        "implemented": 112,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

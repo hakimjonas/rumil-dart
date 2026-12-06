@@ -43,6 +43,7 @@ import 'lexer.dart';
 import 'lower.dart';
 import 'metadata.dart';
 import 'refresh.dart';
+import 'repair.dart';
 import 'reset.dart';
 import 'set.dart';
 import 'tokens.dart';
@@ -106,6 +107,9 @@ final class SqlGrammar {
   /// The `CACHE`/`UNCACHE`/`CLEAR CACHE` subset.
   late final SqlCacheGrammar cache = SqlCacheGrammar(this);
 
+  /// The `MSCK REPAIR TABLE` and `REPAIR TABLE` subset.
+  late final SqlRepairGrammar repair = SqlRepairGrammar(this);
+
   /// One statement, without the document terminator.
   ///
   /// The `EXPLAIN` alternative wraps this same parser, so a nested `EXPLAIN`
@@ -124,6 +128,7 @@ final class SqlGrammar {
       comment.statement |
       refresh.statement |
       cache.statement |
+      repair.statement |
       defer<ParseError, SqlGreen>(() => explain.statement);
 
   /// One statement and the trailing input, if any.

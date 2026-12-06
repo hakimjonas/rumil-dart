@@ -283,6 +283,9 @@ enum SqlSyn {
   /// A `CLEAR CACHE` statement.
   clearCache,
 
+  /// A `MSCK REPAIR TABLE` or `REPAIR TABLE` statement.
+  repair,
+
   /// An `ANALYZE TABLE` statement.
   analyze,
 

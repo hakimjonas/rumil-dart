@@ -2956,6 +2956,9 @@ final class SqlCreateTable extends SqlDdl {
   /// Whether `IF NOT EXISTS` was written.
   final bool ifNotExists;
 
+  /// Whether `REPLACE TABLE` was written instead of `CREATE TABLE`.
+  final bool replace;
+
   /// The column definitions, in source order. Empty when no list was written.
   final List<SqlColumnDefinition> columns;
 
@@ -2990,6 +2993,7 @@ final class SqlCreateTable extends SqlDdl {
   const SqlCreateTable(
     this.name, {
     this.ifNotExists = false,
+    this.replace = false,
     this.columns = const [],
     this.provider,
     this.comment,
@@ -3009,7 +3013,8 @@ final class SqlCreateTable extends SqlDdl {
       'location: $location, properties: $properties, options: $options, '
       'partitionBy: $partitionBy, bucketSpec: $bucketSpec, query: $query, '
       'ifNotExists: $ifNotExists'
-      '${collation == null ? '' : ', collation: $collation'})';
+      '${collation == null ? '' : ', collation: $collation'}'
+      '${replace ? ', replace: true' : ''})';
 }
 
 /// `CREATE TABLE [IF NOT EXISTS] name LIKE source [USING provider]`
@@ -3953,6 +3958,38 @@ final class SqlClearCache extends SqlMetadata {
 
   @override
   String toString() => 'SqlClearCache';
+}
+
+/// What a [SqlRepair] does after its table name.
+enum SqlRepairAction {
+  /// `ADD PARTITIONS`.
+  add,
+
+  /// `DROP PARTITIONS`.
+  drop,
+
+  /// `SYNC PARTITIONS`.
+  sync,
+}
+
+/// A `MSCK REPAIR TABLE` or `REPAIR TABLE` statement.
+final class SqlRepair extends SqlMetadata {
+  /// The table name as written.
+  final SqlName name;
+
+  /// Whether the `MSCK` prefix was written.
+  final bool msck;
+
+  /// The optional `ADD|DROP|SYNC PARTITIONS` action, or null.
+  final SqlRepairAction? action;
+
+  /// Creates a repair statement.
+  const SqlRepair(this.name, {this.msck = false, this.action});
+
+  @override
+  String toString() =>
+      'SqlRepair(${name.joined}, msck: $msck'
+      '${action == null ? '' : ', action: ${action!.name}'})';
 }
 
 /// An `UNCACHE TABLE` statement.

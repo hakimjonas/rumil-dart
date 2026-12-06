@@ -51,7 +51,8 @@ final class SqlParsed {
 
   /// The lowered metadata statement (`DESCRIBE`, `SHOW`, `SET`, `DECLARE`,
   /// `USE`, `EXPLAIN`, `TRUNCATE`, `RESET`, `REFRESH`, `CACHE`, `UNCACHE`,
-  /// `CLEAR CACHE`, or `ANALYZE`), or null for a query or a `Partial` parse.
+  /// `CLEAR CACHE`, `REPAIR`, or `ANALYZE`), or null for a query or a
+  /// `Partial` parse.
   final SqlMetadata? metadata;
 
   /// A position-aware view over [green].

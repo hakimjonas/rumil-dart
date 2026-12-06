@@ -6,7 +6,7 @@
 /// subset, [SqlDml] for an `INSERT`, `DELETE`, `UPDATE`, or `MERGE`,
 /// [SqlMetadata] for `DESCRIBE`, `SHOW`,
 /// `SET`, `DECLARE`, `USE`, `EXPLAIN`, `TRUNCATE`, `RESET`, `REFRESH`,
-/// `CACHE`, `UNCACHE`, `CLEAR CACHE`, `ANALYZE`, and
+/// `CACHE`, `UNCACHE`, `CLEAR CACHE`, `REPAIR`, `ANALYZE`, and
 /// `COMMENT ON`)
 /// lowered from it. One statement per input, from the subset documented in
 /// `SPIKE.md`.

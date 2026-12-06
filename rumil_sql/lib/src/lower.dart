@@ -187,6 +187,8 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (uncache != null) return _lowerUncache(uncache, dialect);
   final clearCache = firstOfKind(childrenOf(document), SqlSyn.clearCache);
   if (clearCache != null) return _lowerClearCache(clearCache);
+  final repair = firstOfKind(childrenOf(document), SqlSyn.repair);
+  if (repair != null) return _lowerRepair(repair, dialect);
   final analyze = firstOfKind(childrenOf(document), SqlSyn.analyze);
   if (analyze != null) return _lowerAnalyze(analyze, dialect);
   final comment = firstOfKind(childrenOf(document), SqlSyn.comment);
@@ -260,6 +262,8 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerUncache(node, dialect);
     case SqlSyn.clearCache:
       return _lowerClearCache(node);
+    case SqlSyn.repair:
+      return _lowerRepair(node, dialect);
     case SqlSyn.analyze:
       return _lowerAnalyze(node, dialect);
     case SqlSyn.comment:
@@ -374,6 +378,21 @@ SqlUncache? _lowerUncache(SqlGreen node, SqlDialect dialect) {
 }
 
 SqlClearCache? _lowerClearCache(SqlGreen _) => const SqlClearCache();
+
+SqlRepair? _lowerRepair(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final action =
+      hasKeyword(children, 'add')
+          ? SqlRepairAction.add
+          : hasKeyword(children, 'drop')
+          ? SqlRepairAction.drop
+          : hasKeyword(children, 'sync')
+          ? SqlRepairAction.sync
+          : null;
+  return SqlRepair(name, msck: hasKeyword(children, 'msck'), action: action);
+}
 
 SqlAnalyze? _lowerAnalyze(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
@@ -1142,6 +1161,7 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
   return SqlCreateTable(
     name,
     ifNotExists: hasKeyword(children, 'if'),
+    replace: hasKeyword(children, 'replace'),
     columns: columns,
     provider: provider,
     comment: commentRaw == null ? null : decodeStringLiteral(commentRaw),

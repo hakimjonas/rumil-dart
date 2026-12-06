@@ -132,8 +132,8 @@ false reject is the reverse.
 | dml | 869 | 869 | 0 | 869 | 0 | 0 | 0 | 100.00% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 166 | 7 | 0 | 0 | 100.00% |
-| other | 502 | 485 | 17 | 376 | 17 | 0 | 109 | 78.29% |
-| total | 16540 | 16272 | 268 | 16162 | 268 | 0 | 110 | 99.33% |
+| other | 502 | 485 | 17 | 379 | 17 | 0 | 106 | 78.88% |
+| total | 16540 | 16272 | 268 | 16165 | 268 | 0 | 107 | 99.35% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,423 true accepts and 216 true rejects of 12,640,
@@ -143,15 +143,16 @@ rejects, a parity of 100.00%. The DML class accepts all 869 of its labelled
 statements, a parity of 100.00%; the insert, `DELETE`, `UPDATE`, and `MERGE`
 forms all parse. The describe class accepts all 166 of its labelled accepts, a
 parity
-of 100.00%; that class is complete. The other class accepts 376 of its 485
+of 100.00%; that class is complete. The other class accepts 379 of its 485
 labelled accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE`
 statements, all 46 `USE` statements, all 30 `EXPLAIN` statements, all 16
 `TRUNCATE` statements, all 10 `RESET` statements, all 7 `ANALYZE` statements,
-all 4 `COMMENT` statements, all 3 `REFRESH` statements, and all 3
-`CACHE`/`UNCACHE` statements parse, and 109
+all 4 `COMMENT` statements, all 3 `REFRESH` statements, all 3
+`CACHE`/`UNCACHE` statements, and the 3 `MSCK`/`REPAIR`/`REPLACE` statements
+parse, and 106
 other-class statements remain
 outside the parser's scope. The set class accepts all 273 labelled accepts and
-keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.32%;
+keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.35%;
 the parser still does not attempt most of the remaining non-query statements.
 The labelled corpus is 16,540 after excluding the two config-region pipe
 statements, the five `bangEqualsNot` statements, and the four
@@ -1819,6 +1820,29 @@ true accepts 14,497 -> 14,500 and false rejects 1,775 -> 1,772; DDL parity
 99.86% -> 100.00%, overall parity 89.27% -> 89.29%. The query class is
 unchanged.
 
+## REPLACE TABLE
+
+Increment 71 added the pinned `#replaceTable` alternative:
+
+```text
+REPLACE TABLE name [(columns)] [USING provider] [COMMENT '...']
+    [DEFAULT COLLATION name] [LOCATION '...'] [TBLPROPERTIES (...)]
+    [AS? query]
+```
+
+The header and the table definition reuse the `CREATE TABLE` rules. The
+clauses keep the same fixed order the `CREATE TABLE` subset accepts; the
+pinned free-order `createTableClauses*` loop is not implemented. The pinned
+`(CREATE OR)? REPLACE TABLE` header also allows `CREATE OR REPLACE TABLE`;
+that spelling is outside this increment and rejects. `SqlCreateTable` carries
+a `replace` flag, false for every `CREATE TABLE`; the rest of the node is
+unchanged.
+
+The labelled statement is
+`REPLACE TABLE IDENTIFIER('identifier_clauses.' || 'tab')(c1 INT) USING CSV`;
+it parses with one column, the `CSV` provider, and `replace: true`. No oracle
+statement uses a `REPLACE TABLE` clause beyond that form.
+
 ## INSERT family
 
 The single-insert DML subset is:
@@ -2212,6 +2236,32 @@ accepts move 373 -> 376 and false rejects 112 -> 109; overall true accepts move
 16,157 -> 16,160 and false rejects 115 -> 112; overall parity moves 99.30% ->
 99.32%. False accepts remain 0.
 
+## REPAIR statements
+
+Increment 71 added the pinned repair alternative:
+
+```text
+[MSCK] REPAIR TABLE name [(ADD | DROP | SYNC) PARTITIONS]
+```
+
+The pinned rule has no `PARTITION (...)` spec; the shape in the increment
+charter with `PARTITION (...)` is not in the grammar, so it rejects.
+`ALTER TABLE identifierReference RECOVER PARTITIONS`, the other pinned
+recovery alternative, is outside this increment. The table name reuses the
+identifier-lite or multipart name rule.
+
+`SqlRepair` carries the name, the `MSCK` flag, and the optional `ADD`, `DROP`,
+or `SYNC` action. It is a `SqlMetadata` subclass on `SqlParsed.metadata`;
+`ast`, `ddl`, and `dml` stay null, and `EXPLAIN` wraps it.
+
+All 3 remaining other-class false rejects parse: `MSCK REPAIR TABLE
+char_part`, `REPAIR TABLE IDENTIFIER('ta' || 'b')`, and `REPLACE TABLE
+IDENTIFIER('identifier_clauses.' || 'tab')(c1 INT) USING CSV`. There are no
+Spark-rejected statements for these forms in the labelled corpus. Other true
+accepts move 376 -> 379 and false rejects 109 -> 106; overall true accepts
+move 16,162 -> 16,165 and false rejects 110 -> 107; overall parity moves
+99.33% -> 99.35%. False accepts remain 0.
+
 ## ANALYZE statements
 
 Increment 64 added `ANALYZE TABLE`:
@@ -2267,11 +2317,12 @@ move 16,147 -> 16,151 and false rejects 125 -> 121; overall parity moves 99.24%
 
 ## False rejects
 
-The parser rejects 110 statements that Spark's parser accepts: 1 SELECT,
-0 WITH, 0 DDL, 0 DML, 0 SET, 0 DESCRIBE, and 109 other. Most of other is not
+The parser rejects 107 statements that Spark's parser accepts: 1 SELECT,
+0 WITH, 0 DDL, 0 DML, 0 SET, 0 DESCRIBE, and 106 other. Most of other is not
 implemented; DDL, DML, SET, the DECLARE variable family, USE,
-EXPLAIN, TRUNCATE, RESET, REFRESH, CACHE, UNCACHE, CLEAR CACHE, ANALYZE, and
-the metadata family are complete, and every WITH statement parses. The
+EXPLAIN, TRUNCATE, RESET, REFRESH, CACHE, UNCACHE, CLEAR CACHE, the repair
+commands, ANALYZE, and the metadata family are complete, and every WITH
+statement parses. The
 SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
@@ -2364,10 +2415,10 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 159 |
+| Tested | 160 |
 | Implemented, untested | 2 |
 | Partial | 20 |
-| Missing | 103 |
+| Missing | 102 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
@@ -2378,12 +2429,12 @@ identifiers, so it counts as implemented and tested.
 | dml | 164 | 118 | 1 | 14 | 31 | 72.56% |
 | set | 146 | 106 | 1 | 13 | 26 | 73.29% |
 | describe | 150 | 109 | 1 | 13 | 27 | 73.33% |
-| other | 250 | 151 | 2 | 20 | 77 | 61.20% |
+| other | 250 | 152 | 2 | 20 | 76 | 61.60% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 27 missing rules, mostly hints and the expression
 forms listed under the false rejects. The DDL row has 52 missing rules; DML 31;
-other 77.
+other 76.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -2437,13 +2488,17 @@ alternatives by adding the `refreshTable`, `refreshFunction`, and
 implemented alternatives by adding the `cacheTable`, `uncacheTable`, and
 `clearCache` alternatives; increment 70 moved `statement` to 47 implemented
 alternatives by adding the `multiInsertQuery` alternative and moved
-`dmlStatementNoWith` to 5 of 5 and `multiInsertQueryBody` (1 of 1) to tested.
+`dmlStatementNoWith` to 5 of 5 and `multiInsertQueryBody` (1 of 1) to tested;
+increment 71 moved `statement` to 50 implemented alternatives by adding the
+`replaceTable` and `repairTable` alternatives and moved `replaceTableHeader`
+(1 of 1) to tested.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
 `DECLARE`, `CODEGEN`, `COST`, `EXPLAIN`, `TRUNCATE`, `RESET`, and `STATISTICS`
 to tested; increment 68 moved `REFRESH` to tested in the lexer; increment 69
-moved `CLEAR`, `UNCACHE`, and `LAZY` to tested.
+moved `CLEAR`, `UNCACHE`, and `LAZY` to tested; increment 71 moved `MSCK` and
+`REPAIR` to tested.
 `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
@@ -2496,7 +2551,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 47 | partial | other |
+| `statement` | 92 | 50 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2510,7 +2565,7 @@ instead of tested.
 | `configValue` | 1 | 0 | missing | other |
 | `unsupportedHiveNativeCommands` | 44 | 0 | missing | other |
 | `createTableHeader` | 1 | 0 | missing | other |
-| `replaceTableHeader` | 1 | 0 | missing | other |
+| `replaceTableHeader` | 1 | 1 | tested | other |
 | `clusterBySpec` | 1 | 0 | missing | ddl, other |
 | `bucketSpec` | 1 | 1 | tested | other |
 | `skewSpec` | 1 | 0 | missing | other |
@@ -2900,7 +2955,7 @@ check passes.
 | DML parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
-| Other parity | 100%, zero false accepts and rejects | 78.29%, 0 false accepts, 109 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 78.88%, 0 false accepts, 106 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
@@ -2908,7 +2963,7 @@ check passes.
 | Grammar coverage, dml | 100% of 164 rules | 72.56% | FAIL |
 | Grammar coverage, set | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, describe | 100% of 150 rules | 73.33% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 61.20% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 61.60% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3007,13 +3062,14 @@ Not implemented:
 
 - `INSERT OVERWRITE DIRECTORY`, `MERGE WITH SCHEMA EVOLUTION`,
   `WHEN NOT MATCHED BY SOURCE`, `INSERT OVERWRITE` inside a multi-insert
-  branch, and a `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`; `SET`,
+  branch, `CREATE OR REPLACE TABLE`, `ALTER TABLE ... RECOVER PARTITIONS`,
+  and a `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`; `SET`,
   `DESCRIBE`/`SHOW`, and all other commands.
 - Hive variable substitution (`SET hivevar:name = value` then `${name}`). The
   parser sees the raw template; Spark substitutes it before parsing. The
   `identifier-clause.sql:1` statement is the only labelled SELECT statement in
   this class.
-- `WITH ... INSERT`/`UPDATE`/`DELETE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented; `legacy_setops_precedence_enabled` is out.
+- A `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented, as is `WITH ... INSERT`; `legacy_setops_precedence_enabled` is out.
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - The `ARRAY`/`MAP` constructors. The complex *types* (`ARRAY<...>`,
   `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
@@ -4290,6 +4346,29 @@ found 0 AST differences and 0 removals; the 2 new successes are the labelled
 multi-insert statements. The statement SHA-256 did not change. The gate is now
 11 FAIL check rows / 24 PASS of 35 because the WITH acceptance-parity and WITH
 false-reject rows became PASS.
+
+Increment 71 added `REPLACE TABLE` with `replaceTable` and the `replace` flag
+on `SqlCreateTable`, and the repair commands with `repair`. All 3 remaining
+other-class false rejects parse: other true accepts moved 376 -> 379 and false
+rejects 109 -> 106, so other parity is 78.88%. Overall true accepts moved
+16,162 -> 16,165, false rejects 110 -> 107, and overall parity 99.33% ->
+99.35%. False accepts remain 0. The pinned repair rule has no `PARTITION (...)`
+spec, so the shape named in the increment charter (`MSCK REPAIR TABLE name
+[PARTITION (...)]`) is not implemented and rejects; the pinned
+`(ADD|DROP|SYNC) PARTITIONS` tail is implemented instead. `CREATE OR REPLACE
+TABLE` and `ALTER TABLE ... RECOVER PARTITIONS` stay out and reject. The 3 new
+corpus files cover the `MSCK REPAIR TABLE`, `REPAIR TABLE`, and `REPLACE TABLE`
+forms and bring the corpus to 692 files and 146 upstream sources. The parser
+matrix is 160 tested, 2 implemented, 20 partial, 102 missing, and 1
+out-of-scope; `statement` has 50 implemented alternatives and
+`replaceTableHeader` (1 of 1) moved to tested. The lexer is 367 tested and 112
+implemented; `MSCK` and `REPAIR` moved to tested. No existing AST changed: a
+probe over the 16,810 statements the `8b59319` parser accepted found 0 AST
+differences and 0 removals; the 3 new successes are the labelled statements.
+The `replace` flag defaults false and changes no existing `SqlCreateTable`
+value. The statement SHA-256 did not change. The gate remains 11 FAIL check
+rows / 24 PASS of 35; the other-class parity and false-reject rows moved without
+closing.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

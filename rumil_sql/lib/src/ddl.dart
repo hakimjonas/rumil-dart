@@ -19,12 +19,14 @@ final class SqlDdlGrammar {
   /// The expression grammar shared with [grammar].
   SqlExpressions get expressions => grammar.expressions;
 
-  /// `CREATE TABLE ...` or `CREATE [OR REPLACE] ... VIEW ...`.
+  /// `CREATE TABLE ...`, `REPLACE TABLE ...`, or `CREATE [OR REPLACE] ... VIEW
+  /// ...`.
   ///
-  /// Both forms share the query and type parsers of [grammar].
+  /// All forms share the query and type parsers of [grammar].
   late final SqlGreenParser statement = sqlNode(SqlSyn.ddl, [
     singlePart(
       createTableLike |
+          replaceTable |
           createTable |
           createView |
           createTempView |
@@ -35,14 +37,34 @@ final class SqlDdlGrammar {
     ),
   ]);
 
-  /// `CREATE TABLE [IF NOT EXISTS] name [(columns)] [USING provider]
-  /// [COMMENT '...'] [DEFAULT COLLATION name] [LOCATION '...']
-  /// [TBLPROPERTIES (...)] [AS query]`.
+  /// `CREATE TABLE [IF NOT EXISTS] name` followed by the table definition.
   late final SqlGreenParser createTable = sqlNode(SqlSyn.createTable, [
     singlePart(_keyword('create')),
     singlePart(_keyword('table')),
     optionalListPart(_ifNotExists),
     singlePart(_objectName),
+    ..._tableDefinitionParts,
+  ]);
+
+  /// `REPLACE TABLE name` followed by the same table definition.
+  ///
+  /// The pinned `(CREATE OR)? REPLACE TABLE` header also allows
+  /// `CREATE OR REPLACE TABLE`; that spelling is outside this increment.
+  late final SqlGreenParser replaceTable = sqlNode(SqlSyn.createTable, [
+    singlePart(_keyword('replace')),
+    singlePart(_keyword('table')),
+    singlePart(_objectName),
+    ..._tableDefinitionParts,
+  ]);
+
+  /// `[(columns)] [USING provider] [COMMENT '...']`
+  /// `[DEFAULT COLLATION name] [LOCATION '...'] [TBLPROPERTIES (...)]`
+  /// `[AS query]`.
+  ///
+  /// The clauses keep the fixed order the `CREATE TABLE` subset accepts; the
+  /// pinned free-order `createTableClauses*` loop is not implemented.
+  late final List<Parser<ParseError, List<GreenNode<SqlTok, SqlSyn>>>>
+  _tableDefinitionParts = [
     optionalListPart(
       greenSeq([
         singlePart(symbolToken('(')),
@@ -75,7 +97,7 @@ final class SqlDdlGrammar {
     optionalListPart(
       greenSeq([optionalPart(_keyword('as')), singlePart(grammar.query)]),
     ),
-  ]);
+  ];
 
   /// One `CREATE TABLE` column: `name type option*`.
   ///
