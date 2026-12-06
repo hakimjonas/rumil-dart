@@ -253,6 +253,12 @@ enum SqlSyn {
   /// The raw key after the `RESET` keyword.
   resetBody,
 
+  /// An `ANALYZE TABLE` statement.
+  analyze,
+
+  /// The statistics scope of an [analyze].
+  analyzeScope,
+
   /// A `SET` statement.
   setStatement,
 

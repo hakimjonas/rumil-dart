@@ -3653,6 +3653,54 @@ final class SqlReset extends SqlMetadata {
   String toString() => 'SqlReset(${key ?? 'all'})';
 }
 
+/// The statistics scope of an [SqlAnalyze].
+enum SqlAnalyzeScope {
+  /// Plain `COMPUTE STATISTICS`.
+  table,
+
+  /// `COMPUTE STATISTICS FOR COLUMNS a, b`.
+  columns,
+
+  /// `COMPUTE STATISTICS FOR ALL COLUMNS`.
+  allColumns,
+}
+
+/// An `ANALYZE TABLE` statement.
+final class SqlAnalyze extends SqlMetadata {
+  /// The table name as written.
+  final SqlName name;
+
+  /// The `PARTITION (...)` specification, or null.
+  final SqlPartitionSpec? partition;
+
+  /// The statistics scope.
+  final SqlAnalyzeScope scope;
+
+  /// The column names of a `FOR COLUMNS` scope, in source order; empty
+  /// otherwise.
+  final List<String> columns;
+
+  /// Whether `NOSCAN` was written.
+  final bool noscan;
+
+  /// Creates an `ANALYZE TABLE` statement.
+  const SqlAnalyze(
+    this.name, {
+    this.partition,
+    this.scope = SqlAnalyzeScope.table,
+    this.columns = const [],
+    this.noscan = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlAnalyze(${name.joined}'
+      '${partition == null ? '' : ', partition: $partition'}'
+      '${scope == SqlAnalyzeScope.table ? '' : ', scope: ${scope.name}'}'
+      '${columns.isEmpty ? '' : ', columns: $columns'}'
+      '${noscan ? ', noscan: true' : ''})';
+}
+
 /// The written command of a [SqlDescribe].
 enum SqlDescribeCommand {
   /// `DESCRIBE`.

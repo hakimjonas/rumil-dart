@@ -3,8 +3,9 @@
 /// Two outputs from one parse path: a lossless green concrete syntax tree
 /// ([SqlGreen]) and a typed AST ([SqlQuery] for a query, [SqlDdl] for the DDL
 /// subset, [SqlDml] for an insert, [SqlMetadata] for `DESCRIBE`, `SHOW`,
-/// `SET`, `DECLARE`, `USE`, `EXPLAIN`, `TRUNCATE`, and `RESET`) lowered from
-/// it. One statement per input, from the subset documented in `SPIKE.md`.
+/// `SET`, `DECLARE`, `USE`, `EXPLAIN`, `TRUNCATE`, `RESET`, and `ANALYZE`)
+/// lowered from it. One statement per input, from the subset documented in
+/// `SPIKE.md`.
 ///
 /// ```dart
 /// import 'package:rumil_sql/rumil_sql.dart';

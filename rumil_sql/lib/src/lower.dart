@@ -153,6 +153,8 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (truncate != null) return _lowerTruncate(truncate, dialect);
   final reset = firstOfKind(childrenOf(document), SqlSyn.reset);
   if (reset != null) return _lowerReset(reset);
+  final analyze = firstOfKind(childrenOf(document), SqlSyn.analyze);
+  if (analyze != null) return _lowerAnalyze(analyze, dialect);
   return null;
 }
 
@@ -201,6 +203,8 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerTruncate(node, dialect);
     case SqlSyn.reset:
       return _lowerReset(node);
+    case SqlSyn.analyze:
+      return _lowerAnalyze(node, dialect);
     default:
       return null;
   }
@@ -263,6 +267,47 @@ SqlReset? _lowerReset(SqlGreen node) {
   final raw = firstTextOfKind(childrenOf(body), SqlTok.raw) ?? '';
   final text = raw.trim().replaceAll(RegExp(r';+$'), '');
   return SqlReset(key: text.isEmpty ? null : text);
+}
+
+SqlAnalyze? _lowerAnalyze(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final partitionNode = firstOfKind(children, SqlSyn.partitionSpec);
+  final partition =
+      partitionNode == null
+          ? null
+          : _lowerPartitionSpec(partitionNode, dialect);
+  if (partitionNode != null && partition == null) return null;
+  final scopeNode = firstOfKind(children, SqlSyn.analyzeScope);
+  if (scopeNode == null) {
+    return SqlAnalyze(name, partition: partition);
+  }
+  final scopeChildren = childrenOf(scopeNode);
+  if (hasKeyword(scopeChildren, 'all')) {
+    return SqlAnalyze(
+      name,
+      partition: partition,
+      scope: SqlAnalyzeScope.allColumns,
+    );
+  }
+  if (hasKeyword(scopeChildren, 'columns')) {
+    final columns = <String>[];
+    for (final child in scopeChildren) {
+      if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+      final column = _lowerIdentifierName(child);
+      if (column == null) return null;
+      columns.add(column);
+    }
+    if (columns.isEmpty) return null;
+    return SqlAnalyze(
+      name,
+      partition: partition,
+      scope: SqlAnalyzeScope.columns,
+      columns: columns,
+    );
+  }
+  return SqlAnalyze(name, partition: partition, noscan: true);
 }
 
 SqlDeclare? _lowerDeclare(SqlGreen node, SqlDialect dialect) {

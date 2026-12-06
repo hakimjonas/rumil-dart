@@ -652,22 +652,22 @@
         "total": 502,
         "sparkAccepted": 485,
         "sparkRejected": 17,
-        "trueAccept": 359,
+        "trueAccept": 366,
         "trueReject": 17,
         "falseAccept": 0,
-        "falseReject": 126,
-        "parity": 0.749003984063745
+        "falseReject": 119,
+        "parity": 0.7629482071713147
       }
     },
     "overall": {
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16135,
+      "trueAccept": 16142,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 137,
-      "parity": 0.9917170495767835
+      "falseReject": 130,
+      "parity": 0.9921402660217654
     },
     "composition": {
       "accepted": {
@@ -704,30 +704,6 @@
         "index": 52,
         "class": "with",
         "statement": "\n\nWITH RECURSIVE r(level) AS (\n    VALUES (0)\n    UNION ALL\n    SELECT level + 1 FROM r WHERE level < 9\n)\nFROM r\nINSERT INTO rt2 SELECT *\nINSERT INTO rt2 SELECT *",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "describe-part-after-analyze.sql",
-        "index": 5,
-        "class": "other",
-        "statement": "\n\n-- Collect stats for a single partition\nANALYZE TABLE t PARTITION (ds='2017-08-01', hr=10) COMPUTE STATISTICS",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "describe-part-after-analyze.sql",
-        "index": 7,
-        "class": "other",
-        "statement": "\n\n-- Collect stats for 2 partitions\nANALYZE TABLE t PARTITION (ds='2017-08-01') COMPUTE STATISTICS",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "describe-part-after-analyze.sql",
-        "index": 10,
-        "class": "other",
-        "statement": "\n\n-- Collect stats for all partitions\nANALYZE TABLE t PARTITION (ds, hr) COMPUTE STATISTICS",
         "spark": "",
         "ours": "reject"
       },
@@ -777,6 +753,30 @@
         "class": "other",
         "statement": "\n\nEXECUTE IMMEDIATE 'REFRESH TABLE IDENTIFIER(:tblName)' USING 'x' as tblName",
         "spark": "",
+        "ours": "reject"
+      },
+      {
+        "file": "execute-immediate.sql",
+        "index": 8,
+        "class": "other",
+        "statement": "\n\n-- test execute immediate without parameters\nEXECUTE IMMEDIATE sql_string",
+        "spark": "10\tname1\t{\"f1\":1,\"s2\":{\"f2\":101,\"f3\":\"a\"}}",
+        "ours": "reject"
+      },
+      {
+        "file": "execute-immediate.sql",
+        "index": 9,
+        "class": "other",
+        "statement": "\nEXECUTE IMMEDIATE 'SELECT * from tbl_view where name = \\'name1\\''",
+        "spark": "10\tname1\t{\"f1\":1,\"s2\":{\"f2\":101,\"f3\":\"a\"}}",
+        "ours": "reject"
+      },
+      {
+        "file": "execute-immediate.sql",
+        "index": 13,
+        "class": "other",
+        "statement": "\nEXECUTE IMMEDIATE sql_string USING 'name1', 'name3'",
+        "spark": "10\tname1\t{\"f1\":1,\"s2\":{\"f2\":101,\"f3\":\"a\"}}",
         "ours": "reject"
       },
       {
@@ -921,8 +921,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 359,
-        "implemented": 120,
+        "tested": 360,
+        "implemented": 119,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0
