@@ -33,8 +33,10 @@ final class SqlParsed {
   /// holds for every `Success` and `Partial` result.
   final SqlGreen green;
 
-  /// The lowered query, or null for a DDL, DML, or metadata statement or a
-  /// `Partial` parse.
+  /// The lowered query, or null for a DDL, single-DML, or metadata statement
+  /// or a `Partial` parse. The multi-insert lowers here as a query body: the
+  /// splitter classes it with the WITH statements and its FROM and branches
+  /// are query-level parts.
   ///
   /// The AST is a second pass over [green]; it is not produced alongside it.
   /// A partial tree can contain recovery markers and missing tokens, so its

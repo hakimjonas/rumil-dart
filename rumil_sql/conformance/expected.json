@@ -21,8 +21,8 @@
       },
       "with": {
         "total": 272,
-        "success": 266,
-        "partial": 2,
+        "success": 268,
+        "partial": 0,
         "failure": 4,
         "skipped": 0,
         "roundTripFailures": 0
@@ -70,8 +70,8 @@
     },
     "queryClass": {
       "total": 12647,
-      "success": 12423,
-      "partial": 216,
+      "success": 12425,
+      "partial": 214,
       "failure": 8,
       "skipped": 0,
       "roundTripFailures": 0
@@ -82,11 +82,11 @@
       "successWithErrors": 0
     },
     "partialBoundaries": {
-      "total": 216,
+      "total": 214,
       "top": [
         {
           "boundary": "skipped region",
-          "count": 122
+          "count": 120
         },
         {
           "boundary": ")",
@@ -128,7 +128,7 @@
       "other": 7
     },
     "partialReasons": {
-      "total": 216,
+      "total": 214,
       "top": [
         {
           "label": "selectItem: alias/end",
@@ -144,7 +144,7 @@
         },
         {
           "label": "relation: relation",
-          "count": 11
+          "count": 9
         },
         {
           "label": "groupByClause: expression",
@@ -221,7 +221,7 @@
       ]
     },
     "partialCauses": {
-      "total": 216,
+      "total": 214,
       "top": [
         {
           "cause": "interval",
@@ -272,11 +272,11 @@
           "count": 4
         },
         {
-          "cause": "subquery",
-          "count": 4
+          "cause": "shift",
+          "count": 3
         },
         {
-          "cause": "shift",
+          "cause": "subquery",
           "count": 3
         },
         {
@@ -284,7 +284,7 @@
           "count": 3
         }
       ],
-      "other": 45
+      "other": 44
     },
     "endOfInputByCause": {
       "total": 14,
@@ -602,11 +602,11 @@
         "total": 272,
         "sparkAccepted": 268,
         "sparkRejected": 4,
-        "trueAccept": 266,
+        "trueAccept": 268,
         "trueReject": 4,
         "falseAccept": 0,
-        "falseReject": 2,
-        "parity": 0.9926470588235294
+        "falseReject": 0,
+        "parity": 1.0
       },
       "ddl": {
         "total": 2075,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16160,
+      "trueAccept": 16162,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 112,
-      "parity": 0.9932285368802902
+      "falseReject": 110,
+      "parity": 0.9933494558645707
     },
     "composition": {
       "accepted": {
@@ -688,22 +688,6 @@
         "index": 45,
         "class": "other",
         "statement": "\n\nMSCK REPAIR TABLE char_part",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-command.sql",
-        "index": 9,
-        "class": "with",
-        "statement": "\n-- Multi-INSERT\nWITH s AS (SELECT 45 AS col)\nFROM s\nINSERT INTO cte_tbl SELECT col\nINSERT INTO cte_tbl2 SELECT col",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "cte-recursion.sql",
-        "index": 52,
-        "class": "with",
-        "statement": "\n\nWITH RECURSIVE r(level) AS (\n    VALUES (0)\n    UNION ALL\n    SELECT level + 1 FROM r WHERE level < 9\n)\nFROM r\nINSERT INTO rt2 SELECT *\nINSERT INTO rt2 SELECT *",
         "spark": "",
         "ours": "reject"
       },
@@ -794,10 +778,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 157,
+        "tested": 159,
         "implemented": 2,
-        "partial": 21,
-        "missing": 104,
+        "partial": 20,
+        "missing": 103,
         "out-of-scope": 1
       },
       "byClass": {
@@ -824,10 +808,10 @@
         },
         "dml": {
           "rules": 164,
-          "tested": 116,
+          "tested": 118,
           "implemented": 1,
-          "partial": 15,
-          "missing": 32
+          "partial": 14,
+          "missing": 31
         },
         "set": {
           "rules": 146,
@@ -845,10 +829,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 149,
+          "tested": 151,
           "implemented": 2,
-          "partial": 21,
-          "missing": 78
+          "partial": 20,
+          "missing": 77
         }
       }
     },

@@ -20,7 +20,37 @@ final class SqlDmlGrammar {
   SqlExpressions get expressions => grammar.expressions;
 
   /// One DML statement.
-  late final SqlGreenParser statement = _insert | _delete | _update | _merge;
+  late final SqlGreenParser statement =
+      _multiInsert | _insert | _delete | _update | _merge;
+
+  /// `[WITH ctes] FROM relation (INSERT INTO ... SELECT ...)+`.
+  ///
+  /// The FROM-first query keeps its own alternative in the query grammar; this
+  /// rule requires at least one `INSERT` branch, so it only matches the
+  /// multi-insert form.
+  late final SqlGreenParser _multiInsert = sqlNode(SqlSyn.multiInsert, [
+    optionalPart(grammar.ctes),
+    singlePart(grammar.fromClause),
+    singlePart(_multiInsertBody),
+    manyParts(singlePart(_multiInsertBody)),
+  ]);
+
+  /// `INSERT INTO [TABLE] name [PARTITION (...)] [IF NOT EXISTS]`
+  /// `[(BY NAME) | (column, ...)] fromStatementBody`.
+  ///
+  /// The head repeats the single-insert head because the branch body is the
+  /// `fromStatementBody` rule rather than a full query. `INSERT OVERWRITE` in
+  /// a branch is outside this increment.
+  late final SqlGreenParser _multiInsertBody = sqlNode(SqlSyn.multiInsertBody, [
+    singlePart(_keyword('insert')),
+    singlePart(_keyword('into')),
+    optionalPart(_keyword('table')),
+    singlePart(grammar.ddl.objectName),
+    optionalPart(grammar.ddl.partitionSpec),
+    optionalListPart(_ifNotExists),
+    optionalPart(byName | grammar.columnList),
+    singlePart(grammar.fromStatementBody),
+  ]);
 
   /// `[WITH ctes] INSERT INTO|OVERWRITE [TABLE] name [PARTITION (...)]`
   /// `[IF NOT EXISTS] [(BY NAME) | (column, ...)] (VALUES ... | query)`.

@@ -95,7 +95,15 @@ String? firstTextOfKind(List<SqlGreen> nodes, SqlTok kind) {
 
 /// Lower one document to a query, or null if the tree does not contain a
 /// well-formed query.
+///
+/// The multi-insert is a query body: the splitter classes it with the WITH
+/// statements, and its FROM clause and branches are query-level parts.
 SqlQuery? lowerDocument(SqlGreen document, SqlDialect dialect) {
+  final multiInsert = firstOfKind(childrenOf(document), SqlSyn.multiInsert);
+  if (multiInsert != null) {
+    final body = _lowerMultiInsert(multiInsert, dialect);
+    return body == null ? null : SqlQuery(body: body, dialect: dialect);
+  }
   final query = firstOfKind(childrenOf(document), SqlSyn.query);
   return query == null ? null : lowerQuery(query, dialect);
 }
@@ -221,6 +229,9 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerDdlNode(node, dialect);
     case SqlSyn.dml:
       return _lowerInsert(node, dialect);
+    case SqlSyn.multiInsert:
+      final body = _lowerMultiInsert(node, dialect);
+      return body == null ? null : SqlQuery(body: body, dialect: dialect);
     case SqlSyn.deleteFromTable:
     case SqlSyn.updateTable:
     case SqlSyn.mergeIntoTable:
@@ -815,6 +826,67 @@ SqlInsert? _lowerInsert(SqlGreen node, SqlDialect dialect) {
     byName: firstOfKind(children, SqlSyn.byName) != null,
     ctes: ctes?.ctes ?? const [],
     ctesRecursive: ctes?.recursive ?? false,
+  );
+}
+
+SqlMultiInsert? _lowerMultiInsert(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final from = _lowerFrom(children, dialect);
+  if (from == null) return null;
+  final ctesNode = firstOfKind(children, SqlSyn.ctes);
+  final ctes = ctesNode == null ? null : _lowerCtes(ctesNode, dialect);
+  if (ctesNode != null && ctes == null) return null;
+  final branches = <SqlMultiInsertBranch>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.multiInsertBody) continue;
+    final branch = _lowerMultiInsertBranch(child, dialect);
+    if (branch == null) return null;
+    branches.add(branch);
+  }
+  if (branches.isEmpty) return null;
+  return SqlMultiInsert(
+    from,
+    branches,
+    ctes: ctes?.ctes ?? const [],
+    ctesRecursive: ctes?.recursive ?? false,
+  );
+}
+
+SqlMultiInsertBranch? _lowerMultiInsertBranch(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  final target = _lowerAlterObjectName(children, dialect);
+  if (target == null) return null;
+  final partitionNode = firstOfKind(children, SqlSyn.partitionSpec);
+  final partition =
+      partitionNode == null
+          ? null
+          : _lowerPartitionSpec(partitionNode, dialect);
+  if (partitionNode != null && partition == null) return null;
+  final columnsNode = firstOfKind(children, SqlSyn.columnList);
+  final columns =
+      columnsNode == null ? const <String>[] : _lowerColumnNames(columnsNode);
+  SqlGreen? bodyNode;
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == SqlSyn.fromSelectBody || kind == SqlSyn.fromTransformBody) {
+      bodyNode = child;
+      break;
+    }
+  }
+  if (bodyNode == null) return null;
+  final body =
+      syntaxKindOf(bodyNode) == SqlSyn.fromSelectBody
+          ? _lowerFromSelectBody(bodyNode, dialect)
+          : _lowerFromTransformBody(bodyNode, dialect);
+  if (body == null) return null;
+  return SqlMultiInsertBranch(
+    target,
+    body,
+    partition: partition,
+    columns: columns,
   );
 }
 

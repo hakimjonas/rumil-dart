@@ -181,6 +181,12 @@ enum SqlSyn {
   /// A DML statement.
   dml,
 
+  /// A multi-insert: `[WITH ctes] FROM relation (INSERT INTO ...)+`.
+  multiInsert,
+
+  /// One `INSERT INTO ... fromStatementBody` branch of a [multiInsert].
+  multiInsertBody,
+
   /// A `DESCRIBE`/`DESC` or `SHOW` statement.
   metadata,
 

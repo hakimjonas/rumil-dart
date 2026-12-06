@@ -1,7 +1,8 @@
 /// Spark SQL parsing built on Rumil.
 ///
 /// Two outputs from one parse path: a lossless green concrete syntax tree
-/// ([SqlGreen]) and a typed AST ([SqlQuery] for a query, [SqlDdl] for the DDL
+/// ([SqlGreen]) and a typed AST ([SqlQuery] for a query, including the
+/// multi-insert query body, [SqlDdl] for the DDL
 /// subset, [SqlDml] for an `INSERT`, `DELETE`, `UPDATE`, or `MERGE`,
 /// [SqlMetadata] for `DESCRIBE`, `SHOW`,
 /// `SET`, `DECLARE`, `USE`, `EXPLAIN`, `TRUNCATE`, `RESET`, `REFRESH`,

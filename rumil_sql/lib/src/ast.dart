@@ -3403,6 +3403,65 @@ final class SqlInsert extends SqlDml {
       'ctes: $ctes, ctesRecursive: $ctesRecursive, query: $query)';
 }
 
+/// One `INSERT INTO ... SELECT ...` branch of a [SqlMultiInsert].
+final class SqlMultiInsertBranch {
+  /// The decoded target table name.
+  final SqlName target;
+
+  /// The `PARTITION (...)` specification, or null.
+  final SqlPartitionSpec? partition;
+
+  /// The target column names, in source order. Empty when omitted.
+  final List<String> columns;
+
+  /// The `SELECT` or `TRANSFORM` body after the target.
+  final SqlFromStatementBody body;
+
+  /// Creates a multi-insert branch.
+  const SqlMultiInsertBranch(
+    this.target,
+    this.body, {
+    this.partition,
+    this.columns = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlMultiInsertBranch(${target.joined}, '
+      'partition: $partition, columns: $columns, body: $body)';
+}
+
+/// `[WITH ctes] FROM relation (INSERT INTO ... SELECT ...)+`.
+///
+/// A query body rather than a [SqlDml]: the splitter classes it with the
+/// WITH statements, and its FROM clause and branches are query-level parts.
+final class SqlMultiInsert extends SqlQueryBody {
+  /// The `WITH` CTE definitions, in source order. Empty when absent.
+  final List<SqlCte> ctes;
+
+  /// Whether the `WITH` prefix is `RECURSIVE`.
+  final bool ctesRecursive;
+
+  /// The shared `FROM` clause.
+  final SqlFrom from;
+
+  /// The insert branches, in source order.
+  final List<SqlMultiInsertBranch> branches;
+
+  /// Creates a multi-insert statement.
+  const SqlMultiInsert(
+    this.from,
+    this.branches, {
+    this.ctes = const [],
+    this.ctesRecursive = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlMultiInsert(from: $from, branches: $branches, '
+      'ctes: $ctes, ctesRecursive: $ctesRecursive)';
+}
+
 /// `DELETE FROM name [WHERE expression]`.
 final class SqlDelete extends SqlDml {
   /// The decoded target name.

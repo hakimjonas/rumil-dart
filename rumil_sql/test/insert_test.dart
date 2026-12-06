@@ -133,8 +133,12 @@ void main() {
       }
     });
 
-    test('the multi-insert form stays rejected', () {
-      expectRejected('FROM s INSERT INTO t SELECT a INSERT INTO u SELECT b');
+    test('the multi-insert form is its own query body', () {
+      final parsed = parseOk(
+        'FROM s INSERT INTO t SELECT a INSERT INTO u SELECT b',
+      );
+      expect(parsed.ast!.body, isA<SqlMultiInsert>());
+      expect(parsed.dml, isNull);
     });
 
     test('the directory form stays rejected', () {

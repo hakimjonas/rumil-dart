@@ -8,7 +8,7 @@ one query with SELECT bodies, set operations, pipe operators, and transform
 clauses; see `SPIKE.md` for the architecture measurements and `CONFORMANCE.md`
 for the pinned Spark 4.2.1 parser-outcome baseline.
 
-The parser accepts query statements, a DDL subset (`CREATE TABLE`, `CREATE VIEW`, `CREATE FUNCTION`, `CREATE SCHEMA`/`DATABASE`, `ALTER`, `DROP`), the `INSERT`, `DELETE`, `UPDATE`, and `MERGE` DML families, the `DESCRIBE`/`DESC` and `SHOW` metadata family, the `SET` family, the `DECLARE` variable family, the `USE` family, `EXPLAIN` over those statements, `TRUNCATE TABLE`, `RESET`, `REFRESH`, `CACHE`/`UNCACHE`/`CLEAR CACHE`, and `ANALYZE TABLE`; multi-insert and other DDL are not supported.
+The parser accepts query statements, a DDL subset (`CREATE TABLE`, `CREATE VIEW`, `CREATE FUNCTION`, `CREATE SCHEMA`/`DATABASE`, `ALTER`, `DROP`), the `INSERT`, multi-insert, `DELETE`, `UPDATE`, and `MERGE` DML families, the `DESCRIBE`/`DESC` and `SHOW` metadata family, the `SET` family, the `DECLARE` variable family, the `USE` family, `EXPLAIN` over those statements, `TRUNCATE TABLE`, `RESET`, `REFRESH`, `CACHE`/`UNCACHE`/`CLEAR CACHE`, and `ANALYZE TABLE`; other DDL is not supported.
 `CONFORMANCE.md` reports the per-class acceptance parity against Spark's own
 `sql-tests/results`, the false accepts and false rejects, and the grammar
 coverage matrix. The parity target is 100% of the labelled default-configuration
@@ -68,7 +68,8 @@ One statement per input, optional trailing `;`.
 | ANALYZE | `ANALYZE TABLE name [PARTITION (...)] COMPUTE STATISTICS [NOSCAN \| FOR COLUMNS col, ... \| FOR ALL COLUMNS]`, where the name is a multipart or identifier-lite name. `ANALYZE TABLES` stays out; a word other than `NOSCAN` after `STATISTICS` rejects |
 | COMMENT | `COMMENT ON (TABLE \| SCHEMA \| DATABASE \| NAMESPACE) name IS ('...' \| NULL)`, where the name is a multipart or identifier-lite name. `COMMENT ON VIEW` and `COMMENT ON COLUMN` are not in the pinned grammar and reject |
 | SET | `SET`; `SET -v`; `SET key[=value]` with Spark's `[A-Za-z0-9_.:]` key pattern and an opaque value; `SET VARIABLE \| VAR name = expression, ...`; `SET VARIABLE \| VAR (name, ...) = (query)`; `SET PATH = (DEFAULT_PATH \| SYSTEM_PATH \| PATH \| CURRENT_DATABASE \| CURRENT_SCHEMA \| catalog.schema), ...`; `SET TIME ZONE ('zone' \| LOCAL \| INTERVAL ...)` where the interval must be a whole-second offset within ±18 hours with no day or month component. `SET -d`, an empty variable target, a one-part path schema, and the out-of-range time-zone intervals reject |
-| INSERT | `[WITH [RECURSIVE] cte, ...] INSERT INTO\|OVERWRITE [TABLE] name [PARTITION (...)] [IF NOT EXISTS] [(BY NAME) \| (column, ...)] (VALUES ... \| query)`; `INSERT OVERWRITE DIRECTORY` and multi-insert reject |
+| INSERT | `[WITH [RECURSIVE] cte, ...] INSERT INTO\|OVERWRITE [TABLE] name [PARTITION (...)] [IF NOT EXISTS] [(BY NAME) \| (column, ...)] (VALUES ... \| query)`; `INSERT OVERWRITE DIRECTORY` rejects |
+| Multi-insert | `[WITH [RECURSIVE] cte, ...] FROM relation (INSERT INTO [TABLE] name [PARTITION (...)] [IF NOT EXISTS] [(BY NAME) \| (column, ...)] (SELECT ... \| TRANSFORM ...))+`, with at least one branch. The FROM relation, the name, the partition spec, the column list, and the branch body are the existing rules. `INSERT OVERWRITE` inside a branch rejects |
 | DELETE | `DELETE FROM name [alias] [WHERE expression]`, where the name is a multipart or identifier-lite name and the alias is the pinned `tableAlias`. A missing `FROM` or a missing name rejects |
 | UPDATE | `UPDATE name [alias] SET col = expression, ... [WHERE expression]`, where the name is a multipart or identifier-lite name and the alias is the pinned `tableAlias`. A missing `SET` or a missing expression rejects |
 | MERGE | `MERGE INTO target [AS alias] USING (name \| (query)) [AS alias] ON condition WHEN MATCHED [AND condition] THEN (DELETE \| UPDATE SET * \| UPDATE SET col = expression, ...) WHEN NOT MATCHED [AND condition] THEN (INSERT * \| INSERT (col, ...) VALUES (...))`; the clauses keep the pinned order, all `WHEN MATCHED` before all `WHEN NOT MATCHED`. `MERGE WITH SCHEMA EVOLUTION` and `WHEN NOT MATCHED BY SOURCE` are out of this increment |
@@ -85,8 +86,7 @@ One statement per input, optional trailing `;`.
 | Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, `ARRAY<t>`, `MAP<k, v>`, `STRUCT<>`/`STRUCT<name: t [NOT NULL \| ! NULL] [COMMENT '...'], ...>`, `GEOGRAPHY(ANY \| srid)`, `GEOMETRY(ANY \| srid)`, `VARIANT`, and other identifiers with optional numeric parameters. Bare `ARRAY`/`MAP`/`STRUCT` and nameless struct fields reject |
 | Operators | `+ - * / % DIV \|\| << >> >>> & \| ^ = == != <> < <= > >= <=> AND OR NOT` |
 
-Out of scope in this increment: `UPDATE`/`DELETE`/`MERGE`, multi-insert
-(`FROM ... INSERT ... INSERT ...`), and `INSERT OVERWRITE DIRECTORY`; pipe right sides that need
+Out of scope: `INSERT OVERWRITE DIRECTORY`; pipe right sides that need
 `WINDOW` or a CTE, and a pipe result clause combined with `LIMIT` or
 `OFFSET` in the same pipe; DDL collation; the legacy
 set-operation precedence; DDL lambdas and a `TABLE(...)`-valued
@@ -96,8 +96,8 @@ quantified comparison operators (`= ANY (...)`, `> ALL (...)`, which Spark
 4.2.1 does not have); infix `!` under
 `spark.sql.legacy.bangEqualsNot=true` (five corpus statements excluded from
 the labelled denominator); interval arithmetic semantics; timezone
-conversion; the rest of DDL, the multi-insert, `MERGE WITH SCHEMA EVOLUTION`,
-and `WHEN NOT MATCHED BY SOURCE`;
+conversion; the rest of DDL, `INSERT OVERWRITE` inside a multi-insert,
+`MERGE WITH SCHEMA EVOLUTION`, and `WHEN NOT MATCHED BY SOURCE`;
 `ANALYZE TABLES` and the `ANALYZE` simple-identifier word other than
 `NOSCAN`;
 `COMMENT ON VIEW`, `COMMENT ON COLUMN`, and the `COMMENT ON` object kinds

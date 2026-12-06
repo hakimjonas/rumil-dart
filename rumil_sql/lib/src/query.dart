@@ -503,8 +503,14 @@ final class SqlGrammar {
   late final SqlGreenParser fromStatement = sqlNode(SqlSyn.fromStatement, [
     singlePart(fromClause),
     manyParts(singlePart(lateralView)),
-    manyParts(singlePart(_fromStatementBody)),
+    manyParts(singlePart(fromStatementBody)),
   ]);
+
+  /// `fromStatementBody`: a transform body or a select body.
+  ///
+  /// The multi-insert branches reuse this rule after their `INSERT INTO`
+  /// target.
+  SqlGreenParser get fromStatementBody => _fromStatementBody;
 
   late final SqlGreenParser _fromStatementBody =
       _fromTransformBody | _fromSelectBody;
@@ -987,8 +993,29 @@ final class SqlGrammar {
   /// `AS (name, ...)`, `AS name`, or a bare name.
   ///
   /// The bare list spelling is out of scope; all corpus statements use `AS`.
+  /// A bare `INSERT` followed by `INTO` starts a multi-insert branch, so it is
+  /// not a select-item alias; an explicit `AS insert` stays legal.
   late final SqlGreenParser _selectAliasParser =
-      _multiAliasParser | expressions.aliasParser;
+      _multiAliasParser | expressions.asAliasParser | _selectBareAlias;
+
+  late final SqlGreenParser _selectBareAlias = sqlNode(SqlSyn.alias, [
+    singlePart(_selectBareAliasName),
+  ]);
+
+  late final SqlGreenParser _selectBareAliasName = expressions.aliasNameParser
+      .flatMap((green) {
+        if (significantText(green)?.toLowerCase() != 'insert') {
+          return succeed<ParseError, SqlGreen>(green);
+        }
+        return _insertIntoAhead.flatMap(
+          (isClause) =>
+              isClause
+                  ? failure<ParseError, SqlGreen>(
+                    CustomError('select alias', Location.zero),
+                  )
+                  : succeed<ParseError, SqlGreen>(green),
+        );
+      });
 
   /// `AS (name, ...)` with one or more names.
   late final SqlGreenParser _multiAliasParser = sqlNode(SqlSyn.aliasList, [
@@ -1476,6 +1503,16 @@ final class SqlGrammar {
                     : succeed<ParseError, SqlGreen>(green),
           );
         }
+        if (!text.startsWith('`') && text == 'insert') {
+          return _insertIntoAhead.flatMap(
+            (isClause) =>
+                isClause
+                    ? failure<ParseError, SqlGreen>(
+                      CustomError('table alias', Location.zero),
+                    )
+                    : succeed<ParseError, SqlGreen>(green),
+          );
+        }
         if (!text.startsWith('`') && (text == 'approx' || text == 'exact')) {
           return _nearestAhead.flatMap(
             (isClause) =>
@@ -1497,6 +1534,12 @@ final class SqlGrammar {
   /// Whether `NEAREST` follows, so `APPROX`/`EXACT` starts a nearest clause.
   late final Parser<ParseError, bool> _nearestAhead =
       (triviaRun.thenSkip(_keyword('nearest')).lookAhead.map((_) => true)) |
+      succeed<ParseError, bool>(false);
+
+  /// Whether `INTO` follows, so `INSERT` starts a multi-insert branch rather
+  /// than a relation alias.
+  late final Parser<ParseError, bool> _insertIntoAhead =
+      (triviaRun.thenSkip(_keyword('into')).lookAhead.map((_) => true)) |
       succeed<ParseError, bool>(false);
 
   /// Whether the next tokens start an unpivot body: `(`, `INCLUDE`, or
