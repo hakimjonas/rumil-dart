@@ -196,6 +196,9 @@ enum SqlSyn {
   /// The function name of a [describeFunction].
   describeFunctionName,
 
+  /// `DESCRIBE|DESC (SCHEMA|DATABASE|NAMESPACE) [EXTENDED] name`.
+  describeNamespace,
+
   /// The optional column name after a describe relation.
   describeColName,
 
@@ -216,6 +219,12 @@ enum SqlSyn {
 
   /// `SHOW TABLE EXTENDED ...`.
   showTableExtended,
+
+  /// `SHOW PARTITIONS name [PARTITION (...)]`.
+  showPartitions,
+
+  /// `SHOW CURRENT (SCHEMA|DATABASE|NAMESPACE)`.
+  showCurrentNamespace,
 
   /// `SHOW TBLPROPERTIES ...`.
   showTblProperties,

@@ -277,11 +277,10 @@ void main() {
       expect(parseOk('INSERT INTO t VALUES (1)').metadata, isNull);
     });
 
-    test('rejects describe and show forms outside the family', () {
-      expectRejected('DESCRIBE SCHEMA EXTENDED test_schema');
-      expectNotSuccess('SHOW CURRENT SCHEMA');
-      expectNotSuccess("SHOW PARTITIONS IDENTIFIER('test_show')");
+    test('rejects describe and show forms still outside the family', () {
       expectNotSuccess("SHOW IDENTIFIER('USER') FUNCTIONS");
+      expectNotSuccess('SHOW FUNCTIONS');
+      expectNotSuccess('SHOW CATALOGS');
     });
 
     test('rejects a non-query after DESCRIBE', () {

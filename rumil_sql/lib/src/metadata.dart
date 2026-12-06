@@ -47,8 +47,21 @@ final class SqlMetadataGrammar {
   late final SqlGreenParser _describe =
       _describeFunction |
       _describeQueryWithKeyword |
+      _describeNamespace |
       _describeRelation |
       _describeQuery;
+
+  /// `DESCRIBE|DESC (SCHEMA|DATABASE|NAMESPACE) [EXTENDED] name`.
+  late final SqlGreenParser _describeNamespace =
+      sqlNode(SqlSyn.describeNamespace, [
+        singlePart(_describeCommand),
+        singlePart(_namespaceWord),
+        optionalPart(_keyword('extended')),
+        singlePart(grammar.ddl.objectName),
+      ]);
+
+  late final SqlGreenParser _namespaceWord =
+      _keyword('schema') | _keyword('database') | _keyword('namespace');
 
   late final SqlGreenParser _describeCommand =
       _keyword('describe') | _keyword('desc');
@@ -178,9 +191,27 @@ final class SqlMetadataGrammar {
       _showTables |
       _showTblProperties |
       _showColumns |
-      _showViews;
+      _showViews |
+      _showCurrentNamespace |
+      _showPartitions;
 
   late final SqlGreenParser _showCommand = _keyword('show');
+
+  /// `SHOW CURRENT (SCHEMA|DATABASE|NAMESPACE)`.
+  late final SqlGreenParser _showCurrentNamespace =
+      sqlNode(SqlSyn.showCurrentNamespace, [
+        singlePart(_showCommand),
+        singlePart(_keyword('current')),
+        singlePart(_namespaceWord),
+      ]);
+
+  /// `SHOW PARTITIONS name [PARTITION (...)]`.
+  late final SqlGreenParser _showPartitions = sqlNode(SqlSyn.showPartitions, [
+    singlePart(_showCommand),
+    singlePart(_keyword('partitions')),
+    singlePart(grammar.ddl.objectName),
+    optionalPart(grammar.ddl.partitionSpec),
+  ]);
 
   /// `SHOW TABLES [IN|FROM name] [LIKE? 'pattern']`.
   late final SqlGreenParser _showTables = sqlNode(SqlSyn.showTables, [

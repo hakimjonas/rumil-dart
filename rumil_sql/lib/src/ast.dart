@@ -3845,6 +3845,65 @@ final class SqlShow extends SqlMetadata {
       'partition: $partition, key: $key, asSerde: $asSerde)';
 }
 
+/// A `DESCRIBE SCHEMA|DATABASE|NAMESPACE` statement.
+final class SqlDescribeNamespace extends SqlMetadata {
+  /// The written command.
+  final SqlDescribeCommand command;
+
+  /// The written namespace word, uppercased: `SCHEMA`, `DATABASE`, or
+  /// `NAMESPACE`.
+  final String namespaceKind;
+
+  /// Whether `EXTENDED` was written.
+  final bool extended;
+
+  /// The referenced name as written.
+  final SqlName name;
+
+  /// Creates a namespace describe statement.
+  const SqlDescribeNamespace(
+    this.command,
+    this.namespaceKind,
+    this.name, {
+    this.extended = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlDescribeNamespace(${command.name}, $namespaceKind, '
+      '${name.joined}, extended: $extended)';
+}
+
+/// A `SHOW CURRENT SCHEMA|DATABASE|NAMESPACE` statement.
+final class SqlShowCurrentNamespace extends SqlMetadata {
+  /// The written namespace word, uppercased: `SCHEMA`, `DATABASE`, or
+  /// `NAMESPACE`.
+  final String namespaceKind;
+
+  /// Creates a show-current-namespace statement.
+  const SqlShowCurrentNamespace(this.namespaceKind);
+
+  @override
+  String toString() => 'SqlShowCurrentNamespace($namespaceKind)';
+}
+
+/// A `SHOW PARTITIONS name [PARTITION (...)]` statement.
+final class SqlShowPartitions extends SqlMetadata {
+  /// The referenced name as written.
+  final SqlName name;
+
+  /// The `PARTITION (...)` specification, or null.
+  final SqlPartitionSpec? partition;
+
+  /// Creates a show-partitions statement.
+  const SqlShowPartitions(this.name, {this.partition});
+
+  @override
+  String toString() =>
+      'SqlShowPartitions(${name.joined}'
+      '${partition == null ? '' : ', partition: $partition'})';
+}
+
 /// A query: a body plus the query-level ORDER BY, LIMIT, and OFFSET.
 final class SqlQuery implements SqlParsedStatement {
   /// The query body.

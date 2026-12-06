@@ -165,6 +165,8 @@ SqlMetadata? _lowerMetadataWrapper(SqlGreen metadata, SqlDialect dialect) {
       case SqlSyn.describeQuery:
       case SqlSyn.describeFunction:
         return _lowerDescribe(child, dialect);
+      case SqlSyn.describeNamespace:
+        return _lowerDescribeNamespace(child, dialect);
       case SqlSyn.showTables:
       case SqlSyn.showColumns:
       case SqlSyn.showCreateTable:
@@ -172,6 +174,10 @@ SqlMetadata? _lowerMetadataWrapper(SqlGreen metadata, SqlDialect dialect) {
       case SqlSyn.showTableExtended:
       case SqlSyn.showTblProperties:
         return _lowerShow(child, dialect);
+      case SqlSyn.showCurrentNamespace:
+        return _lowerShowCurrentNamespace(child);
+      case SqlSyn.showPartitions:
+        return _lowerShowPartitions(child, dialect);
       default:
         continue;
     }
@@ -622,6 +628,44 @@ String? _lowerShowKey(SqlGreen node) {
     }
   }
   return null;
+}
+
+String _namespaceWordOf(List<SqlGreen> children) =>
+    hasKeyword(children, 'schema')
+        ? 'SCHEMA'
+        : hasKeyword(children, 'database')
+        ? 'DATABASE'
+        : 'NAMESPACE';
+
+SqlDescribeNamespace? _lowerDescribeNamespace(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  return SqlDescribeNamespace(
+    _describeCommandOf(children),
+    _namespaceWordOf(children),
+    name,
+    extended: hasKeyword(children, 'extended'),
+  );
+}
+
+SqlShowCurrentNamespace? _lowerShowCurrentNamespace(SqlGreen node) =>
+    SqlShowCurrentNamespace(_namespaceWordOf(childrenOf(node)));
+
+SqlShowPartitions? _lowerShowPartitions(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final partitionNode = firstOfKind(children, SqlSyn.partitionSpec);
+  final partition =
+      partitionNode == null
+          ? null
+          : _lowerPartitionSpec(partitionNode, dialect);
+  if (partitionNode != null && partition == null) return null;
+  return SqlShowPartitions(name, partition: partition);
 }
 
 SqlInsert? _lowerInsert(SqlGreen node, SqlDialect dialect) {

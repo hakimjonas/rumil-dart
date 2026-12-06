@@ -642,11 +642,11 @@
         "total": 173,
         "sparkAccepted": 166,
         "sparkRejected": 7,
-        "trueAccept": 161,
+        "trueAccept": 166,
         "trueReject": 7,
         "falseAccept": 0,
-        "falseReject": 5,
-        "parity": 0.9710982658959537
+        "falseReject": 0,
+        "parity": 1.0
       },
       "other": {
         "total": 502,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16142,
+      "trueAccept": 16147,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 130,
-      "parity": 0.9921402660217654
+      "falseReject": 125,
+      "parity": 0.9924425634824667
     },
     "composition": {
       "accepted": {
@@ -705,22 +705,6 @@
         "class": "with",
         "statement": "\n\nWITH RECURSIVE r(level) AS (\n    VALUES (0)\n    UNION ALL\n    SELECT level + 1 FROM r WHERE level < 9\n)\nFROM r\nINSERT INTO rt2 SELECT *\nINSERT INTO rt2 SELECT *",
         "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "describe.sql",
-        "index": 28,
-        "class": "describe",
-        "statement": "\nDESCRIBE SCHEMA EXTENDED test_schema",
-        "spark": "Catalog Name\tspark_catalog",
-        "ours": "reject"
-      },
-      {
-        "file": "describe.sql",
-        "index": 30,
-        "class": "describe",
-        "statement": "\nDESCRIBE SCHEMA EXTENDED test_schema",
-        "spark": "Catalog Name\tspark_catalog",
         "ours": "reject"
       },
       {
@@ -810,30 +794,6 @@
         "statement": "\nMERGE INTO IDENTIFIER('ta' || 'b') AS t USING IDENTIFIER('ta' || 'b') AS s ON s.c1 = t.c1\n  WHEN MATCHED THEN UPDATE SET c1 = 3",
         "spark": "org.apache.spark.SparkUnsupportedOperationException",
         "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 61,
-        "class": "describe",
-        "statement": "\nDESCRIBE SCHEMA IDENTIFIER('id' || 'ent')",
-        "spark": "Catalog Name\tspark_catalog",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 65,
-        "class": "describe",
-        "statement": "\nSHOW CURRENT SCHEMA",
-        "spark": "spark_catalog\tident",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 156,
-        "class": "describe",
-        "statement": "\nSHOW PARTITIONS IDENTIFIER('test_show')",
-        "spark": "org.apache.spark.sql.AnalysisException",
-        "ours": "reject"
       }
     ],
     "analyzer": {
@@ -921,8 +881,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 360,
-        "implemented": 119,
+        "tested": 361,
+        "implemented": 118,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

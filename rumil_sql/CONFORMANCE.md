@@ -131,9 +131,9 @@ false reject is the reverse.
 | ddl | 2075 | 2055 | 20 | 2055 | 20 | 0 | 0 | 100.00% |
 | dml | 869 | 869 | 0 | 866 | 0 | 0 | 3 | 99.65% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
-| describe | 173 | 166 | 7 | 161 | 7 | 0 | 5 | 97.11% |
+| describe | 173 | 166 | 7 | 166 | 7 | 0 | 0 | 100.00% |
 | other | 502 | 485 | 17 | 366 | 17 | 0 | 119 | 76.29% |
-| total | 16540 | 16272 | 268 | 16142 | 268 | 0 | 130 | 99.21% |
+| total | 16540 | 16272 | 268 | 16147 | 268 | 0 | 125 | 99.24% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
@@ -142,17 +142,17 @@ class now accepts 2,055 of its 2,075 labelled statements and rejects all 20 Spar
 rejects, a parity of 100.00%. The DML class accepts 866 of its 869 labelled
 statements, a parity of 99.65%; the 3 rejects are `DELETE`, `UPDATE`, and
 `MERGE`. The describe class accepts 161 of its 166 labelled accepts, a parity
-of 97.11%; the 5 rejects are the three `DESCRIBE SCHEMA` forms, `SHOW CURRENT
-SCHEMA`, and `SHOW PARTITIONS`. The other class accepts 366 of its 485 labelled
-accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE` statements, all
-46 `USE` statements, all 30 `EXPLAIN` statements, all 16 `TRUNCATE` statements,
-all 10 `RESET` statements, and all 7 `ANALYZE` statements parse, and 119
-other-class statements remain outside the parser's scope. The set class accepts
-all 273 labelled accepts and keeps all 8 Spark rejects, a parity of 100.00%.
-The overall parity is 99.21%; the parser still does not attempt most of the
-remaining non-query statements. The labelled corpus is 16,540 after excluding
-the two config-region pipe statements, the five `bangEqualsNot` statements, and
-the four `viewSchemaBindingMode=false` statements.
+of 100.00%; that class is complete. The other class accepts 366 of its 485
+labelled accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE`
+statements, all 46 `USE` statements, all 30 `EXPLAIN` statements, all 16
+`TRUNCATE` statements, all 10 `RESET` statements, and all 7 `ANALYZE`
+statements parse, and 119 other-class statements remain outside the parser's
+scope. The set class accepts all 273 labelled accepts and keeps all 8 Spark
+rejects, a parity of 100.00%. The overall parity is 99.24%; the parser still
+does not attempt most of the remaining non-query statements. The labelled
+corpus is 16,540 after excluding the two config-region pipe statements, the five
+`bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
+statements.
 
 The class fix moves `TABLE`, `VALUES`, and parenthesized query statements from
 `other` to `select`. It moves 241 statements, not only the 20 true accepts: 20
@@ -1855,12 +1855,15 @@ DESCRIBE | DESC [TABLE] [EXTENDED | FORMATTED] name [PARTITION (...)]
                      [column] [AS JSON]
 DESCRIBE | DESC [QUERY] query
 DESCRIBE | DESC FUNCTION [EXTENDED] describeFuncName
+DESCRIBE | DESC (SCHEMA | DATABASE | NAMESPACE) [EXTENDED] name
 SHOW TABLES [IN | FROM name] [LIKE? 'pattern']
 SHOW TABLE EXTENDED [IN | FROM name] LIKE 'pattern' [PARTITION (...)]
 SHOW TBLPROPERTIES name [(key)]
 SHOW COLUMNS (FROM | IN) name [IN | FROM name]
 SHOW VIEWS [IN | FROM name] [LIKE? 'pattern']
 SHOW CREATE TABLE name [AS SERDE]
+SHOW CURRENT (SCHEMA | DATABASE | NAMESPACE)
+SHOW PARTITIONS name [PARTITION (...)]
 ```
 
 The name reuses the DDL identifier-lite or multipart name rule; `PARTITION`
@@ -1879,16 +1882,22 @@ value rejects. Both forms are labelled rejects in `describe.sql`, so accepting
 them would be a false accept. The relation name rule refuses `SELECT`, `WITH`,
 `VALUES`, and `FROM` so the query alternative takes those statements.
 
-All 154 `DESC`-prefixed other-class statements parse, and 161 of the 166
-describe-class statements parse. The 5 blocked forms need alternatives outside
-the family and stay rejected: `DESCRIBE SCHEMA` (`describeNamespace`) at
-`describe.sql:28` and `:30` and `identifier-clause.sql:61`, `SHOW CURRENT
-SCHEMA` (`showCurrentNamespace`) at `identifier-clause.sql:65`, and
-`SHOW PARTITIONS` (`showPartitions`) at `identifier-clause.sql:156`. The
-metadata forms move describe true accepts 0 -> 161 and false rejects 166 -> 5,
-and other true accepts 24 -> 178 and false rejects 461 -> 307. Overall true
-accepts move 15,366 -> 15,681 and false rejects 906 -> 591; overall parity
-moves 94.52% -> 96.43%. False accepts remain 0.
+All 154 `DESC`-prefixed other-class statements parse, and all 166
+describe-class statements parse. The final 5 forms were added in increment 65
+with `SqlDescribeNamespace` (`describeNamespace`), `SqlShowCurrentNamespace`
+(`showCurrentNamespace`), and `SqlShowPartitions` (`showPartitions`). The
+namespace word is carried uppercased as written (`SCHEMA`, `DATABASE`, or
+`NAMESPACE`); the `describeNamespace` form puts `EXTENDED` after the namespace
+word, matching the pinned rule. The DESCRIBE class is complete at 166 true
+accepts and 7 true rejects, a parity of 100.00%.
+
+The increment-57 forms moved describe true accepts 0 -> 161 and false rejects
+166 -> 5, and other true accepts 24 -> 178 and false rejects 461 -> 307.
+Overall true accepts moved 15,366 -> 15,681 and false rejects 906 -> 591;
+overall parity moved 94.52% -> 96.43%. Increment 65 moved describe true accepts
+161 -> 166 and false rejects 5 -> 0; overall true accepts 16,142 -> 16,147 and
+false rejects 130 -> 125; overall parity 99.21% -> 99.24%. False accepts remain
+0.
 
 ## SET statements
 
@@ -2086,13 +2095,12 @@ False accepts remain 0.
 
 ## False rejects
 
-The parser rejects 130 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 3 DML, 0 SET, 5 DESCRIBE, and 119 other. Most of other is not
+The parser rejects 125 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 3 DML, 0 SET, 0 DESCRIBE, and 119 other. Most of other is not
 implemented; DML is implemented for the single-insert family and rejects
 `DELETE`, `UPDATE`, and `MERGE`; DDL, SET, the DECLARE variable family, USE,
-EXPLAIN, TRUNCATE, RESET, and ANALYZE are complete; the metadata family leaves
-the 5 namespace and partition-listing forms listed above. The SELECT causes are
-the distance to the query-class gate:
+EXPLAIN, TRUNCATE, RESET, ANALYZE, and the metadata family are complete. The
+SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
@@ -2246,7 +2254,8 @@ increment 60 moved `statement` to 29 implemented alternatives and `namespace`
 (3 of 3) from partial to tested; increment 61 moved `statement` to 30
 implemented alternatives; increment 62 moved `statement` to 31; increment 63
 moved `setResetStatement` to 7 of 13 partial; increment 64 moved `statement`
-to 32.
+to 32; increment 65 moved `statement` to 35 by adding `describeNamespace`,
+`showCurrentNamespace`, and `showPartitions`.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
@@ -2304,7 +2313,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 32 | partial | other |
+| `statement` | 92 | 35 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2709,7 +2718,7 @@ check passes.
 | DDL parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DML parity | 100%, zero false accepts and rejects | 99.65%, 0 false accepts, 3 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
-| DESCRIBE parity | 100%, zero false accepts and rejects | 97.11%, 0 false accepts, 5 false rejects | FAIL |
+| DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Other parity | 100%, zero false accepts and rejects | 76.29%, 0 false accepts, 119 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
@@ -3999,6 +4008,23 @@ SET, metadata, DECLARE, USE, EXPLAIN, TRUNCATE, or RESET AST changed: a probe
 over the 16,757 statements the `b99f0ae` parser accepted found 0 AST differences
 and 0 removals; the 7 new successes are the labelled ANALYZE statements. The
 statement SHA-256 did not change. The gate remains 17 FAIL check rows / 18 PASS.
+
+Increment 65 finished the DESCRIBE class by adding `describeNamespace`,
+`showCurrentNamespace`, and `showPartitions`. All 5 remaining describe-class
+false rejects parse; DESCRIBE true accepts moved 161 -> 166 and false rejects
+5 -> 0, so DESCRIBE parity is 100.00%. Overall true accepts moved 16,142 ->
+16,147, false rejects 130 -> 125, and overall parity 99.21% -> 99.24%. False
+accepts remain 0. The 4 new corpus files cover the namespace and partitions
+forms and bring the corpus to 675 files and 146 upstream sources. The parser
+matrix is 152 tested, 2 implemented, 21 partial, 109 missing, and 1
+out-of-scope; `statement` has 35 implemented alternatives. The lexer is 360
+tested and 119 implemented. No existing DESCRIBE/SHOW, query, DDL, DML, SET,
+DECLARE, USE, EXPLAIN, TRUNCATE, RESET, or ANALYZE AST changed: a probe over the
+16,764 statements the `855d740` parser accepted found 0 AST differences and 0
+removals; the 5 new successes are the labelled DESCRIBE-class statements. The
+statement SHA-256 did not change. The gate is now 15 FAIL check rows / 20 PASS
+because the DESCRIBE acceptance-parity and DESCRIBE false-reject rows became
+PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,
