@@ -189,6 +189,13 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (clearCache != null) return _lowerClearCache(clearCache);
   final repair = firstOfKind(childrenOf(document), SqlSyn.repair);
   if (repair != null) return _lowerRepair(repair, dialect);
+  final executeImmediate = firstOfKind(
+    childrenOf(document),
+    SqlSyn.executeImmediate,
+  );
+  if (executeImmediate != null) {
+    return _lowerExecuteImmediate(executeImmediate, dialect);
+  }
   final analyze = firstOfKind(childrenOf(document), SqlSyn.analyze);
   if (analyze != null) return _lowerAnalyze(analyze, dialect);
   final comment = firstOfKind(childrenOf(document), SqlSyn.comment);
@@ -264,6 +271,8 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerClearCache(node);
     case SqlSyn.repair:
       return _lowerRepair(node, dialect);
+    case SqlSyn.executeImmediate:
+      return _lowerExecuteImmediate(node, dialect);
     case SqlSyn.analyze:
       return _lowerAnalyze(node, dialect);
     case SqlSyn.comment:
@@ -392,6 +401,44 @@ SqlRepair? _lowerRepair(SqlGreen node, SqlDialect dialect) {
           ? SqlRepairAction.sync
           : null;
   return SqlRepair(name, msck: hasKeyword(children, 'msck'), action: action);
+}
+
+SqlExecuteImmediate? _lowerExecuteImmediate(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final query = _lowerFirstExpression(children, dialect);
+  if (query == null) return null;
+  final into = <SqlName>[];
+  final intoNode = firstOfKind(children, SqlSyn.executeImmediateInto);
+  if (intoNode != null) {
+    for (final child in childrenOf(intoNode)) {
+      if (syntaxKindOf(child) != SqlSyn.qualifiedName) continue;
+      final name = _lowerName(child);
+      if (name == null) return null;
+      into.add(name);
+    }
+  }
+  final arguments = <SqlExecuteImmediateArgument>[];
+  final usingNode = firstOfKind(children, SqlSyn.executeImmediateUsing);
+  if (usingNode != null) {
+    final usingArguments = firstOfKind(
+      childrenOf(usingNode),
+      SqlSyn.executeImmediateArguments,
+    );
+    if (usingArguments == null) return null;
+    for (final child in childrenOf(usingArguments)) {
+      if (syntaxKindOf(child) != SqlSyn.namedExpression) continue;
+      final namedChildren = childrenOf(child);
+      final expression = _lowerFirstExpression(namedChildren, dialect);
+      if (expression == null) return null;
+      arguments.add(
+        SqlExecuteImmediateArgument(
+          expression,
+          alias: _lowerAliasNode(namedChildren),
+        ),
+      );
+    }
+  }
+  return SqlExecuteImmediate(query, into: into, arguments: arguments);
 }
 
 SqlAnalyze? _lowerAnalyze(SqlGreen node, SqlDialect dialect) {

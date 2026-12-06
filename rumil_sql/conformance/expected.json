@@ -363,7 +363,7 @@
     "matches": 16551,
     "alignment": {
       "matched": 16551,
-      "labelled": 16540,
+      "labelled": 16530,
       "configVariants": {
         "total": 11,
         "statements": [
@@ -443,6 +443,81 @@
             "class": "ddl",
             "statement": "\nCREATE OR REPLACE VIEW v WITH SCHEMA EVOLUTION AS SELECT 1",
             "reason": "viewSchemaBindingMode=false"
+          }
+        ]
+      },
+      "labelExclusions": {
+        "total": 10,
+        "statements": [
+          {
+            "file": "execute-immediate.sql",
+            "index": 53,
+            "class": "other",
+            "statement": "\n\n-- internal syntax error\nEXECUTE IMMEDIATE 'SELCT Fa'",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "execute-immediate.sql",
+            "index": 54,
+            "class": "other",
+            "statement": "\n\n-- internal syntax error - test that both parseQuery and parsePlan fail\nEXECUTE IMMEDIATE 'SELCT Fa' INTO res_id",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "execute-immediate.sql",
+            "index": 74,
+            "class": "other",
+            "statement": "\nEXECUTE IMMEDIATE sql_string",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "identifier-clause.sql",
+            "index": 1,
+            "class": "select",
+            "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
+            "reason": "hive-template"
+          },
+          {
+            "file": "identifier-clause.sql",
+            "index": 199,
+            "class": "other",
+            "statement": "\n\n-- Test 11: Complex - IDENTIFIER with nested string operations\nEXECUTE IMMEDIATE 'SELECT IDENTIFIER(concat(:schema, ''.'', :table, ''.c1'')) FROM VALUES(named_struct(''c1'', 100)) AS IDENTIFIER(:ali…",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "identifier-clause.sql",
+            "index": 210,
+            "class": "other",
+            "statement": "\n\n-- Test 20: Error case - IDENTIFIER with too many parts from parameter coalescing\n-- This should error as column alias must be single identifier\nEXECUTE IMMEDIATE 'SELECT 1 AS IDENTIFIER(:schema ''.…",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "parse-query-correctness.sql",
+            "index": 57,
+            "class": "other",
+            "statement": "\n\n-- Garbage queries\n\nEXECUTE IMMEDIATE 'SELECT 1 JOIN SELECT 2' INTO v1",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "parse-query-correctness.sql",
+            "index": 59,
+            "class": "other",
+            "statement": "\n\nEXECUTE IMMEDIATE 'SELECT 1 VALUES (1)' INTO v1",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "parse-query-correctness.sql",
+            "index": 61,
+            "class": "other",
+            "statement": "\n\nEXECUTE IMMEDIATE 'SELECT 1 alias garbage garbage garbage' INTO v1",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "parse-query-correctness.sql",
+            "index": 63,
+            "class": "other",
+            "statement": "\n\nEXECUTE IMMEDIATE 'SELECT 1 WITH abc' INTO v1",
+            "reason": "inner-execution"
           }
         ]
       },
@@ -589,14 +664,14 @@
     },
     "byClass": {
       "select": {
-        "total": 12368,
-        "sparkAccepted": 12156,
+        "total": 12367,
+        "sparkAccepted": 12155,
         "sparkRejected": 212,
         "trueAccept": 12155,
         "trueReject": 212,
         "falseAccept": 0,
-        "falseReject": 1,
-        "parity": 0.9999191461836999
+        "falseReject": 0,
+        "parity": 1.0
       },
       "with": {
         "total": 272,
@@ -649,113 +724,40 @@
         "parity": 1.0
       },
       "other": {
-        "total": 502,
+        "total": 493,
         "sparkAccepted": 485,
-        "sparkRejected": 17,
-        "trueAccept": 379,
-        "trueReject": 17,
+        "sparkRejected": 8,
+        "trueAccept": 485,
+        "trueReject": 8,
         "falseAccept": 0,
-        "falseReject": 106,
-        "parity": 0.7888446215139442
+        "falseReject": 0,
+        "parity": 1.0
       }
     },
     "overall": {
-      "total": 16540,
-      "sparkAccepted": 16272,
-      "sparkRejected": 268,
-      "trueAccept": 16165,
-      "trueReject": 268,
+      "total": 16530,
+      "sparkAccepted": 16271,
+      "sparkRejected": 259,
+      "trueAccept": 16271,
+      "trueReject": 259,
       "falseAccept": 0,
-      "falseReject": 107,
-      "parity": 0.9935308343409915
+      "falseReject": 0,
+      "parity": 1.0
     },
     "composition": {
       "accepted": {
         "data-or-empty": 3571,
-        "data": 9616,
+        "data": 9615,
         "analysis-exception": 2364,
         "other-exception": 691,
         "plan": 30
       },
       "rejected": {
-        "org.apache.spark.sql.catalyst.parser.ParseException": 268
+        "org.apache.spark.sql.catalyst.parser.ParseException": 259
       }
     },
     "falseAccepts": [],
-    "falseRejects": [
-      {
-        "file": "execute-immediate.sql",
-        "index": 4,
-        "class": "other",
-        "statement": "\n\n-- test commands\nEXECUTE IMMEDIATE 'SET spark.sql.ansi.enabled=true'",
-        "spark": "spark.sql.ansi.enabled\ttrue",
-        "ours": "reject"
-      },
-      {
-        "file": "execute-immediate.sql",
-        "index": 5,
-        "class": "other",
-        "statement": "\nEXECUTE IMMEDIATE 'CREATE TEMPORARY VIEW IDENTIFIER(:tblName) AS SELECT id, name FROM tbl_view' USING 'tbl_view_tmp' as tblName",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "execute-immediate.sql",
-        "index": 6,
-        "class": "other",
-        "statement": "\nEXECUTE IMMEDIATE 'SELECT * FROM tbl_view_tmp'",
-        "spark": "10\tname1",
-        "ours": "reject"
-      },
-      {
-        "file": "execute-immediate.sql",
-        "index": 7,
-        "class": "other",
-        "statement": "\n\nEXECUTE IMMEDIATE 'REFRESH TABLE IDENTIFIER(:tblName)' USING 'x' as tblName",
-        "spark": "",
-        "ours": "reject"
-      },
-      {
-        "file": "execute-immediate.sql",
-        "index": 8,
-        "class": "other",
-        "statement": "\n\n-- test execute immediate without parameters\nEXECUTE IMMEDIATE sql_string",
-        "spark": "10\tname1\t{\"f1\":1,\"s2\":{\"f2\":101,\"f3\":\"a\"}}",
-        "ours": "reject"
-      },
-      {
-        "file": "execute-immediate.sql",
-        "index": 9,
-        "class": "other",
-        "statement": "\nEXECUTE IMMEDIATE 'SELECT * from tbl_view where name = \\'name1\\''",
-        "spark": "10\tname1\t{\"f1\":1,\"s2\":{\"f2\":101,\"f3\":\"a\"}}",
-        "ours": "reject"
-      },
-      {
-        "file": "execute-immediate.sql",
-        "index": 13,
-        "class": "other",
-        "statement": "\nEXECUTE IMMEDIATE sql_string USING 'name1', 'name3'",
-        "spark": "10\tname1\t{\"f1\":1,\"s2\":{\"f2\":101,\"f3\":\"a\"}}",
-        "ours": "reject"
-      },
-      {
-        "file": "execute-immediate.sql",
-        "index": 14,
-        "class": "other",
-        "statement": "\nEXECUTE IMMEDIATE sql_string USING a, 'name2'",
-        "spark": "10\tname1\t{\"f1\":1,\"s2\":{\"f2\":101,\"f3\":\"a\"}}",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 1,
-        "class": "select",
-        "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
-        "spark": "1",
-        "ours": "reject"
-      }
-    ],
+    "falseRejects": [],
     "analyzer": {
       "available": true,
       "files": 344,
@@ -778,10 +780,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 160,
+        "tested": 162,
         "implemented": 2,
         "partial": 20,
-        "missing": 102,
+        "missing": 100,
         "out-of-scope": 1
       },
       "byClass": {
@@ -829,10 +831,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 152,
+          "tested": 154,
           "implemented": 2,
           "partial": 20,
-          "missing": 76
+          "missing": 74
         }
       }
     },
@@ -841,8 +843,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 367,
-        "implemented": 112,
+        "tested": 369,
+        "implemented": 110,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

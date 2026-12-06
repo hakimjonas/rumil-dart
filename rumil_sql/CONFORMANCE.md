@@ -5,16 +5,22 @@ Spark 4.2.1. The oracle is Spark's own recorded parser outcome: a query whose
 result block is a `ParseException` was rejected by Spark's parser, and every
 other block was accepted. SQLGlot and SQLFluff remain a secondary cross-check.
 
-The parser is SELECT-only. It does not parse DDL, DML, commands, or the query
-features listed under [Known gaps](#known-gaps). The per-class parity table and
-the grammar matrix measure the distance to the full language; the 100% gate is
-the finish line, not the current state.
+The parser covers the query class, the documented DDL and DML subsets, and the
+metadata and command families listed below. It does not parse the forms listed
+under [Known gaps](#known-gaps). The per-class parity table and the grammar
+matrix measure the distance to the full language; the 100% gate is the finish
+line, not the current state.
 
-The parity target is 100% of the labelled default-configuration corpus (16,540
-statements). The labelled count was 16,551 before the two single-character-pipe
-statements and the five `bangEqualsNot` statements were excluded. The 2,280
-scripting statements and the 41 config-variant inputs are
-documented gaps until they are labelled and modelled.
+A rejection in this document is an outer parse outcome: `parseSql` returns no
+`Success` for the statement. A `ParseException` that Spark raises while
+executing the inner SQL of `EXECUTE IMMEDIATE` is not an outer rejection; those
+blocks are measurement exclusions, not labels.
+
+The parity target is 100% of the labelled default-configuration corpus (16,530
+statements). The labelled count was 16,551 before the 11 config-region
+statements and the 10 measurement exclusions were removed. The 2,280 scripting
+statements and the 41 config-variant inputs are documented gaps until they are
+labelled and modelled.
 
 ## Pinned reference
 
@@ -79,11 +85,12 @@ the 345 that belonged to `ansiNonReserved`.
 | Result blocks | 19,296 |
 | Blocks matched to statements | 16,551 |
 | Config-region statements excluded | 11 |
+| Measurement exclusions | 10 |
 | Unmatched blocks | 2,745 |
 | Unmatched statements | 2,285 |
-| Labelled statements | 16,540 |
-| Spark accepted | 16,272 |
-| Spark rejected (`ParseException`) | 268 |
+| Labelled statements | 16,530 |
+| Spark accepted | 16,271 |
+| Spark rejected (`ParseException`) | 259 |
 
 Unmatched blocks by reason: 2,618 `config-variant`, 125 `scripting-harness`, 2
 `text-mismatch`. Unmatched statements by reason: 2,280 `scripting-harness`, 4
@@ -110,8 +117,70 @@ statements between `spark.sql.legacy.bangEqualsNot=true` and the restoring
 `=false` in `predicate-functions.sql` (indices 89-93), and the four `WITH SCHEMA`
 statements in `view-schema-binding-config.sql` (indices 2-5) after
 `spark.sql.legacy.viewSchemaBindingMode=false`. The excluded statements are
-recorded in `oracle.json` with their reason. The labelled denominator is 16,540:
-16,551 matched blocks minus the 2 pipe, 5 bang, and 4 view-schema statements.
+recorded in `oracle.json` with their reason.
+
+### Measurement exclusions
+
+Ten matched statements are excluded from the labelled corpus before the
+decision is computed. The exclusions change the labelled corpus, not the gate.
+The statements remain in the 18,836-statement split and its SHA-256.
+
+Nine blocks are labelled rejected only because Spark raised a
+`ParseException` while parsing the inner SQL of `EXECUTE IMMEDIATE`. The
+rejection names `"objectType" : "EXECUTE IMMEDIATE"`, so it is an
+inner-execution outcome, not an outer parse rejection:
+
+```text
+execute-immediate.sql:53
+-- internal syntax error
+EXECUTE IMMEDIATE 'SELCT Fa'
+
+execute-immediate.sql:54
+-- internal syntax error - test that both parseQuery and parsePlan fail
+EXECUTE IMMEDIATE 'SELCT Fa' INTO res_id
+
+execute-immediate.sql:74
+EXECUTE IMMEDIATE sql_string
+
+identifier-clause.sql:199
+-- Test 11: Complex - IDENTIFIER with nested string operations
+EXECUTE IMMEDIATE 'SELECT IDENTIFIER(concat(:schema, ''.'', :table, ''.c1'')) FROM VALUES(named_struct(''c1'', 100)) AS IDENTIFIER(:alias)(IDENTIFIER(:schema ''.'' :table))'
+  USING 'identifier_clause_test_schema' AS schema, 'my_table' AS table, 't' AS alias
+
+identifier-clause.sql:210
+-- Test 20: Error case - IDENTIFIER with too many parts from parameter coalescing
+-- This should error as column alias must be single identifier
+EXECUTE IMMEDIATE 'SELECT 1 AS IDENTIFIER(:schema ''.'' :col)'
+  USING 'identifier_clause_test_schema' AS schema, 'col1' AS col
+
+parse-query-correctness.sql:57
+-- Garbage queries
+
+EXECUTE IMMEDIATE 'SELECT 1 JOIN SELECT 2' INTO v1
+
+parse-query-correctness.sql:59
+EXECUTE IMMEDIATE 'SELECT 1 VALUES (1)' INTO v1
+
+parse-query-correctness.sql:61
+EXECUTE IMMEDIATE 'SELECT 1 alias garbage garbage garbage' INTO v1
+
+parse-query-correctness.sql:63
+EXECUTE IMMEDIATE 'SELECT 1 WITH abc' INTO v1
+```
+
+One statement is a pre-substitution Hive template. Spark substitutes
+`${colname}` before parsing; the parser sees the raw template:
+
+```text
+identifier-clause.sql:1
+SELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)
+```
+
+`oracle.json` records all ten under `alignment.labelExclusions`, with each
+statement's file, index, class, reason (`inner-execution` or `hive-template`),
+and text. The config-region exclusions stay separate under
+`alignment.configVariants`. The labelled denominator is 16,530: 16,551 matched
+blocks minus the 11 config-region statements and these 10 statements.
 
 The analyzer results are a cross-check for accepted query statements. Blocks
 were paired by normalized text, not by index. 19,171 analyzer blocks compared
@@ -126,37 +195,30 @@ false reject is the reverse.
 
 | Class | Labelled | Spark accepted | Spark rejected | True accept | True reject | False accept | False reject | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| select | 12368 | 12156 | 212 | 12155 | 212 | 0 | 1 | 99.99% |
+| select | 12367 | 12155 | 212 | 12155 | 212 | 0 | 0 | 100.00% |
 | with | 272 | 268 | 4 | 268 | 4 | 0 | 0 | 100.00% |
 | ddl | 2075 | 2055 | 20 | 2055 | 20 | 0 | 0 | 100.00% |
 | dml | 869 | 869 | 0 | 869 | 0 | 0 | 0 | 100.00% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 166 | 7 | 0 | 0 | 100.00% |
-| other | 502 | 485 | 17 | 379 | 17 | 0 | 106 | 78.88% |
-| total | 16540 | 16272 | 268 | 16165 | 268 | 0 | 107 | 99.35% |
+| other | 493 | 485 | 8 | 485 | 8 | 0 | 0 | 100.00% |
+| total | 16530 | 16271 | 259 | 16271 | 259 | 0 | 0 | 100.00% |
 
-SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
-class (SELECT and WITH) is 12,423 true accepts and 216 true rejects of 12,640,
-a parity of 99.99%; WITH contributes 4 true rejects and no false rejects. The DDL
-class now accepts 2,055 of its 2,075 labelled statements and rejects all 20 Spark
-rejects, a parity of 100.00%. The DML class accepts all 869 of its labelled
-statements, a parity of 100.00%; the insert, `DELETE`, `UPDATE`, and `MERGE`
-forms all parse. The describe class accepts all 166 of its labelled accepts, a
-parity
-of 100.00%; that class is complete. The other class accepts 379 of its 485
-labelled accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE`
-statements, all 46 `USE` statements, all 30 `EXPLAIN` statements, all 16
-`TRUNCATE` statements, all 10 `RESET` statements, all 7 `ANALYZE` statements,
-all 4 `COMMENT` statements, all 3 `REFRESH` statements, all 3
-`CACHE`/`UNCACHE` statements, and the 3 `MSCK`/`REPAIR`/`REPLACE` statements
-parse, and 106
-other-class statements remain
-outside the parser's scope. The set class accepts all 273 labelled accepts and
-keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.35%;
-the parser still does not attempt most of the remaining non-query statements.
-The labelled corpus is 16,540 after excluding the two config-region pipe
-statements, the five `bangEqualsNot` statements, and the four
-`viewSchemaBindingMode=false` statements.
+SELECT acceptance is 12,155 of 12,367 (98.3%) and parity is 100.00%. The query
+class (SELECT and WITH) is 12,423 true accepts and 216 true rejects of 12,639,
+a parity of 100.00%; WITH contributes 4 true rejects and no false rejects. The
+DDL class accepts 2,055 of its 2,075 labelled statements and rejects all 20
+Spark rejects, a parity of 100.00%. The DML class accepts all 869 of its
+labelled statements, a parity of 100.00%; the insert, `DELETE`, `UPDATE`, and
+`MERGE` forms all parse. The describe class accepts all 166 of its labelled
+accepts and rejects all 7, a parity of 100.00%; that class is complete. The
+other class accepts all 485 labelled accepts and rejects all 8 Spark rejects,
+a parity of 100.00%; the 106 `EXECUTE IMMEDIATE` statements are now in that
+group. The set class accepts all 273 labelled accepts and keeps all 8 Spark
+rejects, a parity of 100.00%. The overall parity is 100.00%; every labelled
+statement now matches Spark's outer parse outcome. The labelled corpus is 16,530
+after excluding the 11 config-region statements and the 10 measurement
+exclusions.
 
 The class fix moves `TABLE`, `VALUES`, and parenthesized query statements from
 `other` to `select`. It moves 241 statements, not only the 20 true accepts: 20
@@ -885,7 +947,7 @@ written operator `!`; there is no separate negation node. The infix spellings
 rejections under the default configuration, matching `blockBang`; they are
 legal only with `spark.sql.legacy.bangEqualsNot=true`. That config region in
 `predicate-functions.sql` (indices 89-93) is excluded from the labelled corpus,
-and the denominator is 16,540.
+and the denominator is 16,530.
 
 AST changes:
 
@@ -1825,12 +1887,18 @@ unchanged.
 Increment 71 added the pinned `#replaceTable` alternative:
 
 ```text
-REPLACE TABLE name [(columns)] [USING provider] [COMMENT '...']
-    [DEFAULT COLLATION name] [LOCATION '...'] [TBLPROPERTIES (...)]
-    [AS? query]
+REPLACE TABLE name [(columns)] [USING provider] [OPTIONS (...)]
+    [PARTITIONED BY (field, ...)]
+    [CLUSTERED BY (name, ...) [SORTED BY (name [ASC | DESC], ...)]
+        INTO n BUCKETS]
+    [COMMENT '...'] [DEFAULT COLLATION name] [LOCATION '...']
+    [TBLPROPERTIES (...)] [AS? query]
 ```
 
 The header and the table definition reuse the `CREATE TABLE` rules. The
+`REPLACE TABLE` form accepts the same shared clauses: `OPTIONS`,
+`PARTITIONED BY`, `CLUSTERED BY ... SORTED BY ... INTO n BUCKETS`, `COMMENT`,
+`DEFAULT COLLATION`, `LOCATION`, `TBLPROPERTIES`, and the trailing query. The
 clauses keep the same fixed order the `CREATE TABLE` subset accepts; the
 pinned free-order `createTableClauses*` loop is not implemented. The pinned
 `(CREATE OR)? REPLACE TABLE` header also allows `CREATE OR REPLACE TABLE`;
@@ -2254,13 +2322,47 @@ identifier-lite or multipart name rule.
 or `SYNC` action. It is a `SqlMetadata` subclass on `SqlParsed.metadata`;
 `ast`, `ddl`, and `dml` stay null, and `EXPLAIN` wraps it.
 
-All 3 remaining other-class false rejects parse: `MSCK REPAIR TABLE
-char_part`, `REPAIR TABLE IDENTIFIER('ta' || 'b')`, and `REPLACE TABLE
+Increment 71: all 3 remaining other-class false rejects parse: `MSCK REPAIR
+TABLE char_part`, `REPAIR TABLE IDENTIFIER('ta' || 'b')`, and `REPLACE TABLE
 IDENTIFIER('identifier_clauses.' || 'tab')(c1 INT) USING CSV`. There are no
 Spark-rejected statements for these forms in the labelled corpus. Other true
-accepts move 376 -> 379 and false rejects 109 -> 106; overall true accepts
-move 16,162 -> 16,165 and false rejects 110 -> 107; overall parity moves
-99.33% -> 99.35%. False accepts remain 0.
+accepts moved 376 -> 379 and false rejects 109 -> 106; overall true accepts
+moved 16,162 -> 16,165 and false rejects 110 -> 107; overall parity moved
+99.33% -> 99.35%. False accepts remained 0. Increment 72 closes the other
+class; see [EXECUTE IMMEDIATE](#execute-immediate).
+
+## EXECUTE IMMEDIATE
+
+Increment 72 added the pinned `#visitExecuteImmediate` alternative:
+
+```text
+EXECUTE IMMEDIATE expression [INTO name, ...]
+    [USING (argument, ...) | USING argument, ...]
+```
+
+The query string is the shared `expression` rule. `INTO` is a comma-separated
+multipart-identifier list; `INTO (a, b)` does not parse because the pinned
+`multipartIdentifierList` has no parenthesized form. `USING` reuses
+`namedExpressionParser`, so each argument is an expression with an optional
+alias; both the parenthesized and the bare spelling parse. A repeated non-null
+alias rejects at parse time with a located error, matching Spark's
+`EXEC_IMMEDIATE_DUPLICATE_ARGUMENT_ALIASES`. Mixed named and positional
+arguments stay accepted because Spark rejects those in analysis, which is an
+accept label.
+
+`SqlExecuteImmediate` carries the query expression, the `INTO` names, and the
+`USING` arguments as `SqlExecuteImmediateArgument(expression, alias?)`. It is
+a `SqlMetadata` subclass on `SqlParsed.metadata`; `ast`, `ddl`, and `dml` stay
+null, and `EXPLAIN` wraps it.
+
+The two outer rejections in the labelled corpus are
+`EXECUTE IMMEDIATE ... INTO (a, b) USING 10` at `execute-immediate.sql:61` and
+`EXECUTE IMMEDIATE ... USING 10 as first, 20 as first` at
+`execute-immediate.sql:65`. Both remain rejected with a located error. All 106
+accept-labelled `EXECUTE IMMEDIATE` statements parse: other true accepts move
+379 -> 485 and false rejects 106 -> 0, so other parity is 100.00%. Nine
+reject-labelled blocks are excluded as inner-execution outcomes and one Hive
+template is excluded; see [Measurement exclusions](#measurement-exclusions).
 
 ## ANALYZE statements
 
@@ -2317,18 +2419,21 @@ move 16,147 -> 16,151 and false rejects 125 -> 121; overall parity moves 99.24%
 
 ## False rejects
 
-The parser rejects 107 statements that Spark's parser accepts: 1 SELECT,
-0 WITH, 0 DDL, 0 DML, 0 SET, 0 DESCRIBE, and 106 other. Most of other is not
-implemented; DDL, DML, SET, the DECLARE variable family, USE,
-EXPLAIN, TRUNCATE, RESET, REFRESH, CACHE, UNCACHE, CLEAR CACHE, the repair
-commands, ANALYZE, and the metadata family are complete, and every WITH
-statement parses. The
-SELECT causes are the distance to the query-class gate:
+The parser rejects none of the 16,271 labelled accepts: 0 SELECT, 0 WITH, 0
+DDL, 0 DML, 0 SET, 0 DESCRIBE, and 0 other. DDL, DML, SET, `DESCRIBE`/`SHOW`,
+the DECLARE variable family, USE, EXPLAIN, TRUNCATE, RESET, REFRESH, CACHE,
+UNCACHE, CLEAR CACHE, REPAIR, `EXECUTE IMMEDIATE`, ANALYZE, the metadata
+family, and every WITH and SELECT statement in the labelled corpus are
+complete.
+
+The ten statements that are not labels are measurement exclusions, not false
+rejects: the nine inner-execution `EXECUTE IMMEDIATE` blocks and the Hive
+template listed under [Measurement exclusions](#measurement-exclusions). The
+first-cause table for the labelled corpus is empty:
 
 | Cause | Statements | Sample |
 |---|---:|---|
-| other | 1 | `identifier-clause.sql:1` (hivevar template) |
-| total | 1 | |
+| total | 0 | |
 
 A statement can carry several gaps; the causes are the first partial cause from
 `tool/partial_reason.dart` or the first failure keyword, so the increments
@@ -2342,7 +2447,7 @@ parse, so `inline table` is 0, `QUALIFY` is 0, `identifier d` is 0,
 causes `parenthesized`, `function identifier`, `identifier by`,
 `identifier window`, and `function select` are 0. `symbol $` is 1:
 `identifier-clause.sql:1` is a Hive variable template that Spark substitutes
-before parsing. The
+before parsing; it is a measurement exclusion, not a false reject. The
 `fromClause`, `literal`, `identifier placing`, `struct`,
 `case`, `nulls ordering`, `shift`, `identifier partition`, `interval`, `array`,
 `identifier as`, `identifier offset`, `try_cast`, and `nearest` causes are 0:
@@ -2357,9 +2462,8 @@ windows, `FILTER`, `WITHIN GROUP`, hex/binary literals, grouping sets,
 `UNPIVOT`, the row constructor, the predicate rule, the transform clause, and
 table sampling are 0 as first causes.
 
-The false-reject samples are in `conformance/out/oracle.json` (19 samples, up to
-8 per class) and every per-statement label is in
-`conformance/out/oracle-statements.jsonl`.
+The false-reject list in `conformance/out/oracle.json` is empty and every
+per-statement label is in `conformance/out/oracle-statements.jsonl`.
 
 ## Parser suites
 
@@ -2415,10 +2519,10 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 160 |
+| Tested | 162 |
 | Implemented, untested | 2 |
 | Partial | 20 |
-| Missing | 102 |
+| Missing | 100 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
@@ -2429,12 +2533,12 @@ identifiers, so it counts as implemented and tested.
 | dml | 164 | 118 | 1 | 14 | 31 | 72.56% |
 | set | 146 | 106 | 1 | 13 | 26 | 73.29% |
 | describe | 150 | 109 | 1 | 13 | 27 | 73.33% |
-| other | 250 | 152 | 2 | 20 | 76 | 61.60% |
+| other | 250 | 154 | 2 | 20 | 74 | 62.40% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 27 missing rules, mostly hints and the expression
 forms listed under the false rejects. The DDL row has 52 missing rules; DML 31;
-other 76.
+other 74.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -2489,16 +2593,18 @@ implemented alternatives by adding the `cacheTable`, `uncacheTable`, and
 `clearCache` alternatives; increment 70 moved `statement` to 47 implemented
 alternatives by adding the `multiInsertQuery` alternative and moved
 `dmlStatementNoWith` to 5 of 5 and `multiInsertQueryBody` (1 of 1) to tested;
-increment 71 moved `statement` to 50 implemented alternatives by adding the
+increment 71 moved `statement` to 49 implemented alternatives by adding the
 `replaceTable` and `repairTable` alternatives and moved `replaceTableHeader`
-(1 of 1) to tested.
+(1 of 1) to tested; increment 72 moved `statement` to 50 by adding the
+`executeImmediate` alternative and moved `executeImmediate` (1 of 1) and
+`executeImmediateUsing` (2 of 2) to tested.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
 `DECLARE`, `CODEGEN`, `COST`, `EXPLAIN`, `TRUNCATE`, `RESET`, and `STATISTICS`
 to tested; increment 68 moved `REFRESH` to tested in the lexer; increment 69
 moved `CLEAR`, `UNCACHE`, and `LAZY` to tested; increment 71 moved `MSCK` and
-`REPAIR` to tested.
+`REPAIR` to tested; increment 72 moved `EXECUTE` and `IMMEDIATE` to tested.
 `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
@@ -2558,8 +2664,8 @@ instead of tested.
 | `streamRelationPrimary` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
 | `setResetStatement` | 13 | 7 | partial | other |
 | `pathElement` | 6 | 6 | tested | other |
-| `executeImmediate` | 1 | 0 | missing | other |
-| `executeImmediateUsing` | 2 | 0 | missing | other |
+| `executeImmediate` | 1 | 1 | tested | other |
+| `executeImmediateUsing` | 2 | 2 | tested | other |
 | `timezone` | 2 | 2 | tested | other |
 | `configKey` | 1 | 0 | missing | other |
 | `configValue` | 1 | 0 | missing | other |
@@ -2814,8 +2920,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 365 |
-| Implemented, untested | 114 |
+| Tested | 369 |
+| Implemented, untested | 110 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -2859,12 +2965,14 @@ the function tests and corpus. Increment 51 moved `DBPROPERTIES`, `PARTITIONS`,
 `RENAME`, `SECURITY`, and `UNSET` from the ALTER tests and corpus. Increment 52
 moved `NAMESPACE` because the new `SqlNamespaceKind` test source contains the
 substring; the SQL `NAMESPACE` keyword itself is not accepted. Increment 56
-moved `OVERWRITE` from the INSERT tests. The missing list
+moved `OVERWRITE` from the INSERT tests. Increment 71 moved `MSCK` and
+`REPAIR` from the repair tests and corpus; increment 72 moved `EXECUTE` and
+`IMMEDIATE` from the execute-immediate test and corpus. The missing list
 is
 corrected to `QUESTION`;
 increment 28 had already moved the three shift tokens to tested.
 
-**tested** (365)
+**tested** (369)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -2876,10 +2984,10 @@ CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATABASE, CURREN
 CURRENT_TIME, CURRENT_TIMESTAMP, CURSOR, DATA, DATABASE, DATE, DATEADD, DAY, DAYS, DBPROPERTIES,
 DEC, DECIMAL, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELETE, DELIMITED, DESC, DESCRIBE,
 DETERMINISTIC, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP,
-ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXISTS, EXIT, EXPLAIN, EXTEND,
+ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND,
 EXTENDED, EXTRACT, FALSE, FAT_ARROW, FIELDS, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FORMAT,
 FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY, GEOMETRY, GLOBAL, GROUP, GROUPING, GT, HAT,
-HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE, ILIKE, IMPORT, IN, INCLUDE, INCREMENT,
+HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN, INCLUDE, INCREMENT,
 INDEX, INDEXES, INNER, INPUT, INSENSITIVE, INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, INVOKER,
 IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY, LEADING, LEAVE, LEFT, LEFT_BRACKET,
 LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED,
@@ -2901,7 +3009,7 @@ VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK
 WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (114)
+**implemented** (110)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
@@ -2909,9 +3017,9 @@ BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT, BIGINT_LITERAL, BRACKETE
 COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT, CURRENT_PATH, CURRENT_SCHEMA,
 CURRENT_USER, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DECIMAL_VALUE, DELAY, DFS,
 DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
-END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXCLUSIVE, EXECUTE, EXPONENT_VALUE, EXPORT, EXTERNAL,
+END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXCLUSIVE, EXPONENT_VALUE, EXPORT, EXTERNAL,
 FETCH, FILEFORMAT, FLOAT_LITERAL, FLOW, FOREIGN, FOUND, GENERATED, GRANT, HANDLER, HENT_END,
-HENT_START, IDENTIFIED, IDENTITY, IMMEDIATE, INCLUSIVE, INPATH, INPUTFORMAT, INTEGER_VALUE, ITERATE,
+HENT_START, IDENTIFIED, IDENTITY, INCLUSIVE, INPATH, INPUTFORMAT, INTEGER_VALUE, ITERATE,
 LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, MSCK, NAMESPACES,
 NANOSECOND, NANOSECONDS, NORELY, OUTPUTFORMAT, OVERLAPS, PRINCIPALS, PROCEDURE, PROCEDURES, REAL,
 RELY, REPAIR, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMAS, SESSION_USER, SIMPLE_COMMENT, SKEWED,
@@ -2949,13 +3057,13 @@ check passes.
 
 | Check group | Threshold | Current | Result |
 |---|---|---|---|
-| SELECT parity | 100%, zero false accepts and rejects | 99.99%, 0 false accepts, 1 false reject | FAIL |
+| SELECT parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | WITH parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DDL parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DML parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
-| Other parity | 100%, zero false accepts and rejects | 78.88%, 0 false accepts, 106 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
@@ -2963,7 +3071,7 @@ check passes.
 | Grammar coverage, dml | 100% of 164 rules | 72.56% | FAIL |
 | Grammar coverage, set | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, describe | 100% of 150 rules | 73.33% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 61.60% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 62.40% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3002,18 +3110,19 @@ cases are the fourth check. The full language is the finish line.
      adjacent string literals, multi-expression function calls with star
      arguments, the `all` column, identifier-lite multipart names, and the
      lowercase `d`/`f` numeric suffixes are closed.
-   - Implement the next cause: the Hive variable template (1).
+   - The Hive variable template is a measurement exclusion, not a label; the
+     query class has no remaining labelled cause.
    - Add parser-suite reject cases as each construct lands.
 2. DDL to 100%: 2,075 labelled statements (2,079 minus 4 config-variant
    view-schema statements), 2,055 accepted, 20 rejected. The DDL class is
    complete: it accepts all 2,055 and rejects all 20 Spark rejects.
 3. DML to 100%: 869 labelled statements, all accepted by Spark, and the
    parser accepts all 869. The class is complete.
-4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
+4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (502).
 
 The increments overlap because a statement can carry several gaps. The cause
-counts are a first-gap view, not a partition. The only remaining SELECT cause
-is the Hive variable template. Set operations,
+counts are a first-gap view, not a partition. The query class has no remaining
+labelled cause; the Hive variable template is a measurement exclusion. Set operations,
 validation, collation, star `EXCEPT`, pipe operators, grouping analytics,
 binary literals, function-call suffixes, sort-item null ordering, lambdas,
 named arguments, subscripts and field dereference, row constructors, `PIVOT`,
@@ -3058,18 +3167,15 @@ clause, adjacent string literals (`stringLit : singleStringLit+`), parentheses,
 `ORDER BY`/`LIMIT`/`OFFSET`, and the pipe `ORDER BY`/`LIMIT`/`OFFSET`
 organization.
 
+The `SET`, `DESCRIBE`/`SHOW`, and `EXECUTE IMMEDIATE` command families are
+implemented. The remaining gaps:
+
 Not implemented:
 
 - `INSERT OVERWRITE DIRECTORY`, `MERGE WITH SCHEMA EVOLUTION`,
   `WHEN NOT MATCHED BY SOURCE`, `INSERT OVERWRITE` inside a multi-insert
   branch, `CREATE OR REPLACE TABLE`, `ALTER TABLE ... RECOVER PARTITIONS`,
-  and a `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`; `SET`,
-  `DESCRIBE`/`SHOW`, and all other commands.
-- Hive variable substitution (`SET hivevar:name = value` then `${name}`). The
-  parser sees the raw template; Spark substitutes it before parsing. The
-  `identifier-clause.sql:1` statement is the only labelled SELECT statement in
-  this class.
-- A `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`. The query CTE prefix, including `RECURSIVE` and `MAX RECURSION LEVEL`, is implemented, as is `WITH ... INSERT`; `legacy_setops_precedence_enabled` is out.
+  and a `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`.
 - Stream/changelog/temporal/sample/watermark/options clauses.
 - The `ARRAY`/`MAP` constructors. The complex *types* (`ARRAY<...>`,
   `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
@@ -3102,7 +3208,8 @@ Not implemented:
   `spark.sql.legacy.bangEqualsNot=true`, and
   `spark.sql.legacy.viewSchemaBindingMode=false`. The two pipe statements, the
   five infix-`!` statements, and the four view-schema statements are excluded
-  from the labelled corpus (denominator 16,540).
+  from the labelled corpus, as are the nine inner-execution `EXECUTE IMMEDIATE`
+  blocks and the one pre-substitution Hive template (denominator 16,530).
 - Quantified comparison operators (`= ANY (...)`, `> ALL (...)`) are not in
   Spark 4.2.1; only the `LIKE`/`ILIKE` quantified forms exist.
 - A bare alias that is also a clause keyword. The shared bare-alias stop set is
@@ -4360,7 +4467,7 @@ TABLE` and `ALTER TABLE ... RECOVER PARTITIONS` stay out and reject. The 3 new
 corpus files cover the `MSCK REPAIR TABLE`, `REPAIR TABLE`, and `REPLACE TABLE`
 forms and bring the corpus to 692 files and 146 upstream sources. The parser
 matrix is 160 tested, 2 implemented, 20 partial, 102 missing, and 1
-out-of-scope; `statement` has 50 implemented alternatives and
+out-of-scope; `statement` has 49 implemented alternatives and
 `replaceTableHeader` (1 of 1) moved to tested. The lexer is 367 tested and 112
 implemented; `MSCK` and `REPAIR` moved to tested. No existing AST changed: a
 probe over the 16,810 statements the `8b59319` parser accepted found 0 AST
@@ -4369,6 +4476,34 @@ The `replace` flag defaults false and changes no existing `SqlCreateTable`
 value. The statement SHA-256 did not change. The gate remains 11 FAIL check
 rows / 24 PASS of 35; the other-class parity and false-reject rows moved without
 closing.
+
+Increment 72 added `EXECUTE IMMEDIATE` with `executeImmediate`,
+`executeImmediateInto`, `executeImmediateUsing`, and
+`executeImmediateArguments`, and `SqlExecuteImmediate` with
+`SqlExecuteImmediateArgument`. All 106 accept-labelled `EXECUTE IMMEDIATE`
+statements parse; the two outer rejects (`INTO (a, b)` and the duplicate
+`USING` alias) stay rejected with a located error. Nine reject-labelled blocks
+whose `ParseException` names `"objectType" : "EXECUTE IMMEDIATE"` and one
+pre-substitution Hive template are measurement exclusions; they leave the
+labels, not the split or the SHA-256. Other true accepts moved 379 -> 485 and
+false rejects 106 -> 0, so other parity is 100.00%. SELECT loses the excluded
+template: labelled 12,368 -> 12,367 and false rejects 1 -> 0, parity 100.00%.
+Overall true accepts moved 16,165 -> 16,271 and false rejects 107 -> 0, so
+overall parity is 100.00%; false accepts remain 0. The 5 new corpus files
+cover the plain, variable, parenthesized `USING`, named `USING`, and `INTO`
+forms and bring the corpus to 697 files and 146 upstream sources; the three
+increment-71 corpus files now carry their upstream trailing `;`. The parser
+matrix is 162 tested, 2 implemented, 20 partial, 100 missing, and 1
+out-of-scope; `statement` has 50 implemented alternatives, and
+`executeImmediate` (1 of 1) and `executeImmediateUsing` (2 of 2) moved to
+tested. The lexer is 369 tested and 110 implemented; `EXECUTE` and `IMMEDIATE`
+moved to tested. No existing AST changed: a probe over the 16,813 statements
+the `fa9cd56` parser accepted found 0 AST differences and 0 removals; the 106
+new parity successes are the accept-labelled `EXECUTE IMMEDIATE` statements
+(9 further successes are the excluded inner-execution blocks). The statement
+SHA-256 did not change. The gate is now 7 FAIL check rows / 28 PASS of 35: the
+SELECT and other parity and false-reject rows became PASS, leaving only the
+seven grammar-coverage rows.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

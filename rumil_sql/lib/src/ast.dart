@@ -3826,7 +3826,7 @@ final class SqlUse extends SqlMetadata {
 }
 
 /// A parsed metadata statement: a `DESCRIBE`/`DESC`, `SHOW`, `SET`,
-/// `DECLARE`, `USE`, or `EXPLAIN`.
+/// `DECLARE`, `USE`, `EXPLAIN`, or `EXECUTE IMMEDIATE`.
 sealed class SqlMetadata implements SqlParsedStatement {
   /// Allows subclass construction.
   const SqlMetadata();
@@ -3990,6 +3990,48 @@ final class SqlRepair extends SqlMetadata {
   String toString() =>
       'SqlRepair(${name.joined}, msck: $msck'
       '${action == null ? '' : ', action: ${action!.name}'})';
+}
+
+/// An `EXECUTE IMMEDIATE` statement.
+final class SqlExecuteImmediate extends SqlMetadata {
+  /// The query-string expression.
+  final SqlExpression query;
+
+  /// The `INTO` target variables, in source order. Empty when omitted.
+  final List<SqlName> into;
+
+  /// The `USING` arguments, in source order. Empty when omitted.
+  final List<SqlExecuteImmediateArgument> arguments;
+
+  /// Creates an `EXECUTE IMMEDIATE` statement.
+  const SqlExecuteImmediate(
+    this.query, {
+    this.into = const [],
+    this.arguments = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlExecuteImmediate($query'
+      '${into.isEmpty ? '' : ', into: [${into.map((n) => n.joined).join(', ')}]'}'
+      '${arguments.isEmpty ? '' : ', arguments: $arguments'})';
+}
+
+/// One `USING` argument of a [SqlExecuteImmediate].
+final class SqlExecuteImmediateArgument {
+  /// The argument expression.
+  final SqlExpression expression;
+
+  /// The written alias, or null for a positional argument.
+  final String? alias;
+
+  /// Creates a `USING` argument.
+  const SqlExecuteImmediateArgument(this.expression, {this.alias});
+
+  @override
+  String toString() =>
+      'SqlExecuteImmediateArgument($expression'
+      '${alias == null ? '' : ', alias: $alias'})';
 }
 
 /// An `UNCACHE TABLE` statement.

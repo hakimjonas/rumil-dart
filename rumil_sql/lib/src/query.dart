@@ -37,6 +37,7 @@ import 'comment.dart';
 import 'ddl.dart';
 import 'declare.dart';
 import 'dml.dart';
+import 'execute.dart';
 import 'explain.dart';
 import 'expression.dart';
 import 'lexer.dart';
@@ -110,6 +111,11 @@ final class SqlGrammar {
   /// The `MSCK REPAIR TABLE` and `REPAIR TABLE` subset.
   late final SqlRepairGrammar repair = SqlRepairGrammar(this);
 
+  /// The `EXECUTE IMMEDIATE` subset.
+  late final SqlExecuteImmediateGrammar execute = SqlExecuteImmediateGrammar(
+    this,
+  );
+
   /// One statement, without the document terminator.
   ///
   /// The `EXPLAIN` alternative wraps this same parser, so a nested `EXPLAIN`
@@ -129,6 +135,7 @@ final class SqlGrammar {
       refresh.statement |
       cache.statement |
       repair.statement |
+      execute.statement |
       defer<ParseError, SqlGreen>(() => explain.statement);
 
   /// One statement and the trailing input, if any.

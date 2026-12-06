@@ -39,6 +39,12 @@ const String _expected = 'conformance/expected.json';
 const String _parseException =
     'org.apache.spark.sql.catalyst.parser.ParseException';
 
+/// The `objectType` Spark records when the parser rejects the inner SQL of an
+/// `EXECUTE IMMEDIATE`.
+final RegExp _executeImmediateObjectType = RegExp(
+  r'"objectType"\s*:\s*"EXECUTE IMMEDIATE"',
+);
+
 /// One `-- !query` block from a results file.
 final class ResultBlock {
   /// Creates a block.
@@ -65,6 +71,21 @@ final class ResultBlock {
   bool get rejected =>
       _firstLine(output).startsWith(_parseException) ||
       _firstLine(analysis).startsWith(_parseException);
+
+  /// Whether the block is a `ParseException` raised while executing the inner
+  /// SQL of an `EXECUTE IMMEDIATE`.
+  ///
+  /// The error's `objectType` names `EXECUTE IMMEDIATE`, which distinguishes
+  /// an inner-execution rejection from a rejection of the outer statement.
+  bool get innerExecutionReject {
+    final text =
+        _firstLine(output).startsWith(_parseException)
+            ? output
+            : _firstLine(analysis).startsWith(_parseException)
+            ? analysis
+            : '';
+    return _executeImmediateObjectType.hasMatch(text);
+  }
 
   /// The first non-empty output line, or the first analysis line.
   String get firstOutputLine {
@@ -439,6 +460,47 @@ bool _containsBang(String source) {
     }
     if (char == '!' && (i + 1 >= source.length || source[i + 1] != '=')) {
       return true;
+    }
+    i++;
+  }
+  return false;
+}
+
+/// Whether [source] contains `${` outside quotes, backticks, comments, and
+/// dollar-quoted strings.
+///
+/// This is the pre-substitution Hive variable template. The splitter keeps the
+/// statement text as written; Spark substitutes the parameter before parsing,
+/// so the labelled corpus excludes these statements.
+bool _containsTemplate(String source) {
+  var i = 0;
+  while (i < source.length) {
+    final char = source[i];
+    if (char == "'" || char == '"' || char == '`') {
+      i = _quotedEnd(source, i, char);
+      continue;
+    }
+    if (char == '-' && i + 1 < source.length && source[i + 1] == '-') {
+      final end = source.indexOf('\n', i);
+      i = end == -1 ? source.length : end + 1;
+      continue;
+    }
+    if (char == '/' && i + 1 < source.length && source[i + 1] == '*') {
+      final end = source.indexOf('*/', i + 2);
+      i = end == -1 ? source.length : end + 2;
+      continue;
+    }
+    if (char == r'$') {
+      final opener = RegExp(
+        r'^\$(\$|[A-Za-z_][A-Za-z0-9_]*\$)',
+      ).firstMatch(source.substring(i));
+      if (opener != null) {
+        final delimiter = opener.group(0)!;
+        final close = source.indexOf(delimiter, i + delimiter.length);
+        i = close == -1 ? source.length : close + delimiter.length;
+        continue;
+      }
+      if (i + 1 < source.length && source[i + 1] == '{') return true;
     }
     i++;
   }
@@ -870,12 +932,15 @@ Future<OracleReport?> _run() async {
   };
   final perStatement = StringBuffer();
   final excludedConfigVariants = <Map<String, Object?>>[];
+  final excludedLabels = <Map<String, Object?>>[];
   var singlePipeEnabled = true;
   var bangEqualsNot = false;
   var viewSchemaBindingEnabled = true;
   var pipeExclusions = 0;
   var bangExclusions = 0;
   var viewSchemaExclusions = 0;
+  var innerExecutionExclusions = 0;
+  var templateExclusions = 0;
   String? currentFile;
 
   for (final match in matches) {
@@ -961,6 +1026,48 @@ Future<OracleReport?> _run() async {
           'index': match.statement.index,
           'class': match.statement.kind.label,
           'label': 'config-variant',
+          'ours': 'excluded',
+        }),
+      );
+      continue;
+    }
+    if (match.block.innerExecutionReject) {
+      innerExecutionExclusions++;
+      excludedLabels.add({
+        'file': match.statement.file,
+        'index': match.statement.index,
+        'class': match.statement.kind.label,
+        'statement': _preview(text),
+        'reason': 'inner-execution',
+      });
+      perStatement.writeln(
+        jsonEncode({
+          'file': match.statement.file,
+          'index': match.statement.index,
+          'class': match.statement.kind.label,
+          'label': 'excluded',
+          'reason': 'inner-execution',
+          'ours': 'excluded',
+        }),
+      );
+      continue;
+    }
+    if (_containsTemplate(text)) {
+      templateExclusions++;
+      excludedLabels.add({
+        'file': match.statement.file,
+        'index': match.statement.index,
+        'class': match.statement.kind.label,
+        'statement': _preview(text),
+        'reason': 'hive-template',
+      });
+      perStatement.writeln(
+        jsonEncode({
+          'file': match.statement.file,
+          'index': match.statement.index,
+          'class': match.statement.kind.label,
+          'label': 'excluded',
+          'reason': 'hive-template',
           'ours': 'excluded',
         }),
       );
@@ -1058,6 +1165,20 @@ Future<OracleReport?> _run() async {
     );
     return null;
   }
+  if (innerExecutionExclusions != 9) {
+    stderr.writeln(
+      'expected exactly 9 inner-execution EXECUTE IMMEDIATE exclusions, '
+      'found $innerExecutionExclusions',
+    );
+    return null;
+  }
+  if (templateExclusions != 1) {
+    stderr.writeln(
+      'expected exactly 1 pre-substitution Hive template exclusion, '
+      'found $templateExclusions',
+    );
+    return null;
+  }
   final analyzer = await _analyzerCrossCheck(resultFiles);
 
   final alignment = <String, Object?>{
@@ -1066,6 +1187,10 @@ Future<OracleReport?> _run() async {
     'configVariants': {
       'total': excludedConfigVariants.length,
       'statements': excludedConfigVariants,
+    },
+    'labelExclusions': {
+      'total': excludedLabels.length,
+      'statements': excludedLabels,
     },
     'unmatchedBlocks': _reasonCounts(unmatchedBlocks),
     'unmatchedStatements': _reasonCounts(unmatchedStatements),

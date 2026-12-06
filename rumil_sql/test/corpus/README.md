@@ -46,7 +46,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/double-quoted-identifiers.sql` | `ddl-create-view-column-comment.sql`, `use-schema-backticked.sql` |
 | `core/src/test/resources/sql-tests/inputs/except-all.sql` | `setop-precedence.sql` |
 | `core/src/test/resources/sql-tests/inputs/except.sql` | `setop-except.sql`, `setop-minus.sql` |
-| `core/src/test/resources/sql-tests/inputs/execute-immediate.sql` | `declare-initializer.sql`, `declare-or-replace.sql`, `declare-typed.sql` |
+| `core/src/test/resources/sql-tests/inputs/execute-immediate.sql` | `declare-initializer.sql`, `declare-or-replace.sql`, `declare-typed.sql`, `execute-immediate-plain.sql`, `execute-immediate-variable.sql`, `execute-immediate-using-parenthesized.sql`, `execute-immediate-using-named.sql`, `execute-immediate-into.sql` |
 | `core/src/test/resources/sql-tests/inputs/explain-cbo.sql` | `analyze-all-columns.sql`, `explain-cost.sql` |
 | `core/src/test/resources/sql-tests/inputs/explain.sql` | `ddl-partitioned-typed.sql`, `explain-extended-insert.sql`, `explain-extended-query.sql`, `explain-formatted-create-view.sql`, `explain-formatted-query.sql`, `explain-query.sql` |
 | `core/src/test/resources/sql-tests/inputs/extract.sql` | `extract-abbreviation.sql`, `extract-arithmetic.sql`, `extract-function-source.sql`, `extract-function.sql`, `extract-interval-negative.sql`, `extract-interval.sql`, `extract-not-supported.sql`, `extract-units.sql` |
@@ -165,7 +165,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-692 files, 146 upstream sources.
+697 files, 146 upstream sources.
 
 ## Exclusions
 

@@ -286,6 +286,18 @@ enum SqlSyn {
   /// A `MSCK REPAIR TABLE` or `REPAIR TABLE` statement.
   repair,
 
+  /// An `EXECUTE IMMEDIATE` statement.
+  executeImmediate,
+
+  /// The `INTO name, ...` clause of an [executeImmediate].
+  executeImmediateInto,
+
+  /// The `USING (...)` clause of an [executeImmediate].
+  executeImmediateUsing,
+
+  /// The argument list of an [executeImmediateUsing].
+  executeImmediateArguments,
+
   /// An `ANALYZE TABLE` statement.
   analyze,
 
