@@ -3701,6 +3701,41 @@ final class SqlAnalyze extends SqlMetadata {
       '${noscan ? ', noscan: true' : ''})';
 }
 
+/// The object kind of a [SqlComment].
+enum SqlCommentKind {
+  /// `COMMENT ON TABLE`.
+  table,
+
+  /// `COMMENT ON SCHEMA`.
+  schema,
+
+  /// `COMMENT ON DATABASE`.
+  database,
+
+  /// `COMMENT ON NAMESPACE`.
+  namespace,
+}
+
+/// A `COMMENT ON` statement.
+final class SqlComment extends SqlMetadata {
+  /// The object kind.
+  final SqlCommentKind kind;
+
+  /// The referenced name as written.
+  final SqlName name;
+
+  /// The decoded comment, or null for `IS NULL`.
+  final String? comment;
+
+  /// Creates a `COMMENT ON` statement.
+  const SqlComment(this.kind, this.name, {this.comment});
+
+  @override
+  String toString() =>
+      'SqlComment(${kind.name}, ${name.joined}, '
+      'comment: ${comment == null ? 'NULL' : "'$comment'"})';
+}
+
 /// The written command of a [SqlDescribe].
 enum SqlDescribeCommand {
   /// `DESCRIBE`.

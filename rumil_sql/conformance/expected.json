@@ -652,22 +652,22 @@
         "total": 502,
         "sparkAccepted": 485,
         "sparkRejected": 17,
-        "trueAccept": 366,
+        "trueAccept": 370,
         "trueReject": 17,
         "falseAccept": 0,
-        "falseReject": 119,
-        "parity": 0.7629482071713147
+        "falseReject": 115,
+        "parity": 0.7709163346613546
       }
     },
     "overall": {
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16147,
+      "trueAccept": 16151,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 125,
-      "parity": 0.9924425634824667
+      "falseReject": 121,
+      "parity": 0.9926844014510278
     },
     "composition": {
       "accepted": {

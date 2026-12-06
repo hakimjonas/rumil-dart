@@ -132,8 +132,8 @@ false reject is the reverse.
 | dml | 869 | 869 | 0 | 866 | 0 | 0 | 3 | 99.65% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 166 | 7 | 0 | 0 | 100.00% |
-| other | 502 | 485 | 17 | 366 | 17 | 0 | 119 | 76.29% |
-| total | 16540 | 16272 | 268 | 16147 | 268 | 0 | 125 | 99.24% |
+| other | 502 | 485 | 17 | 370 | 17 | 0 | 115 | 77.09% |
+| total | 16540 | 16272 | 268 | 16151 | 268 | 0 | 121 | 99.27% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
@@ -141,18 +141,18 @@ a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The DDL
 class now accepts 2,055 of its 2,075 labelled statements and rejects all 20 Spark
 rejects, a parity of 100.00%. The DML class accepts 866 of its 869 labelled
 statements, a parity of 99.65%; the 3 rejects are `DELETE`, `UPDATE`, and
-`MERGE`. The describe class accepts 161 of its 166 labelled accepts, a parity
-of 100.00%; that class is complete. The other class accepts 366 of its 485
+`MERGE`. The describe class accepts all 166 of its labelled accepts, a parity
+of 100.00%; that class is complete. The other class accepts 370 of its 485
 labelled accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE`
 statements, all 46 `USE` statements, all 30 `EXPLAIN` statements, all 16
-`TRUNCATE` statements, all 10 `RESET` statements, and all 7 `ANALYZE`
-statements parse, and 119 other-class statements remain outside the parser's
-scope. The set class accepts all 273 labelled accepts and keeps all 8 Spark
-rejects, a parity of 100.00%. The overall parity is 99.24%; the parser still
-does not attempt most of the remaining non-query statements. The labelled
-corpus is 16,540 after excluding the two config-region pipe statements, the five
-`bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
-statements.
+`TRUNCATE` statements, all 10 `RESET` statements, all 7 `ANALYZE` statements,
+and all 4 `COMMENT` statements parse, and 115 other-class statements remain
+outside the parser's scope. The set class accepts all 273 labelled accepts and
+keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.27%;
+the parser still does not attempt most of the remaining non-query statements.
+The labelled corpus is 16,540 after excluding the two config-region pipe
+statements, the five `bangEqualsNot` statements, and the four
+`viewSchemaBindingMode=false` statements.
 
 The class fix moves `TABLE`, `VALUES`, and parenthesized query statements from
 `other` to `select`. It moves 241 statements, not only the 20 true accepts: 20
@@ -2093,10 +2093,36 @@ move 359 -> 366 and false rejects 126 -> 119; overall true accepts move 16,135
 -> 16,142 and false rejects 137 -> 130; overall parity moves 99.17% -> 99.21%.
 False accepts remain 0.
 
+## COMMENT ON statements
+
+Increment 66 added `COMMENT ON`:
+
+```text
+COMMENT ON TABLE name IS comment
+COMMENT ON (NAMESPACE | DATABASE | SCHEMA) name IS comment
+```
+
+`comment` is a string literal or `NULL`, matching the pinned `comment` rule.
+The name reuses the DDL identifier-lite or multipart name rule. The pinned
+grammar has no `COMMENT ON VIEW` or `COMMENT ON COLUMN` form; those stay
+rejected.
+
+`SqlComment` carries the object kind (`table`, `schema`, `database`,
+`namespace`), the name, and the decoded comment (null for `IS NULL`). It is a
+`SqlMetadata` subclass on `SqlParsed.metadata`; `ast`, `ddl`, and `dml` stay
+null.
+
+All 4 COMMENT false rejects parse: 3 `COMMENT ON TABLE` (one with a dotted
+string-literal name) and 1 `COMMENT ON SCHEMA`; all use identifier-lite names.
+There are no Spark-rejected COMMENT statements in the labelled corpus. Other
+true accepts move 366 -> 370 and false rejects 119 -> 115; overall true accepts
+move 16,147 -> 16,151 and false rejects 125 -> 121; overall parity moves 99.24%
+-> 99.27%. False accepts remain 0.
+
 ## False rejects
 
-The parser rejects 125 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 3 DML, 0 SET, 0 DESCRIBE, and 119 other. Most of other is not
+The parser rejects 121 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 3 DML, 0 SET, 0 DESCRIBE, and 115 other. Most of other is not
 implemented; DML is implemented for the single-insert family and rejects
 `DELETE`, `UPDATE`, and `MERGE`; DDL, SET, the DECLARE variable family, USE,
 EXPLAIN, TRUNCATE, RESET, ANALYZE, and the metadata family are complete. The
@@ -2255,7 +2281,8 @@ increment 60 moved `statement` to 29 implemented alternatives and `namespace`
 implemented alternatives; increment 62 moved `statement` to 31; increment 63
 moved `setResetStatement` to 7 of 13 partial; increment 64 moved `statement`
 to 32; increment 65 moved `statement` to 35 by adding `describeNamespace`,
-`showCurrentNamespace`, and `showPartitions`.
+`showCurrentNamespace`, and `showPartitions`; increment 66 moved `statement`
+to 37 by adding `commentTable` and `commentNamespace`.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
@@ -2313,7 +2340,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 35 | partial | other |
+| `statement` | 92 | 37 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2719,7 +2746,7 @@ check passes.
 | DML parity | 100%, zero false accepts and rejects | 99.65%, 0 false accepts, 3 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
-| Other parity | 100%, zero false accepts and rejects | 76.29%, 0 false accepts, 119 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 77.09%, 0 false accepts, 115 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
@@ -4017,14 +4044,30 @@ false rejects parse; DESCRIBE true accepts moved 161 -> 166 and false rejects
 accepts remain 0. The 4 new corpus files cover the namespace and partitions
 forms and bring the corpus to 675 files and 146 upstream sources. The parser
 matrix is 152 tested, 2 implemented, 21 partial, 109 missing, and 1
-out-of-scope; `statement` has 35 implemented alternatives. The lexer is 360
-tested and 119 implemented. No existing DESCRIBE/SHOW, query, DDL, DML, SET,
+out-of-scope; `statement` has 35 implemented alternatives. The lexer is 361
+tested and 118 implemented. No existing DESCRIBE/SHOW, query, DDL, DML, SET,
 DECLARE, USE, EXPLAIN, TRUNCATE, RESET, or ANALYZE AST changed: a probe over the
 16,764 statements the `855d740` parser accepted found 0 AST differences and 0
 removals; the 5 new successes are the labelled DESCRIBE-class statements. The
 statement SHA-256 did not change. The gate is now 15 FAIL check rows / 20 PASS
 because the DESCRIBE acceptance-parity and DESCRIBE false-reject rows became
 PASS.
+
+Increment 66 added the `COMMENT ON` family with `commentTable` and
+`commentNamespace`. All 4 COMMENT false rejects parse; other true accepts moved
+366 -> 370 and false rejects 119 -> 115, so other parity is 77.09%. Overall true
+accepts moved 16,147 -> 16,151, false rejects 125 -> 121, and overall parity
+99.24% -> 99.27%. False accepts remain 0. The 3 new corpus files cover the
+table and schema forms and bring the corpus to 678 files and 146 upstream
+sources. The parser matrix is 152 tested, 2 implemented, 21 partial, 109
+missing, and 1 out-of-scope; `statement` has 37 implemented alternatives. The
+lexer is 361 tested and 118 implemented. No existing DESCRIBE/SHOW, query, DDL,
+DML, SET, DECLARE, USE, EXPLAIN, TRUNCATE, RESET, ANALYZE, or COMMENT AST
+changed: a probe over the 16,769 statements the `ef10930` parser accepted found
+0 AST differences and 0 removals; the 4 new successes are the labelled COMMENT
+statements. The statement SHA-256 did not change. The gate remains 15 FAIL
+check rows / 20 PASS of 35; the COMMENT statements move the other-class
+acceptance-parity and false-reject rows without closing them.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

@@ -64,6 +64,7 @@ One statement per input, optional trailing `;`.
 | TRUNCATE | `TRUNCATE TABLE name [PARTITION (...)]`, where the name is a multipart or identifier-lite name. A missing `TABLE` or a missing name rejects |
 | RESET | `RESET [key]`, where the key matches Spark's `[A-Za-z0-9_.:]` configuration-key pattern. A bare `RESET` clears all configuration overrides; a key outside the pattern (`RESET bad-key`, `RESET a b`) rejects |
 | ANALYZE | `ANALYZE TABLE name [PARTITION (...)] COMPUTE STATISTICS [NOSCAN \| FOR COLUMNS col, ... \| FOR ALL COLUMNS]`, where the name is a multipart or identifier-lite name. `ANALYZE TABLES` stays out; a word other than `NOSCAN` after `STATISTICS` rejects |
+| COMMENT | `COMMENT ON (TABLE \| SCHEMA \| DATABASE \| NAMESPACE) name IS ('...' \| NULL)`, where the name is a multipart or identifier-lite name. `COMMENT ON VIEW` and `COMMENT ON COLUMN` are not in the pinned grammar and reject |
 | SET | `SET`; `SET -v`; `SET key[=value]` with Spark's `[A-Za-z0-9_.:]` key pattern and an opaque value; `SET VARIABLE \| VAR name = expression, ...`; `SET VARIABLE \| VAR (name, ...) = (query)`; `SET PATH = (DEFAULT_PATH \| SYSTEM_PATH \| PATH \| CURRENT_DATABASE \| CURRENT_SCHEMA \| catalog.schema), ...`; `SET TIME ZONE ('zone' \| LOCAL \| INTERVAL ...)` where the interval must be a whole-second offset within ±18 hours with no day or month component. `SET -d`, an empty variable target, a one-part path schema, and the out-of-range time-zone intervals reject |
 | INSERT | `[WITH [RECURSIVE] cte, ...] INSERT INTO\|OVERWRITE [TABLE] name [PARTITION (...)] [IF NOT EXISTS] [(BY NAME) \| (column, ...)] (VALUES ... \| query)`; `INSERT OVERWRITE DIRECTORY` and multi-insert reject |
 | Query body | `SELECT [ALL \| DISTINCT] item, ... [FROM relation] [WHERE expr] [GROUP BY item, ...] [HAVING expr] [WINDOW name AS spec, ...] [QUALIFY expr]`; `TABLE name`; `VALUES (...), ...`; `(query)`; `FROM relation [LATERAL VIEW ...] (SELECT ... [WHERE] [GROUP BY] [HAVING] [WINDOW] [QUALIFY] [ORDER BY] [CLUSTER BY] [DISTRIBUTE BY] [SORT BY] [LIMIT] [OFFSET] \| TRANSFORM/MAP/REDUCE ... [WHERE] [ORDER BY] [CLUSTER BY] [DISTRIBUTE BY] [SORT BY] [LIMIT] [OFFSET])*`; `body UNION \| INTERSECT \| EXCEPT \| MINUS [ALL \| DISTINCT] body`; `body \|> SELECT \| WHERE \| EXTEND \| SET \| DROP \| AS \| AGGREGATE \| JOIN \| PIVOT \| UNPIVOT \| TABLESAMPLE ... \| ORDER BY \| CLUSTER BY \| DISTRIBUTE BY \| SORT BY \| LIMIT ... [OFFSET ...] \| OFFSET ...` and the `\|` spelling; a leading `all` followed by a comma is the column `all`, not the quantifier |
@@ -93,6 +94,8 @@ the labelled denominator); interval arithmetic semantics; timezone
 conversion; the rest of DDL, other DML statements;
 `ANALYZE TABLES` and the `ANALYZE` simple-identifier word other than
 `NOSCAN`;
+`COMMENT ON VIEW`, `COMMENT ON COLUMN`, and the `COMMENT ON` object kinds
+outside the pinned grammar;
 `USE CATALOG` (not in the pinned grammar) and the non-ANSI unquoted names
 Spark's `exitUnquotedIdentifier` rejects;
 the `DECLARE` cursor and handler forms;

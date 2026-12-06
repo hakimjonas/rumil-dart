@@ -155,6 +155,8 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (reset != null) return _lowerReset(reset);
   final analyze = firstOfKind(childrenOf(document), SqlSyn.analyze);
   if (analyze != null) return _lowerAnalyze(analyze, dialect);
+  final comment = firstOfKind(childrenOf(document), SqlSyn.comment);
+  if (comment != null) return _lowerComment(comment, dialect);
   return null;
 }
 
@@ -211,6 +213,8 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerReset(node);
     case SqlSyn.analyze:
       return _lowerAnalyze(node, dialect);
+    case SqlSyn.comment:
+      return _lowerComment(node, dialect);
     default:
       return null;
   }
@@ -314,6 +318,32 @@ SqlAnalyze? _lowerAnalyze(SqlGreen node, SqlDialect dialect) {
     );
   }
   return SqlAnalyze(name, partition: partition, noscan: true);
+}
+
+SqlComment? _lowerComment(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final kind =
+      hasKeyword(children, 'table')
+          ? SqlCommentKind.table
+          : hasKeyword(children, 'schema')
+          ? SqlCommentKind.schema
+          : hasKeyword(children, 'database')
+          ? SqlCommentKind.database
+          : SqlCommentKind.namespace;
+  final valueNode = firstOfKind(children, SqlSyn.commentValue);
+  if (valueNode == null) return null;
+  for (final child in childrenOf(valueNode)) {
+    if (isKeyword(child, 'null')) {
+      return SqlComment(kind, name);
+    }
+    final token = significantToken(child);
+    if (token != null && token.kind == SqlTok.string) {
+      return SqlComment(kind, name, comment: decodeStringLiteral(token.text));
+    }
+  }
+  return null;
 }
 
 SqlDeclare? _lowerDeclare(SqlGreen node, SqlDialect dialect) {

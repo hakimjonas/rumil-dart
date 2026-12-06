@@ -268,6 +268,12 @@ enum SqlSyn {
   /// The statistics scope of an [analyze].
   analyzeScope,
 
+  /// A `COMMENT ON` statement.
+  comment,
+
+  /// The `IS` comment value of a [comment].
+  commentValue,
+
   /// A `SET` statement.
   setStatement,
 

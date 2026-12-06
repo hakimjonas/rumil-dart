@@ -32,6 +32,7 @@ import 'package:rumil/rumil.dart';
 
 import 'ast.dart';
 import 'analyze.dart';
+import 'comment.dart';
 import 'ddl.dart';
 import 'declare.dart';
 import 'dml.dart';
@@ -94,6 +95,9 @@ final class SqlGrammar {
   /// The `ANALYZE TABLE` subset.
   late final SqlAnalyzeGrammar analyze = SqlAnalyzeGrammar(this);
 
+  /// The `COMMENT ON` subset.
+  late final SqlCommentGrammar comment = SqlCommentGrammar(this);
+
   /// One statement, without the document terminator.
   ///
   /// The `EXPLAIN` alternative wraps this same parser, so a nested `EXPLAIN`
@@ -109,6 +113,7 @@ final class SqlGrammar {
       truncate.statement |
       reset.statement |
       analyze.statement |
+      comment.statement |
       defer<ParseError, SqlGreen>(() => explain.statement);
 
   /// One statement and the trailing input, if any.
