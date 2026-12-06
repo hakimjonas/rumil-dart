@@ -41,6 +41,7 @@ import 'expression.dart';
 import 'lexer.dart';
 import 'lower.dart';
 import 'metadata.dart';
+import 'refresh.dart';
 import 'reset.dart';
 import 'set.dart';
 import 'tokens.dart';
@@ -98,6 +99,9 @@ final class SqlGrammar {
   /// The `COMMENT ON` subset.
   late final SqlCommentGrammar comment = SqlCommentGrammar(this);
 
+  /// The `REFRESH` subset.
+  late final SqlRefreshGrammar refresh = SqlRefreshGrammar(this);
+
   /// One statement, without the document terminator.
   ///
   /// The `EXPLAIN` alternative wraps this same parser, so a nested `EXPLAIN`
@@ -114,6 +118,7 @@ final class SqlGrammar {
       reset.statement |
       analyze.statement |
       comment.statement |
+      refresh.statement |
       defer<ParseError, SqlGreen>(() => explain.statement);
 
   /// One statement and the trailing input, if any.

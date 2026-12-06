@@ -132,8 +132,8 @@ false reject is the reverse.
 | dml | 869 | 869 | 0 | 869 | 0 | 0 | 0 | 100.00% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 166 | 7 | 0 | 0 | 100.00% |
-| other | 502 | 485 | 17 | 370 | 17 | 0 | 115 | 77.09% |
-| total | 16540 | 16272 | 268 | 16154 | 268 | 0 | 118 | 99.29% |
+| other | 502 | 485 | 17 | 373 | 17 | 0 | 112 | 77.69% |
+| total | 16540 | 16272 | 268 | 16157 | 268 | 0 | 115 | 99.30% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
@@ -143,13 +143,14 @@ rejects, a parity of 100.00%. The DML class accepts all 869 of its labelled
 statements, a parity of 100.00%; the insert, `DELETE`, `UPDATE`, and `MERGE`
 forms all parse. The describe class accepts all 166 of its labelled accepts, a
 parity
-of 100.00%; that class is complete. The other class accepts 370 of its 485
+of 100.00%; that class is complete. The other class accepts 373 of its 485
 labelled accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE`
 statements, all 46 `USE` statements, all 30 `EXPLAIN` statements, all 16
 `TRUNCATE` statements, all 10 `RESET` statements, all 7 `ANALYZE` statements,
-and all 4 `COMMENT` statements parse, and 115 other-class statements remain
+all 4 `COMMENT` statements, and all 3 `REFRESH` statements parse, and 112
+other-class statements remain
 outside the parser's scope. The set class accepts all 273 labelled accepts and
-keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.27%;
+keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.30%;
 the parser still does not attempt most of the remaining non-query statements.
 The labelled corpus is 16,540 after excluding the two config-region pipe
 statements, the five `bangEqualsNot` statements, and the four
@@ -2115,6 +2116,38 @@ Spark-rejected RESET statements in the labelled corpus. Other true accepts move
 16,135 and false rejects 147 -> 137; overall parity moves 99.11% -> 99.17%.
 False accepts remain 0.
 
+## REFRESH statements
+
+Increment 68 added `REFRESH`:
+
+```text
+REFRESH TABLE identifierReference
+REFRESH FUNCTION identifierReference
+REFRESH (stringLit | .*?)
+```
+
+The table and function names use the identifier-lite or multipart name rule.
+The resource form is the remainder of the statement, consumed as one raw span
+up to the terminator, matching the pinned `.*?`; the AST stores it trimmed and
+as written, so a string literal keeps its quotes. Because the third alternative
+matches any remainder, `REFRESH TABLE` and `REFRESH FUNCTION` with no name are
+resources (`TABLE`, `FUNCTION`), and a bare `REFRESH` is an empty resource.
+`REFRESH TABLE t x` leaves trailing input and is not a `Success`, which matches
+the parse error Spark reports for the named form.
+
+`SqlRefresh` carries the kind (`table`, `function`, `resource`), the name for a
+table or function, and the raw resource text for a resource. It is a
+`SqlMetadata` subclass on `SqlParsed.metadata`; `ast`, `ddl`, and `dml` stay
+null, and `EXPLAIN` wraps it.
+
+All 3 REFRESH false rejects parse: 2 `REFRESH TABLE` and 1 `REFRESH FUNCTION`,
+all with identifier-lite names. There are no Spark-rejected REFRESH statements
+in the labelled corpus, and no labelled statement uses the resource form; the
+resource form has unit coverage only. Other true accepts move 370 -> 373 and
+false rejects 115 -> 112; overall true accepts move 16,154 -> 16,157 and false
+rejects 118 -> 115; overall parity moves 99.29% -> 99.30%. False accepts remain
+0.
+
 ## ANALYZE statements
 
 Increment 64 added `ANALYZE TABLE`:
@@ -2170,10 +2203,11 @@ move 16,147 -> 16,151 and false rejects 125 -> 121; overall parity moves 99.24%
 
 ## False rejects
 
-The parser rejects 118 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 0 DML, 0 SET, 0 DESCRIBE, and 115 other. Most of other is not
+The parser rejects 115 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 0 DML, 0 SET, 0 DESCRIBE, and 112 other. Most of other is not
 implemented; DDL, DML, SET, the DECLARE variable family, USE,
-EXPLAIN, TRUNCATE, RESET, ANALYZE, and the metadata family are complete. The
+EXPLAIN, TRUNCATE, RESET, REFRESH, ANALYZE, and the metadata family are
+complete. The
 SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
@@ -2334,12 +2368,14 @@ to 37 by adding `commentTable` and `commentNamespace`; increment 67 moved
 `statement` to 40 and `dmlStatementNoWith` to 4 of 5 by adding
 `deleteFromTable`, `updateTable`, and `mergeIntoTable`, and moved `setClause`,
 `matchedClause`, `notMatchedClause`, `matchedAction`, and `notMatchedAction`
-from missing to tested.
+from missing to tested; increment 68 moved `statement` to 43 implemented
+alternatives by adding the `refreshTable`, `refreshFunction`, and
+`refreshResource` alternatives.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
 `DECLARE`, `CODEGEN`, `COST`, `EXPLAIN`, `TRUNCATE`, `RESET`, and `STATISTICS`
-to tested.
+to tested; increment 68 moved `REFRESH` to tested in the lexer.
 `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
@@ -2392,7 +2428,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 40 | partial | other |
+| `statement` | 92 | 43 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2655,8 +2691,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 346 |
-| Implemented, untested | 133 |
+| Tested | 362 |
+| Implemented, untested | 117 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -2798,7 +2834,7 @@ check passes.
 | DML parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
-| Other parity | 100%, zero false accepts and rejects | 77.09%, 0 false accepts, 115 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 77.69%, 0 false accepts, 112 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
@@ -4137,6 +4173,21 @@ successes: the 3 labelled DML statements and 26 `UPDATE` statements from
 so they carry no label and do not enter the denominator. The statement SHA-256
 did not change. The gate is now 13 FAIL check rows / 22 PASS of 35 because the
 DML acceptance-parity and DML false-reject rows became PASS.
+
+Increment 68 added `REFRESH` with `refreshTable`, `refreshFunction`, and
+`refreshResource`. All 3 REFRESH false rejects parse; other true accepts moved
+370 -> 373 and false rejects 115 -> 112, so other parity is 77.69%. Overall
+true accepts moved 16,154 -> 16,157, false rejects 118 -> 115, and overall
+parity 99.29% -> 99.30%. False accepts remain 0. The 3 new corpus files cover
+the `REFRESH TABLE` and `REFRESH FUNCTION` forms and bring the corpus to 684
+files and 146 upstream sources. The parser matrix is 157 tested, 2 implemented,
+21 partial, 104 missing, and 1 out-of-scope; `statement` has 43 implemented
+alternatives. The lexer is 362 tested and 117 implemented. No existing AST
+changed: a probe over the 16,802 statements the `7747435` parser accepted found
+0 AST differences and 0 removals; the 3 new successes are the labelled REFRESH
+statements. The statement SHA-256 did not change. The gate remains 13 FAIL
+check rows / 22 PASS of 35; the other-class parity and false-reject rows moved
+without closing.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

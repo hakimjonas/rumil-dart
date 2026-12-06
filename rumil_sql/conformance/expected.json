@@ -652,22 +652,22 @@
         "total": 502,
         "sparkAccepted": 485,
         "sparkRejected": 17,
-        "trueAccept": 370,
+        "trueAccept": 373,
         "trueReject": 17,
         "falseAccept": 0,
-        "falseReject": 115,
-        "parity": 0.7709163346613546
+        "falseReject": 112,
+        "parity": 0.7768924302788844
       }
     },
     "overall": {
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16154,
+      "trueAccept": 16157,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 118,
-      "parity": 0.9928657799274486
+      "falseReject": 115,
+      "parity": 0.9930471584038694
     },
     "composition": {
       "accepted": {
@@ -857,8 +857,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 361,
-        "implemented": 118,
+        "tested": 362,
+        "implemented": 117,
         "partial": 2,
         "missing": 1,
         "out-of-scope": 0

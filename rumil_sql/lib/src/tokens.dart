@@ -262,6 +262,12 @@ enum SqlSyn {
   /// The raw key after the `RESET` keyword.
   resetBody,
 
+  /// A `REFRESH TABLE`, `REFRESH FUNCTION`, or `REFRESH <resource>` statement.
+  refresh,
+
+  /// The raw resource text after the `REFRESH` keyword.
+  refreshResource,
+
   /// An `ANALYZE TABLE` statement.
   analyze,
 

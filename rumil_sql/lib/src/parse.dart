@@ -48,8 +48,8 @@ final class SqlParsed {
   final SqlDml? dml;
 
   /// The lowered metadata statement (`DESCRIBE`, `SHOW`, `SET`, `DECLARE`,
-  /// `USE`, `EXPLAIN`, `TRUNCATE`, `RESET`, or `ANALYZE`), or null for a
-  /// query or a `Partial` parse.
+  /// `USE`, `EXPLAIN`, `TRUNCATE`, `RESET`, `REFRESH`, or `ANALYZE`), or null
+  /// for a query or a `Partial` parse.
   final SqlMetadata? metadata;
 
   /// A position-aware view over [green].

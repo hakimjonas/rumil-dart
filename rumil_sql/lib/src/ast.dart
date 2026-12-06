@@ -3833,6 +3833,40 @@ final class SqlReset extends SqlMetadata {
   String toString() => 'SqlReset(${key ?? 'all'})';
 }
 
+/// What a [SqlRefresh] refreshes.
+enum SqlRefreshKind {
+  /// `REFRESH TABLE name`.
+  table,
+
+  /// `REFRESH FUNCTION name`.
+  function,
+
+  /// `REFRESH <resource>`.
+  resource,
+}
+
+/// A `REFRESH` statement.
+final class SqlRefresh extends SqlMetadata {
+  /// What is refreshed.
+  final SqlRefreshKind kind;
+
+  /// The table or function name as written, or null for a resource.
+  final SqlName? name;
+
+  /// The resource text as written and trimmed, or null for a table or
+  /// function.
+  final String? resource;
+
+  /// Creates a `REFRESH` statement.
+  const SqlRefresh(this.kind, {this.name, this.resource});
+
+  @override
+  String toString() =>
+      'SqlRefresh(${kind.name}'
+      '${name == null ? '' : ', name: ${name!.joined}'}'
+      '${resource == null ? '' : ", resource: '$resource'"})';
+}
+
 /// The statistics scope of an [SqlAnalyze].
 enum SqlAnalyzeScope {
   /// Plain `COMPUTE STATISTICS`.

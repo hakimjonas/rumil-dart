@@ -171,6 +171,8 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (truncate != null) return _lowerTruncate(truncate, dialect);
   final reset = firstOfKind(childrenOf(document), SqlSyn.reset);
   if (reset != null) return _lowerReset(reset);
+  final refresh = firstOfKind(childrenOf(document), SqlSyn.refresh);
+  if (refresh != null) return _lowerRefresh(refresh, dialect);
   final analyze = firstOfKind(childrenOf(document), SqlSyn.analyze);
   if (analyze != null) return _lowerAnalyze(analyze, dialect);
   final comment = firstOfKind(childrenOf(document), SqlSyn.comment);
@@ -233,6 +235,8 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerTruncate(node, dialect);
     case SqlSyn.reset:
       return _lowerReset(node);
+    case SqlSyn.refresh:
+      return _lowerRefresh(node, dialect);
     case SqlSyn.analyze:
       return _lowerAnalyze(node, dialect);
     case SqlSyn.comment:
@@ -299,6 +303,25 @@ SqlReset? _lowerReset(SqlGreen node) {
   final raw = firstTextOfKind(childrenOf(body), SqlTok.raw) ?? '';
   final text = raw.trim().replaceAll(RegExp(r';+$'), '');
   return SqlReset(key: text.isEmpty ? null : text);
+}
+
+SqlRefresh? _lowerRefresh(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  if (hasKeyword(children, 'table')) {
+    final name = _lowerAlterObjectName(children, dialect);
+    return name == null ? null : SqlRefresh(SqlRefreshKind.table, name: name);
+  }
+  if (hasKeyword(children, 'function')) {
+    final name = _lowerAlterObjectName(children, dialect);
+    return name == null
+        ? null
+        : SqlRefresh(SqlRefreshKind.function, name: name);
+  }
+  final body = firstOfKind(children, SqlSyn.refreshResource);
+  if (body == null) return null;
+  final raw = firstTextOfKind(childrenOf(body), SqlTok.raw);
+  if (raw == null) return null;
+  return SqlRefresh(SqlRefreshKind.resource, resource: raw.trim());
 }
 
 SqlAnalyze? _lowerAnalyze(SqlGreen node, SqlDialect dialect) {
