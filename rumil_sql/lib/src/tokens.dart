@@ -268,6 +268,15 @@ enum SqlSyn {
   /// The raw resource text after the `REFRESH` keyword.
   refreshResource,
 
+  /// A `CACHE TABLE` statement.
+  cacheTable,
+
+  /// An `UNCACHE TABLE` statement.
+  uncacheTable,
+
+  /// A `CLEAR CACHE` statement.
+  clearCache,
+
   /// An `ANALYZE TABLE` statement.
   analyze,
 

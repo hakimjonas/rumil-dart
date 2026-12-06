@@ -3867,6 +3867,50 @@ final class SqlRefresh extends SqlMetadata {
       '${resource == null ? '' : ", resource: '$resource'"})';
 }
 
+/// A `CACHE TABLE` statement.
+final class SqlCache extends SqlMetadata {
+  /// The table name as written.
+  final SqlName name;
+
+  /// The `OPTIONS (...)` entries, in source order. Empty when omitted.
+  final List<SqlSerdeProperty> options;
+
+  /// The `AS? query` source, or null when the table is cached as stored.
+  final SqlQuery? query;
+
+  /// Creates a `CACHE TABLE` statement.
+  const SqlCache(this.name, {this.options = const [], this.query});
+
+  @override
+  String toString() =>
+      'SqlCache(${name.joined}, options: $options'
+      '${query == null ? '' : ', query: $query'})';
+}
+
+/// A `CLEAR CACHE` statement.
+final class SqlClearCache extends SqlMetadata {
+  /// Creates a `CLEAR CACHE` statement.
+  const SqlClearCache();
+
+  @override
+  String toString() => 'SqlClearCache';
+}
+
+/// An `UNCACHE TABLE` statement.
+final class SqlUncache extends SqlMetadata {
+  /// The table name as written.
+  final SqlName name;
+
+  /// Whether `IF EXISTS` was written.
+  final bool ifExists;
+
+  /// Creates an `UNCACHE TABLE` statement.
+  const SqlUncache(this.name, {this.ifExists = false});
+
+  @override
+  String toString() => 'SqlUncache(${name.joined}, ifExists: $ifExists)';
+}
+
 /// The statistics scope of an [SqlAnalyze].
 enum SqlAnalyzeScope {
   /// Plain `COMPUTE STATISTICS`.

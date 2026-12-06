@@ -132,8 +132,8 @@ false reject is the reverse.
 | dml | 869 | 869 | 0 | 869 | 0 | 0 | 0 | 100.00% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 166 | 7 | 0 | 0 | 100.00% |
-| other | 502 | 485 | 17 | 373 | 17 | 0 | 112 | 77.69% |
-| total | 16540 | 16272 | 268 | 16157 | 268 | 0 | 115 | 99.30% |
+| other | 502 | 485 | 17 | 376 | 17 | 0 | 109 | 78.29% |
+| total | 16540 | 16272 | 268 | 16160 | 268 | 0 | 112 | 99.32% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
@@ -143,14 +143,15 @@ rejects, a parity of 100.00%. The DML class accepts all 869 of its labelled
 statements, a parity of 100.00%; the insert, `DELETE`, `UPDATE`, and `MERGE`
 forms all parse. The describe class accepts all 166 of its labelled accepts, a
 parity
-of 100.00%; that class is complete. The other class accepts 373 of its 485
+of 100.00%; that class is complete. The other class accepts 376 of its 485
 labelled accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE`
 statements, all 46 `USE` statements, all 30 `EXPLAIN` statements, all 16
 `TRUNCATE` statements, all 10 `RESET` statements, all 7 `ANALYZE` statements,
-all 4 `COMMENT` statements, and all 3 `REFRESH` statements parse, and 112
+all 4 `COMMENT` statements, all 3 `REFRESH` statements, and all 3
+`CACHE`/`UNCACHE` statements parse, and 109
 other-class statements remain
 outside the parser's scope. The set class accepts all 273 labelled accepts and
-keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.30%;
+keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.32%;
 the parser still does not attempt most of the remaining non-query statements.
 The labelled corpus is 16,540 after excluding the two config-region pipe
 statements, the five `bangEqualsNot` statements, and the four
@@ -2148,6 +2149,36 @@ false rejects 115 -> 112; overall true accepts move 16,154 -> 16,157 and false
 rejects 118 -> 115; overall parity moves 99.29% -> 99.30%. False accepts remain
 0.
 
+## CACHE and UNCACHE statements
+
+Increment 69 added the cache commands:
+
+```text
+CACHE TABLE name [OPTIONS (key value, ...)] [(AS)? query]
+UNCACHE TABLE [IF EXISTS] name
+CLEAR CACHE
+```
+
+The table name uses the identifier-lite or multipart name rule; `OPTIONS`
+reuses the DDL property list; the query reuses the query grammar, and `AS` is
+optional, so `CACHE TABLE t SELECT 1` and `CACHE TABLE t AS SELECT 1` both
+parse. The pinned `LAZY?` modifier is outside this increment: `CACHE LAZY
+TABLE t` rejects. The pinned `#clearCache` alternative is implemented because
+`CLEAR CACHE` is a complete statement on its own.
+
+`SqlCache` carries the table name, the `OPTIONS` entries (the same
+`SqlSerdeProperty` shape the DDL `OPTIONS` clauses use), and the optional query.
+`SqlUncache` carries the name and the `IF EXISTS` flag. `SqlClearCache` has no
+fields. All three are `SqlMetadata` subclasses on `SqlParsed.metadata`; `ast`,
+`ddl`, and `dml` stay null, and `EXPLAIN` wraps them.
+
+All 3 CACHE/UNCACHE false rejects parse: 2 `CACHE TABLE` (1 with an `AS`
+query) and 1 `UNCACHE TABLE`, all with identifier-lite names. There are no
+Spark-rejected CACHE/UNCACHE statements in the labelled corpus. Other true
+accepts move 373 -> 376 and false rejects 112 -> 109; overall true accepts move
+16,157 -> 16,160 and false rejects 115 -> 112; overall parity moves 99.30% ->
+99.32%. False accepts remain 0.
+
 ## ANALYZE statements
 
 Increment 64 added `ANALYZE TABLE`:
@@ -2203,11 +2234,11 @@ move 16,147 -> 16,151 and false rejects 125 -> 121; overall parity moves 99.24%
 
 ## False rejects
 
-The parser rejects 115 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 0 DML, 0 SET, 0 DESCRIBE, and 112 other. Most of other is not
+The parser rejects 112 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 0 DML, 0 SET, 0 DESCRIBE, and 109 other. Most of other is not
 implemented; DDL, DML, SET, the DECLARE variable family, USE,
-EXPLAIN, TRUNCATE, RESET, REFRESH, ANALYZE, and the metadata family are
-complete. The
+EXPLAIN, TRUNCATE, RESET, REFRESH, CACHE, UNCACHE, CLEAR CACHE, ANALYZE, and
+the metadata family are complete. The
 SELECT causes are the distance to the query-class gate:
 
 | Cause | Statements | Sample |
@@ -2370,12 +2401,15 @@ to 37 by adding `commentTable` and `commentNamespace`; increment 67 moved
 `matchedClause`, `notMatchedClause`, `matchedAction`, and `notMatchedAction`
 from missing to tested; increment 68 moved `statement` to 43 implemented
 alternatives by adding the `refreshTable`, `refreshFunction`, and
-`refreshResource` alternatives.
+`refreshResource` alternatives; increment 69 moved `statement` to 46
+implemented alternatives by adding the `cacheTable`, `uncacheTable`, and
+`clearCache` alternatives.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
 `DECLARE`, `CODEGEN`, `COST`, `EXPLAIN`, `TRUNCATE`, `RESET`, and `STATISTICS`
-to tested; increment 68 moved `REFRESH` to tested in the lexer.
+to tested; increment 68 moved `REFRESH` to tested in the lexer; increment 69
+moved `CLEAR`, `UNCACHE`, and `LAZY` to tested.
 `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
@@ -2428,7 +2462,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 43 | partial | other |
+| `statement` | 92 | 46 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2691,8 +2725,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 362 |
-| Implemented, untested | 117 |
+| Tested | 365 |
+| Implemented, untested | 114 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -2741,62 +2775,60 @@ is
 corrected to `QUESTION`;
 increment 28 had already moved the three shift tokens to tested.
 
-**tested** (346)
+**tested** (365)
 
 ```text
-ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW,
-AS, ASC, ASTERISK, AT, BANG, BERNOULLI, BETWEEN, BINARY, BINARY_HEX, BINDING, BOOLEAN, BOTH,
-BUCKET, BUCKETS, BY, BYTE, CACHE, CALL, CALLED, CASCADE, CASE, CAST, CHANGE, CHANGES, CHAR,
-CHARACTER, CHECK, CLOSE, CLUSTER, CLUSTERED, COLLATE, COLLATION, COLLECTION, COLON, COLUMN,
-COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION, COMPUTE, CONCAT_PIPE, CONDITION, CONTAINS,
-CONTINUE, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP, DATA,
-DATABASE, DATE, DATEADD, DAY, DAYS, DBPROPERTIES, DEC, DECIMAL, DEFAULT, DEFINED, DEFINER,
-DELETE, DELIMITED, DESC, DESCRIBE, DETERMINISTIC, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE,
-DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT,
-EXCEPT, EXCLUDE, EXISTS, EXIT, EXTEND, EXTENDED, EXTRACT, FALSE, FAT_ARROW, FIELDS, FILTER,
-FIRST, FLOAT, FOLLOWING, FOR, FORMAT, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY, GEOMETRY,
-GLOBAL, GROUP, GROUPING, GT, HAT, HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE,
-ILIKE, IMPORT, IN, INCLUDE, INCREMENT, INDEX, INDEXES, INNER, INPUT, INSENSITIVE, INSERT, INT,
-INTEGER, INTERSECT, INTERVAL, INTO, INVOKER, IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST,
-LATERAL, LEADING, LEAVE, LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST,
-LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS,
-MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, NAME, NAMESPACE, NATURAL, NEAREST, NEQ, NEQJ, NEXT,
-NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN, OPERATOR_PIPE, OPTION,
-OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, OVERWRITE, PARTITION, PARTITIONED, PARTITIONS, PATH,
-PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION, PRECEDING, PRIMARY, PROPERTIES,
-PURGE, QUALIFY, QUARTER, QUERY, RANGE, READ, READS, RECORDREADER, RECORDWRITER, RECOVER,
-RECURSION, RECURSIVE, REDUCE, REFERENCES, RENAME, REPEAT, REPEATABLE, REPLACE, RESPECT,
-RESTRICT, RETURN, RETURNS, RIGHT, RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP, ROW, ROWS, SCHEMA,
-SECOND, SECONDS, SECURITY, SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES, SET,
-SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHOW, SIMILARITY, SINGLE, SLASH,
-SOME, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STRING, STRUCT, SUBSTR, SUBSTRING,
-SYNC, SYSTEM, TABLE, TABLES, TABLESAMPLE, TARGET, TBLPROPERTIES, TEMPORARY, TERMINATED, THEN,
-TILDE, TIME, TIMESTAMP, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE,
-TRY_CAST, TYPE, UNBOUNDED, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET, UPDATE, USE,
-USER, USING, VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK,
-WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
+ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
+ASC, ASTERISK, AT, BANG, BERNOULLI, BETWEEN, BINARY, BINARY_HEX, BINDING, BOOLEAN, BOTH, BUCKET,
+BUCKETS, BY, BYTE, CACHE, CALL, CALLED, CASCADE, CASE, CAST, CATALOG, CATALOGS, CHANGE, CHANGES,
+CHAR, CHARACTER, CHECK, CLEAR, CLOSE, CLUSTER, CLUSTERED, CODEGEN, COLLATE, COLLATION, COLLECTION,
+COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION, COMPUTE, CONCAT_PIPE, CONDITION,
+CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE,
+CURRENT_TIME, CURRENT_TIMESTAMP, CURSOR, DATA, DATABASE, DATE, DATEADD, DAY, DAYS, DBPROPERTIES,
+DEC, DECIMAL, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELETE, DELIMITED, DESC, DESCRIBE,
+DETERMINISTIC, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP,
+ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXISTS, EXIT, EXPLAIN, EXTEND,
+EXTENDED, EXTRACT, FALSE, FAT_ARROW, FIELDS, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FORMAT,
+FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY, GEOMETRY, GLOBAL, GROUP, GROUPING, GT, HAT,
+HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE, ILIKE, IMPORT, IN, INCLUDE, INCREMENT,
+INDEX, INDEXES, INNER, INPUT, INSENSITIVE, INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, INVOKER,
+IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY, LEADING, LEAVE, LEFT, LEFT_BRACKET,
+LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED,
+MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, NAME,
+NAMESPACE, NATURAL, NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET,
+ON, ONLY, OPEN, OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, OVERWRITE,
+PARTITION, PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION,
+PRECEDING, PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, RANGE, READ, READS, RECORDREADER,
+RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RENAME, REPEAT,
+REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT, RIGHT_BRACKET, RIGHT_PAREN,
+RLIKE, ROLLUP, ROW, ROWS, SCHEMA, SECOND, SECONDS, SECURITY, SELECT, SEMI, SEMICOLON, SEPARATED,
+SERDE, SERDEPROPERTIES, SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHORT,
+SHOW, SIMILARITY, SINGLE, SLASH, SOME, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START,
+STATISTICS, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, TABLE, TABLES,
+TABLESAMPLE, TARGET, TBLPROPERTIES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
+TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRUNCATE, TRY_CAST, TYPE,
+UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET, UPDATE, USE, USER, USING,
+VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK, WEEKS, WHEN,
+WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (135)
+**implemented** (114)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
 BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT, BIGINT_LITERAL, BRACKETED_COMMENT,
-CATALOG, CATALOGS, CLEAR, CODEGEN, COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT,
-COST, CURRENT_DATABASE, CURRENT_PATH, CURRENT_SCHEMA, CURRENT_USER, CURSOR, DATABASES,
-DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DECIMAL_VALUE, DECLARE, DEFAULT_PATH, DELAY, DFS,
+COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT, CURRENT_PATH, CURRENT_SCHEMA,
+CURRENT_USER, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DECIMAL_VALUE, DELAY, DFS,
 DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
-END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXCLUSIVE, EXECUTE, EXPLAIN, EXPONENT_VALUE,
-EXPORT, EXTERNAL, FETCH, FILEFORMAT, FLOAT_LITERAL, FLOW, FOREIGN, FORMATTED, FOUND, GENERATED,
-GRANT, HANDLER, HENT_END, HENT_START, IDENTIFIED, IDENTITY, IMMEDIATE, INCLUSIVE, INPATH,
-INPUTFORMAT, INTEGER_VALUE, ITERATE, LAZY, LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE,
-METRICS, MILLISECONDS, MODIFIES, MSCK, NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NORELY,
-OUTPUTFORMAT, OVERLAPS, OVERWRITE, PRINCIPALS, PROCEDURE, PROCEDURES, REAL, REFRESH, RELY,
-REPAIR, RESET, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMAS, SESSION_USER, SHORT, SIMPLE_COMMENT,
-SKEWED, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STATISTICS, STORED, STRATIFY, STREAM,
-STREAMING, STRING_LITERAL, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TIMEDIFF, TIMESTAMPADD,
-TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, TRUNCATE, UNARCHIVE,
-UNCACHE, UNLOCK, UNTIL, WATERMARK, WHILE
+END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXCLUSIVE, EXECUTE, EXPONENT_VALUE, EXPORT, EXTERNAL,
+FETCH, FILEFORMAT, FLOAT_LITERAL, FLOW, FOREIGN, FOUND, GENERATED, GRANT, HANDLER, HENT_END,
+HENT_START, IDENTIFIED, IDENTITY, IMMEDIATE, INCLUSIVE, INPATH, INPUTFORMAT, INTEGER_VALUE, ITERATE,
+LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, MSCK, NAMESPACES,
+NANOSECOND, NANOSECONDS, NORELY, OUTPUTFORMAT, OVERLAPS, PRINCIPALS, PROCEDURE, PROCEDURES, REAL,
+RELY, REPAIR, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMAS, SESSION_USER, SIMPLE_COMMENT, SKEWED,
+SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STORED, STRATIFY, STREAM, STREAMING, STRING_LITERAL,
+SYSTEM_TIME, SYSTEM_VERSION, TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH,
+TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WATERMARK, WHILE
 ```
 
 **partial** (2)
@@ -2834,7 +2866,7 @@ check passes.
 | DML parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
-| Other parity | 100%, zero false accepts and rejects | 77.69%, 0 false accepts, 112 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 78.29%, 0 false accepts, 109 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
@@ -4185,6 +4217,24 @@ files and 146 upstream sources. The parser matrix is 157 tested, 2 implemented,
 alternatives. The lexer is 362 tested and 117 implemented. No existing AST
 changed: a probe over the 16,802 statements the `7747435` parser accepted found
 0 AST differences and 0 removals; the 3 new successes are the labelled REFRESH
+statements. The statement SHA-256 did not change. The gate remains 13 FAIL
+check rows / 22 PASS of 35; the other-class parity and false-reject rows moved
+without closing.
+
+Increment 69 added `CACHE`, `UNCACHE`, and `CLEAR CACHE` with `cacheTable`,
+`uncacheTable`, and `clearCache`. All 3 CACHE/UNCACHE false rejects parse;
+other true accepts moved 373 -> 376 and false rejects 112 -> 109, so other
+parity is 78.29%. Overall true accepts moved 16,157 -> 16,160, false rejects
+115 -> 112, and overall parity 99.30% -> 99.32%. False accepts remain 0. The 3
+new corpus files cover the `CACHE TABLE`, `CACHE TABLE ... AS query`, and
+`UNCACHE TABLE` forms and bring the corpus to 687 files and 146 upstream
+sources. The parser matrix is 157 tested, 2 implemented, 21 partial, 104
+missing, and 1 out-of-scope; `statement` has 46 implemented alternatives. The
+lexer is 365 tested and 114 implemented; `CLEAR`, `UNCACHE`, and `LAZY` moved to
+tested. The committed lexer token lists were regenerated from the matrix, which
+also restored `CATALOG`/`CATALOGS` to the tested list. No existing AST changed:
+a probe over the 16,805 statements the `ad67947` parser accepted found 0 AST
+differences and 0 removals; the 3 new successes are the labelled CACHE/UNCACHE
 statements. The statement SHA-256 did not change. The gate remains 13 FAIL
 check rows / 22 PASS of 35; the other-class parity and false-reject rows moved
 without closing.

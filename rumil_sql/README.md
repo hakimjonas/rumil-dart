@@ -8,7 +8,7 @@ one query with SELECT bodies, set operations, pipe operators, and transform
 clauses; see `SPIKE.md` for the architecture measurements and `CONFORMANCE.md`
 for the pinned Spark 4.2.1 parser-outcome baseline.
 
-The parser accepts query statements, a DDL subset (`CREATE TABLE`, `CREATE VIEW`, `CREATE FUNCTION`, `CREATE SCHEMA`/`DATABASE`, `ALTER`, `DROP`), the `INSERT`, `DELETE`, `UPDATE`, and `MERGE` DML families, the `DESCRIBE`/`DESC` and `SHOW` metadata family, the `SET` family, the `DECLARE` variable family, the `USE` family, `EXPLAIN` over those statements, `TRUNCATE TABLE`, `RESET`, `REFRESH`, and `ANALYZE TABLE`; multi-insert and other DDL are not supported.
+The parser accepts query statements, a DDL subset (`CREATE TABLE`, `CREATE VIEW`, `CREATE FUNCTION`, `CREATE SCHEMA`/`DATABASE`, `ALTER`, `DROP`), the `INSERT`, `DELETE`, `UPDATE`, and `MERGE` DML families, the `DESCRIBE`/`DESC` and `SHOW` metadata family, the `SET` family, the `DECLARE` variable family, the `USE` family, `EXPLAIN` over those statements, `TRUNCATE TABLE`, `RESET`, `REFRESH`, `CACHE`/`UNCACHE`/`CLEAR CACHE`, and `ANALYZE TABLE`; multi-insert and other DDL are not supported.
 `CONFORMANCE.md` reports the per-class acceptance parity against Spark's own
 `sql-tests/results`, the false accepts and false rejects, and the grammar
 coverage matrix. The parity target is 100% of the labelled default-configuration
@@ -64,6 +64,7 @@ One statement per input, optional trailing `;`.
 | TRUNCATE | `TRUNCATE TABLE name [PARTITION (...)]`, where the name is a multipart or identifier-lite name. A missing `TABLE` or a missing name rejects |
 | RESET | `RESET [key]`, where the key matches Spark's `[A-Za-z0-9_.:]` configuration-key pattern. A bare `RESET` clears all configuration overrides; a key outside the pattern (`RESET bad-key`, `RESET a b`) rejects |
 | REFRESH | `REFRESH TABLE name`, `REFRESH FUNCTION name`, or `REFRESH (stringLit \| .*?)`, where the name is a multipart or identifier-lite name and the resource is the remainder of the statement, stored trimmed and as written. `REFRESH TABLE` or `REFRESH FUNCTION` with no name is a resource, and a bare `REFRESH` is an empty resource, matching the pinned `.*?` |
+| CACHE | `CACHE TABLE name [OPTIONS (key value, ...)] [(AS)? query]`; `UNCACHE TABLE [IF EXISTS] name`; `CLEAR CACHE`, where the name is a multipart or identifier-lite name. `CACHE LAZY TABLE` is outside this increment and rejects |
 | ANALYZE | `ANALYZE TABLE name [PARTITION (...)] COMPUTE STATISTICS [NOSCAN \| FOR COLUMNS col, ... \| FOR ALL COLUMNS]`, where the name is a multipart or identifier-lite name. `ANALYZE TABLES` stays out; a word other than `NOSCAN` after `STATISTICS` rejects |
 | COMMENT | `COMMENT ON (TABLE \| SCHEMA \| DATABASE \| NAMESPACE) name IS ('...' \| NULL)`, where the name is a multipart or identifier-lite name. `COMMENT ON VIEW` and `COMMENT ON COLUMN` are not in the pinned grammar and reject |
 | SET | `SET`; `SET -v`; `SET key[=value]` with Spark's `[A-Za-z0-9_.:]` key pattern and an opaque value; `SET VARIABLE \| VAR name = expression, ...`; `SET VARIABLE \| VAR (name, ...) = (query)`; `SET PATH = (DEFAULT_PATH \| SYSTEM_PATH \| PATH \| CURRENT_DATABASE \| CURRENT_SCHEMA \| catalog.schema), ...`; `SET TIME ZONE ('zone' \| LOCAL \| INTERVAL ...)` where the interval must be a whole-second offset within ±18 hours with no day or month component. `SET -d`, an empty variable target, a one-part path schema, and the out-of-range time-zone intervals reject |
@@ -107,7 +108,8 @@ the `DECLARE` cursor and handler forms;
 `SET CATALOG` and the `SET` forms outside the config, path,
 time-zone, and variable alternatives;
 `SHOW FUNCTIONS`, `SHOW PROCEDURES`, `SHOW CATALOGS`, `SHOW COLLATIONS`,
-and the other commands outside the metadata alternatives;
+`CACHE LAZY TABLE`, `LOAD DATA`, and the other commands outside the metadata
+alternatives;
 and Databricks commands. `GROUP BY ALL` is Databricks-only and is not in
 Spark 4.2.1; it is not implemented.
 

@@ -60,7 +60,7 @@ final class SqlDdlGrammar {
         ),
       ]),
     ),
-    optionalListPart(singlePart(_optionsClause)),
+    optionalListPart(singlePart(optionsClause)),
     optionalListPart(singlePart(partitionBy)),
     optionalListPart(singlePart(bucketSpec)),
     optionalPart(commentSpec),
@@ -235,7 +235,7 @@ final class SqlDdlGrammar {
       ]),
     ),
     singlePart(_tableProvider),
-    optionalListPart(singlePart(_optionsClause)),
+    optionalListPart(singlePart(optionsClause)),
   ]);
 
   /// One view clause. The grammar allows these in any order before `AS`.
@@ -828,6 +828,8 @@ final class SqlDdlGrammar {
   ]);
 
   /// `OPTIONS (key value, ...)`.
+  SqlGreenParser get optionsClause => _optionsClause;
+
   late final SqlGreenParser _optionsClause = sqlNode(SqlSyn.optionsClause, [
     singlePart(_keyword('options')),
     singlePart(grammar.propertyListParser),

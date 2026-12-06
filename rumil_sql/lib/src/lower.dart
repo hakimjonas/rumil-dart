@@ -173,6 +173,12 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (reset != null) return _lowerReset(reset);
   final refresh = firstOfKind(childrenOf(document), SqlSyn.refresh);
   if (refresh != null) return _lowerRefresh(refresh, dialect);
+  final cache = firstOfKind(childrenOf(document), SqlSyn.cacheTable);
+  if (cache != null) return _lowerCache(cache, dialect);
+  final uncache = firstOfKind(childrenOf(document), SqlSyn.uncacheTable);
+  if (uncache != null) return _lowerUncache(uncache, dialect);
+  final clearCache = firstOfKind(childrenOf(document), SqlSyn.clearCache);
+  if (clearCache != null) return _lowerClearCache(clearCache);
   final analyze = firstOfKind(childrenOf(document), SqlSyn.analyze);
   if (analyze != null) return _lowerAnalyze(analyze, dialect);
   final comment = firstOfKind(childrenOf(document), SqlSyn.comment);
@@ -237,6 +243,12 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerReset(node);
     case SqlSyn.refresh:
       return _lowerRefresh(node, dialect);
+    case SqlSyn.cacheTable:
+      return _lowerCache(node, dialect);
+    case SqlSyn.uncacheTable:
+      return _lowerUncache(node, dialect);
+    case SqlSyn.clearCache:
+      return _lowerClearCache(node);
     case SqlSyn.analyze:
       return _lowerAnalyze(node, dialect);
     case SqlSyn.comment:
@@ -323,6 +335,34 @@ SqlRefresh? _lowerRefresh(SqlGreen node, SqlDialect dialect) {
   if (raw == null) return null;
   return SqlRefresh(SqlRefreshKind.resource, resource: raw.trim());
 }
+
+SqlCache? _lowerCache(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final optionsNode = firstOfKind(children, SqlSyn.optionsClause);
+  final listNode =
+      optionsNode == null
+          ? null
+          : firstOfKind(childrenOf(optionsNode), SqlSyn.propertyList);
+  final options =
+      listNode == null
+          ? const <SqlSerdeProperty>[]
+          : _lowerProperties(listNode);
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+  if (queryNode != null && query == null) return null;
+  return SqlCache(name, options: options, query: query);
+}
+
+SqlUncache? _lowerUncache(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  return SqlUncache(name, ifExists: hasKeyword(children, 'if'));
+}
+
+SqlClearCache? _lowerClearCache(SqlGreen _) => const SqlClearCache();
 
 SqlAnalyze? _lowerAnalyze(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);

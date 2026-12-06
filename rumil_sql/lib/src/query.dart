@@ -32,6 +32,7 @@ import 'package:rumil/rumil.dart';
 
 import 'ast.dart';
 import 'analyze.dart';
+import 'cache.dart';
 import 'comment.dart';
 import 'ddl.dart';
 import 'declare.dart';
@@ -102,6 +103,9 @@ final class SqlGrammar {
   /// The `REFRESH` subset.
   late final SqlRefreshGrammar refresh = SqlRefreshGrammar(this);
 
+  /// The `CACHE`/`UNCACHE`/`CLEAR CACHE` subset.
+  late final SqlCacheGrammar cache = SqlCacheGrammar(this);
+
   /// One statement, without the document terminator.
   ///
   /// The `EXPLAIN` alternative wraps this same parser, so a nested `EXPLAIN`
@@ -119,6 +123,7 @@ final class SqlGrammar {
       analyze.statement |
       comment.statement |
       refresh.statement |
+      cache.statement |
       defer<ParseError, SqlGreen>(() => explain.statement);
 
   /// One statement and the trailing input, if any.
