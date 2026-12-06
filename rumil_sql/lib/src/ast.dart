@@ -3641,6 +3641,18 @@ final class SqlTruncate extends SqlMetadata {
       '${partition == null ? '' : ', partition: $partition'})';
 }
 
+/// A `RESET` statement.
+final class SqlReset extends SqlMetadata {
+  /// The configuration key as written, or null for a bare `RESET`.
+  final String? key;
+
+  /// Creates a `RESET` statement.
+  const SqlReset({this.key});
+
+  @override
+  String toString() => 'SqlReset(${key ?? 'all'})';
+}
+
 /// The written command of a [SqlDescribe].
 enum SqlDescribeCommand {
   /// `DESCRIBE`.

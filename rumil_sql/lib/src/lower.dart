@@ -151,6 +151,8 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (explain != null) return _lowerExplain(explain, dialect);
   final truncate = firstOfKind(childrenOf(document), SqlSyn.truncate);
   if (truncate != null) return _lowerTruncate(truncate, dialect);
+  final reset = firstOfKind(childrenOf(document), SqlSyn.reset);
+  if (reset != null) return _lowerReset(reset);
   return null;
 }
 
@@ -197,6 +199,8 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerExplain(node, dialect);
     case SqlSyn.truncate:
       return _lowerTruncate(node, dialect);
+    case SqlSyn.reset:
+      return _lowerReset(node);
     default:
       return null;
   }
@@ -251,6 +255,14 @@ SqlTruncate? _lowerTruncate(SqlGreen node, SqlDialect dialect) {
           : _lowerPartitionSpec(partitionNode, dialect);
   if (partitionNode != null && partition == null) return null;
   return SqlTruncate(name, partition: partition);
+}
+
+SqlReset? _lowerReset(SqlGreen node) {
+  final body = firstOfKind(childrenOf(node), SqlSyn.resetBody);
+  if (body == null) return null;
+  final raw = firstTextOfKind(childrenOf(body), SqlTok.raw) ?? '';
+  final text = raw.trim().replaceAll(RegExp(r';+$'), '');
+  return SqlReset(key: text.isEmpty ? null : text);
 }
 
 SqlDeclare? _lowerDeclare(SqlGreen node, SqlDialect dialect) {

@@ -247,6 +247,12 @@ enum SqlSyn {
   /// A `TRUNCATE TABLE` statement.
   truncate,
 
+  /// A `RESET` statement.
+  reset,
+
+  /// The raw key after the `RESET` keyword.
+  resetBody,
+
   /// A `SET` statement.
   setStatement,
 

@@ -257,6 +257,17 @@ final class SqlSetGrammar {
     return 'unexpected SET configuration';
   }
 
+  /// Validates the raw body of a `RESET` statement.
+  ///
+  /// Spark's `visitResetConfiguration` accepts a bare `RESET` or one
+  /// configuration key, and rejects anything else.
+  static Reason validateResetConfiguration(String raw) {
+    final text = raw.trim().replaceAll(RegExp(r';+$'), '');
+    if (text.isEmpty) return null;
+    if (_configKey.hasMatch(text)) return null;
+    return 'unexpected RESET configuration';
+  }
+
   Parser<ParseError, SqlGreen> _rejected(String reason) =>
       failure<ParseError, SqlGreen>(
         CustomError(reason, Location.zero),

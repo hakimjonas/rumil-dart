@@ -126,7 +126,7 @@ const Map<String, int> _implementedAlternatives = {
   'singleFunctionIdentifier': 1,
   'singleDataType': 1,
   'namespace': 3,
-  'setResetStatement': 6,
+  'setResetStatement': 7,
   'pathElement': 6,
   'timezone': 2,
   'assignmentList': 1,

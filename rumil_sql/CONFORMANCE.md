@@ -132,8 +132,8 @@ false reject is the reverse.
 | dml | 869 | 869 | 0 | 866 | 0 | 0 | 3 | 99.65% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 161 | 7 | 0 | 5 | 97.11% |
-| other | 502 | 485 | 17 | 349 | 17 | 0 | 136 | 72.91% |
-| total | 16540 | 16272 | 268 | 16125 | 268 | 0 | 147 | 99.11% |
+| other | 502 | 485 | 17 | 359 | 17 | 0 | 126 | 74.90% |
+| total | 16540 | 16272 | 268 | 16135 | 268 | 0 | 137 | 99.17% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
@@ -143,16 +143,16 @@ rejects, a parity of 100.00%. The DML class accepts 866 of its 869 labelled
 statements, a parity of 99.65%; the 3 rejects are `DELETE`, `UPDATE`, and
 `MERGE`. The describe class accepts 161 of its 166 labelled accepts, a parity
 of 97.11%; the 5 rejects are the three `DESCRIBE SCHEMA` forms, `SHOW CURRENT
-SCHEMA`, and `SHOW PARTITIONS`. The other class accepts 349 of its 485 labelled
+SCHEMA`, and `SHOW PARTITIONS`. The other class accepts 359 of its 485 labelled
 accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE` statements, all
-46 `USE` statements, all 30 `EXPLAIN` statements, and all 16 `TRUNCATE`
-statements parse, and 136 other-class statements remain outside the parser's
-scope. The set class accepts all 273 labelled accepts and keeps all 8 Spark
-rejects, a parity of 100.00%. The overall parity is 99.11%; the parser still
-does not attempt most of the remaining non-query statements. The labelled
-corpus is 16,540 after excluding the two config-region pipe statements, the
-five `bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
-statements.
+46 `USE` statements, all 30 `EXPLAIN` statements, all 16 `TRUNCATE` statements,
+and all 10 `RESET` statements parse, and 126 other-class statements remain
+outside the parser's scope. The set class accepts all 273 labelled accepts and
+keeps all 8 Spark rejects, a parity of 100.00%. The overall parity is 99.17%;
+the parser still does not attempt most of the remaining non-query statements.
+The labelled corpus is 16,540 after excluding the two config-region pipe
+statements, the five `bangEqualsNot` statements, and the four
+`viewSchemaBindingMode=false` statements.
 
 The class fix moves `TABLE`, `VALUES`, and parenthesized query statements from
 `other` to `select`. It moves 241 statements, not only the 20 true accepts: 20
@@ -2037,15 +2037,35 @@ and false rejects 152 -> 136; overall true accepts move 16,109 -> 16,125 and
 false rejects 163 -> 147; overall parity moves 99.01% -> 99.11%. False accepts
 remain 0.
 
+## RESET statements
+
+Increment 63 added `RESET`:
+
+```text
+RESET [key]
+```
+
+The key uses the same `[A-Za-z0-9_.:]` pattern as the `SET` configuration key,
+and a bare `RESET` clears all overrides. The body after `RESET` is consumed as
+one raw span, matching the pinned `RESET .*?` alternative. `SqlReset` carries
+the key, or null for a bare `RESET`, on `SqlParsed.metadata`; `ast`, `ddl`, and
+`dml` stay null.
+
+All 10 RESET false rejects parse, each a dotted key. There are no
+Spark-rejected RESET statements in the labelled corpus. Other true accepts move
+349 -> 359 and false rejects 136 -> 126; overall true accepts move 16,125 ->
+16,135 and false rejects 147 -> 137; overall parity moves 99.11% -> 99.17%.
+False accepts remain 0.
+
 ## False rejects
 
-The parser rejects 147 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 3 DML, 0 SET, 5 DESCRIBE, and 136 other. Most of other is not
+The parser rejects 137 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 3 DML, 0 SET, 5 DESCRIBE, and 126 other. Most of other is not
 implemented; DML is implemented for the single-insert family and rejects
 `DELETE`, `UPDATE`, and `MERGE`; DDL, SET, the DECLARE variable family, USE,
-EXPLAIN, and TRUNCATE are complete; the metadata family leaves the 5 namespace
-and partition-listing forms listed above. The SELECT causes are the distance to
-the query-class gate:
+EXPLAIN, TRUNCATE, and RESET are complete; the metadata family leaves the 5
+namespace and partition-listing forms listed above. The SELECT causes are the
+distance to the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
@@ -2197,11 +2217,12 @@ implemented alternatives by adding the `dmlStatementNoWith` alternative,
 27 implemented alternatives and `variableDefaultExpression` (1 of 1) to tested;
 increment 60 moved `statement` to 29 implemented alternatives and `namespace`
 (3 of 3) from partial to tested; increment 61 moved `statement` to 30
-implemented alternatives; increment 62 moved `statement` to 31.
+implemented alternatives; increment 62 moved `statement` to 31; increment 63
+moved `setResetStatement` to 7 of 13 partial.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
-`SHOW` keyword rules were already tested; increments 58 through 62 moved
+`SHOW` keyword rules were already tested; increments 58 through 63 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
-`DECLARE`, `CODEGEN`, `COST`, `EXPLAIN`, and `TRUNCATE` to tested.
+`DECLARE`, `CODEGEN`, `COST`, `EXPLAIN`, `TRUNCATE`, and `RESET` to tested.
 `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
@@ -2259,7 +2280,7 @@ instead of tested.
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
 | `streamRelationPrimary` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
-| `setResetStatement` | 13 | 6 | partial | other |
+| `setResetStatement` | 13 | 7 | partial | other |
 | `pathElement` | 6 | 6 | tested | other |
 | `executeImmediate` | 1 | 0 | missing | other |
 | `executeImmediateUsing` | 2 | 0 | missing | other |
@@ -2660,7 +2681,7 @@ check passes.
 | DML parity | 100%, zero false accepts and rejects | 99.65%, 0 false accepts, 3 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 97.11%, 0 false accepts, 5 false rejects | FAIL |
-| Other parity | 100%, zero false accepts and rejects | 72.91%, 0 false accepts, 136 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 74.90%, 0 false accepts, 126 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
@@ -3921,6 +3942,20 @@ DECLARE, USE, or EXPLAIN AST changed: a probe over the 16,731 statements the
 `15cb7f0` parser accepted found 0 AST differences and 0 removals; the 16 new
 successes are the labelled TRUNCATE statements. The statement SHA-256 did not
 change. The gate remains 17 FAIL check rows / 18 PASS.
+
+Increment 63 added `RESET`. All 10 RESET false rejects parse and there are no
+Spark-rejected RESET statements in the labelled corpus. Other true accepts
+moved 349 -> 359, false rejects 136 -> 126; overall true accepts 16,125 ->
+16,135, false rejects 147 -> 137, and overall parity 99.11% -> 99.17%. False
+accepts remain 0. The 3 new corpus files cover the dotted and lower-case forms
+and bring the corpus to 667 files and 146 upstream sources. The parser matrix
+is 152 tested, 2 implemented, 21 partial, 109 missing, and 1 out-of-scope;
+`setResetStatement` is 7 of 13 partial. The lexer is 359 tested and 120
+implemented. No query, DDL, DML, SET, metadata, DECLARE, USE, EXPLAIN, or
+TRUNCATE AST changed: a probe over the 16,747 statements the `583b02f` parser
+accepted found 0 AST differences and 0 removals; the 10 new successes are the
+labelled RESET statements. The statement SHA-256 did not change. The gate
+remains 17 FAIL check rows / 18 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

@@ -115,7 +115,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/show-views.sql` | `show-views.sql` |
 | `core/src/test/resources/sql-tests/inputs/show_columns.sql` | `show-columns.sql`, `use-lowercase.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-compatibility-functions.sql` | `lowercase-suffix-ifnull.sql`, `lowercase-suffix-nullif.sql`, `lowercase-suffix-nvl.sql`, `lowercase-suffix-nvl2.sql` |
-| `core/src/test/resources/sql-tests/inputs/sql-path.sql` | `function-dotted-name.sql`, `set-path.sql`, `use-dotted.sql` |
+| `core/src/test/resources/sql-tests/inputs/sql-path.sql` | `function-dotted-name.sql`, `reset-config-key.sql`, `set-path.sql`, `use-dotted.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-session-variables.sql` | `declare-complex-type.sql`, `declare-default.sql`, `declare-dotted-name.sql`, `declare-name-list-default.sql`, `declare-name-list.sql`, `declare-or-replace-variable.sql`, `declare-var.sql`, `declare-variable.sql`, `drop-var.sql`, `set-var.sql`, `set-variable-multi.sql`, `set-variable-row.sql`, `set-variable.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-udf-name-precedence.sql` | `drop-variable.sql`, `function-temporary.sql` |
 | `core/src/test/resources/sql-tests/inputs/sql-udf.sql` | `drop-function-if-exists.sql`, `function-contains-sql.sql`, `function-default.sql`, `function-reads-sql-data.sql`, `function-scalar.sql`, `function-table-inferred.sql`, `lateral-view-udf-generator.sql` |
@@ -126,13 +126,13 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-cte.sql` | `cte-exists-join.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/exists-subquery/exists-in-join-condition.sql` | `subquery-exists-join.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-count-bug.sql` | `subquery-in-expression.sql` |
-| `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-null-semantics.sql` | `subquery-in-select.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-null-semantics.sql` | `reset-lowercase.sql`, `subquery-in-select.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/in-subquery/in-nullability.sql` | `subquery-in.sql`, `subquery-not-in.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/resolution-edge-cases.sql` | `subquery-resolution.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/scalar-subquery/scalar-subquery-count-bug.sql` | `subquery-scalar-select.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/scalar-subquery/scalar-subquery-group-by.sql` | `subquery-scalar-group-by.sql` |
 | `core/src/test/resources/sql-tests/inputs/subquery/subquery-in-from.sql` | `from-subquery-alias-as.sql`, `from-subquery-alias.sql`, `from-subquery-no-alias.sql` |
-| `core/src/test/resources/sql-tests/inputs/subquery/subquery-nested-data.sql` | `subscript-subquery.sql` |
+| `core/src/test/resources/sql-tests/inputs/subquery/subquery-nested-data.sql` | `reset-optimizer-key.sql`, `subscript-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/table-aliases.sql` | `table-alias-columns.sql`, `table-alias-star.sql`, `table-alias-subquery-columns.sql`, `table-alias-subquery.sql` |
 | `core/src/test/resources/sql-tests/inputs/table-valued-functions.sql` | `table-function-alias.sql`, `table-function.sql` |
 | `core/src/test/resources/sql-tests/inputs/time.sql` | `cast-time-precision.sql`, `cast-time-without-tz.sql`, `typed-time.sql` |
@@ -165,7 +165,7 @@ recursively.
 | `core/src/test/resources/sql-tests/inputs/window-with-aggregates.sql` | `window-ratio.sql` |
 | `core/src/test/resources/sql-tests/inputs/window.sql` | `window-ignore-nulls-lead-lag.sql`, `window-ignore-nulls-range-2.sql`, `window-ignore-nulls-range-current.sql`, `window-ignore-nulls-range-unbounded-both.sql`, `window-ignore-nulls-range-unbounded.sql`, `window-ignore-nulls-rows-1-following.sql`, `window-ignore-nulls-rows-2.sql`, `window-ignore-nulls-rows-unbounded-both.sql`, `window-ignore-nulls-rows-unbounded.sql`, `window-range-between.sql`, `window-rows-single.sql` |
 
-664 files, 146 upstream sources.
+667 files, 146 upstream sources.
 
 ## Exclusions
 
