@@ -41,6 +41,7 @@ import 'lower.dart';
 import 'metadata.dart';
 import 'set.dart';
 import 'tokens.dart';
+import 'truncate.dart';
 import 'use.dart';
 import 'validation.dart';
 
@@ -82,6 +83,9 @@ final class SqlGrammar {
   /// The `EXPLAIN` subset.
   late final SqlExplainGrammar explain = SqlExplainGrammar(this);
 
+  /// The `TRUNCATE TABLE` subset.
+  late final SqlTruncateGrammar truncate = SqlTruncateGrammar(this);
+
   /// One statement, without the document terminator.
   ///
   /// The `EXPLAIN` alternative wraps this same parser, so a nested `EXPLAIN`
@@ -94,6 +98,7 @@ final class SqlGrammar {
       set.statement |
       declare.statement |
       use.statement |
+      truncate.statement |
       defer<ParseError, SqlGreen>(() => explain.statement);
 
   /// One statement and the trailing input, if any.

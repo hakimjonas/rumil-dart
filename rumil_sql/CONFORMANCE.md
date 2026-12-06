@@ -132,8 +132,8 @@ false reject is the reverse.
 | dml | 869 | 869 | 0 | 866 | 0 | 0 | 3 | 99.65% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 161 | 7 | 0 | 5 | 97.11% |
-| other | 502 | 485 | 17 | 333 | 17 | 0 | 152 | 69.72% |
-| total | 16540 | 16272 | 268 | 16109 | 268 | 0 | 163 | 99.01% |
+| other | 502 | 485 | 17 | 349 | 17 | 0 | 136 | 72.91% |
+| total | 16540 | 16272 | 268 | 16125 | 268 | 0 | 147 | 99.11% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
@@ -143,15 +143,16 @@ rejects, a parity of 100.00%. The DML class accepts 866 of its 869 labelled
 statements, a parity of 99.65%; the 3 rejects are `DELETE`, `UPDATE`, and
 `MERGE`. The describe class accepts 161 of its 166 labelled accepts, a parity
 of 97.11%; the 5 rejects are the three `DESCRIBE SCHEMA` forms, `SHOW CURRENT
-SCHEMA`, and `SHOW PARTITIONS`. The other class accepts 333 of its 485 labelled
+SCHEMA`, and `SHOW PARTITIONS`. The other class accepts 349 of its 485 labelled
 accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE` statements, all
-46 `USE` statements, and all 30 `EXPLAIN` statements parse, and 152 other-class
-statements remain outside the parser's scope. The set class accepts all 273
-labelled accepts and keeps all 8 Spark rejects, a parity of 100.00%. The
-overall parity is 99.01%; the parser still does not attempt most of the
-remaining non-query statements. The labelled corpus is 16,540 after excluding
-the two config-region pipe statements, the five `bangEqualsNot` statements, and
-the four `viewSchemaBindingMode=false` statements.
+46 `USE` statements, all 30 `EXPLAIN` statements, and all 16 `TRUNCATE`
+statements parse, and 136 other-class statements remain outside the parser's
+scope. The set class accepts all 273 labelled accepts and keeps all 8 Spark
+rejects, a parity of 100.00%. The overall parity is 99.11%; the parser still
+does not attempt most of the remaining non-query statements. The labelled
+corpus is 16,540 after excluding the two config-region pipe statements, the
+five `bangEqualsNot` statements, and the four `viewSchemaBindingMode=false`
+statements.
 
 The class fix moves `TABLE`, `VALUES`, and parenthesized query statements from
 `other` to `select`. It moves 241 statements, not only the 20 true accepts: 20
@@ -2012,15 +2013,39 @@ move 303 -> 333 and false rejects 182 -> 152; overall true accepts move
 16,079 -> 16,109 and false rejects 193 -> 163; overall parity moves 98.83% ->
 99.01%. False accepts remain 0.
 
+## TRUNCATE statements
+
+Increment 62 added `TRUNCATE TABLE`:
+
+```text
+TRUNCATE TABLE name [PARTITION (...)]
+```
+
+The name reuses the DDL identifier-lite or multipart name rule and the
+partition spec reuses the DDL rule. `TABLE` and the name are required. The
+pinned grammar has no `TRUNCATE` form without `TABLE`.
+
+`SqlTruncate` carries the name and the optional partition spec. It is a
+`SqlMetadata` subclass on `SqlParsed.metadata`; `ast`, `ddl`, and `dml` stay
+null.
+
+All 16 TRUNCATE false rejects parse: 15 plain `TRUNCATE TABLE name` and 1
+`TRUNCATE TABLE IDENTIFIER('ta' || 'b')`; none has a partition spec in the
+pinned corpus (the partition form is unit-tested). There are no Spark-rejected
+TRUNCATE statements in the labelled corpus. Other true accepts move 333 -> 349
+and false rejects 152 -> 136; overall true accepts move 16,109 -> 16,125 and
+false rejects 163 -> 147; overall parity moves 99.01% -> 99.11%. False accepts
+remain 0.
+
 ## False rejects
 
-The parser rejects 163 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 3 DML, 0 SET, 5 DESCRIBE, and 152 other. Most of other is not
+The parser rejects 147 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 3 DML, 0 SET, 5 DESCRIBE, and 136 other. Most of other is not
 implemented; DML is implemented for the single-insert family and rejects
-`DELETE`, `UPDATE`, and `MERGE`; DDL, SET, the DECLARE variable family, USE, and
-EXPLAIN are complete; the metadata family leaves the 5 namespace and
-partition-listing forms listed above. The SELECT causes are the distance to the
-query-class gate:
+`DELETE`, `UPDATE`, and `MERGE`; DDL, SET, the DECLARE variable family, USE,
+EXPLAIN, and TRUNCATE are complete; the metadata family leaves the 5 namespace
+and partition-listing forms listed above. The SELECT causes are the distance to
+the query-class gate:
 
 | Cause | Statements | Sample |
 |---|---:|---|
@@ -2172,11 +2197,11 @@ implemented alternatives by adding the `dmlStatementNoWith` alternative,
 27 implemented alternatives and `variableDefaultExpression` (1 of 1) to tested;
 increment 60 moved `statement` to 29 implemented alternatives and `namespace`
 (3 of 3) from partial to tested; increment 61 moved `statement` to 30
-implemented alternatives.
+implemented alternatives; increment 62 moved `statement` to 31.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
-`SHOW` keyword rules were already tested; increments 58 through 61 moved
+`SHOW` keyword rules were already tested; increments 58 through 62 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
-`DECLARE`, `CODEGEN`, `COST`, and `EXPLAIN` to tested.
+`DECLARE`, `CODEGEN`, `COST`, `EXPLAIN`, and `TRUNCATE` to tested.
 `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
@@ -2229,7 +2254,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 30 | partial | other |
+| `statement` | 92 | 31 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2635,7 +2660,7 @@ check passes.
 | DML parity | 100%, zero false accepts and rejects | 99.65%, 0 false accepts, 3 false rejects | FAIL |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 97.11%, 0 false accepts, 5 false rejects | FAIL |
-| Other parity | 100%, zero false accepts and rejects | 69.72%, 0 false accepts, 152 false rejects | FAIL |
+| Other parity | 100%, zero false accepts and rejects | 72.91%, 0 false accepts, 136 false rejects | FAIL |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
@@ -3882,6 +3907,20 @@ query, DDL, DML, SET, metadata, DECLARE, or USE AST changed: a probe over the
 16,701 statements the `a37f9e7` parser accepted found 0 AST differences and 0
 removals; the 30 new successes are the labelled EXPLAIN statements. The
 statement SHA-256 did not change. The gate remains 17 FAIL check rows / 18 PASS.
+
+Increment 62 added `TRUNCATE TABLE`. All 16 TRUNCATE false rejects parse and
+there are no Spark-rejected TRUNCATE statements in the labelled corpus. Other
+true accepts moved 333 -> 349, false rejects 152 -> 136; overall true accepts
+16,109 -> 16,125, false rejects 163 -> 147, and overall parity 99.01% ->
+99.11%. False accepts remain 0. The 2 new corpus files cover the plain and
+identifier-lite forms and bring the corpus to 664 files and 146 upstream
+sources. The parser matrix is 152 tested, 2 implemented, 21 partial, 109
+missing, and 1 out-of-scope; `statement` has 31 implemented alternatives. The
+lexer is 358 tested and 121 implemented. No query, DDL, DML, SET, metadata,
+DECLARE, USE, or EXPLAIN AST changed: a probe over the 16,731 statements the
+`15cb7f0` parser accepted found 0 AST differences and 0 removals; the 16 new
+successes are the labelled TRUNCATE statements. The statement SHA-256 did not
+change. The gate remains 17 FAIL check rows / 18 PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

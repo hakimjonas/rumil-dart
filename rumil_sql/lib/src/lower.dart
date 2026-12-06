@@ -149,6 +149,8 @@ SqlMetadata? lowerMetadataDocument(SqlGreen document, SqlDialect dialect) {
   if (use != null) return _lowerUse(use, dialect);
   final explain = firstOfKind(childrenOf(document), SqlSyn.explain);
   if (explain != null) return _lowerExplain(explain, dialect);
+  final truncate = firstOfKind(childrenOf(document), SqlSyn.truncate);
+  if (truncate != null) return _lowerTruncate(truncate, dialect);
   return null;
 }
 
@@ -193,6 +195,8 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerUse(node, dialect);
     case SqlSyn.explain:
       return _lowerExplain(node, dialect);
+    case SqlSyn.truncate:
+      return _lowerTruncate(node, dialect);
     default:
       return null;
   }
@@ -234,6 +238,19 @@ SqlUse? _lowerUse(SqlGreen node, SqlDialect dialect) {
           ? SqlUseKind.namespace
           : SqlUseKind.none;
   return SqlUse(kind, name);
+}
+
+SqlTruncate? _lowerTruncate(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final name = _lowerAlterObjectName(children, dialect);
+  if (name == null) return null;
+  final partitionNode = firstOfKind(children, SqlSyn.partitionSpec);
+  final partition =
+      partitionNode == null
+          ? null
+          : _lowerPartitionSpec(partitionNode, dialect);
+  if (partitionNode != null && partition == null) return null;
+  return SqlTruncate(name, partition: partition);
 }
 
 SqlDeclare? _lowerDeclare(SqlGreen node, SqlDialect dialect) {

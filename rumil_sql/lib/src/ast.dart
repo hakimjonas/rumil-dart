@@ -3624,6 +3624,23 @@ final class SqlExplain extends SqlMetadata {
   String toString() => 'SqlExplain(${mode.name}, $statement)';
 }
 
+/// A `TRUNCATE TABLE` statement.
+final class SqlTruncate extends SqlMetadata {
+  /// The table name as written.
+  final SqlName name;
+
+  /// The `PARTITION (...)` specification, or null.
+  final SqlPartitionSpec? partition;
+
+  /// Creates a `TRUNCATE TABLE` statement.
+  const SqlTruncate(this.name, {this.partition});
+
+  @override
+  String toString() =>
+      'SqlTruncate(${name.joined}'
+      '${partition == null ? '' : ', partition: $partition'})';
+}
+
 /// The written command of a [SqlDescribe].
 enum SqlDescribeCommand {
   /// `DESCRIBE`.

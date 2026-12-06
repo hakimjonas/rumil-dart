@@ -244,6 +244,9 @@ enum SqlSyn {
   /// An `EXPLAIN` statement.
   explain,
 
+  /// A `TRUNCATE TABLE` statement.
+  truncate,
+
   /// A `SET` statement.
   setStatement,
 
