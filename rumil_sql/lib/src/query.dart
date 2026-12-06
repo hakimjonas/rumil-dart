@@ -1398,14 +1398,21 @@ final class SqlGrammar {
   /// `AS` disambiguates, so it accepts any strict identifier, including
   /// nonReserved words such as `partition`. An implicit alias also stops at
   /// the clause words in [aliasStopWords].
-  late final SqlGreenParser tableAliasParser =
+  late final SqlGreenParser tableAliasParser = tableAliasStoppingAt(const {});
+
+  /// The table alias rule, with [extraStopWords] also ending an implicit
+  /// alias.
+  ///
+  /// The `UPDATE` target uses this to stop at `SET`, which is a nonReserved
+  /// word and would otherwise be read as the alias.
+  SqlGreenParser tableAliasStoppingAt(Set<String> extraStopWords) =>
       sqlNode(SqlSyn.tableAlias, [
         singlePart(_keyword('as')),
         singlePart(_tableAliasName),
         optionalPart(columnList),
       ]) |
       sqlNode(SqlSyn.tableAlias, [
-        singlePart(_implicitTableAliasName),
+        singlePart(_implicitTableAliasName(extraStopWords)),
         optionalPart(columnList),
       ]);
 
@@ -1432,16 +1439,18 @@ final class SqlGrammar {
   /// `SELECT` is not an implicit table alias because it starts a
   /// `FROM`-statement body; an explicit `AS select` still parses. `PIVOT` and
   /// `UNPIVOT` stay legal aliases (`FROM t pivot`) unless the clause body
-  /// follows, which starts the clause.
-  late final SqlGreenParser _implicitTableAliasName = strictIdentifierToken()
-      .flatMap((green) {
+  /// follows, which starts the clause. [extraStopWords] joins
+  /// [aliasStopWords] for a caller that owns its own clause word.
+  SqlGreenParser _implicitTableAliasName(Set<String> extraStopWords) =>
+      strictIdentifierToken().flatMap((green) {
         final text = significantText(green)?.toLowerCase();
         if (text == null ||
             (!text.startsWith('`') &&
                 (text == 'select' ||
                     text == 'map' ||
                     text == 'reduce' ||
-                    aliasStopWords.contains(text)))) {
+                    aliasStopWords.contains(text) ||
+                    extraStopWords.contains(text)))) {
           return failure<ParseError, SqlGreen>(
             CustomError('table alias', Location.zero),
           );

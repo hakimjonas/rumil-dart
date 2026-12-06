@@ -1,4 +1,4 @@
-/// DML grammar for the `INSERT` family.
+/// DML grammar for the `INSERT`, `DELETE`, `UPDATE`, and `MERGE` families.
 library;
 
 import 'package:rumil/rumil.dart';
@@ -8,7 +8,7 @@ import 'lexer.dart';
 import 'query.dart';
 import 'tokens.dart';
 
-/// The single-insert DML subset.
+/// The DML subset: the single insert plus `DELETE`, `UPDATE`, and `MERGE`.
 final class SqlDmlGrammar {
   /// Builds the DML grammar on [grammar]'s name, partition, and query parsers.
   SqlDmlGrammar(this.grammar);
@@ -19,9 +19,12 @@ final class SqlDmlGrammar {
   /// The expression grammar shared with [grammar].
   SqlExpressions get expressions => grammar.expressions;
 
+  /// One DML statement.
+  late final SqlGreenParser statement = _insert | _delete | _update | _merge;
+
   /// `[WITH ctes] INSERT INTO|OVERWRITE [TABLE] name [PARTITION (...)]`
   /// `[IF NOT EXISTS] [(BY NAME) | (column, ...)] (VALUES ... | query)`.
-  late final SqlGreenParser statement = sqlNode(SqlSyn.dml, [
+  late final SqlGreenParser _insert = sqlNode(SqlSyn.dml, [
     optionalPart(grammar.ctes),
     singlePart(_keyword('insert')),
     singlePart(_keyword('overwrite') | _keyword('into')),
@@ -32,6 +35,138 @@ final class SqlDmlGrammar {
     optionalPart(byName | grammar.columnList),
     singlePart(grammar.query),
   ]);
+
+  /// `DELETE FROM name [WHERE expression]`.
+  ///
+  /// The pinned `tableAlias` after the target is optional; `WHERE` ends an
+  /// implicit alias, so `DELETE FROM t WHERE ...` reads no alias.
+  late final SqlGreenParser _delete = sqlNode(SqlSyn.deleteFromTable, [
+    singlePart(_keyword('delete')),
+    singlePart(_keyword('from')),
+    singlePart(grammar.ddl.objectName),
+    optionalPart(grammar.tableAliasParser),
+    optionalPart(grammar.whereClause),
+  ]);
+
+  /// `UPDATE name [alias] SET col = expression, ... [WHERE expression]`.
+  ///
+  /// `SET` is a `nonReserved` word, so the shared implicit-alias rule would
+  /// read it as the alias; the update target uses [SqlGrammar.tableAliasStoppingAt]
+  /// with `SET` excluded.
+  late final SqlGreenParser _update = sqlNode(SqlSyn.updateTable, [
+    singlePart(_keyword('update')),
+    singlePart(grammar.ddl.objectName),
+    optionalPart(grammar.tableAliasStoppingAt(const {'set'})),
+    singlePart(_keyword('set')),
+    singlePart(_assignmentList),
+    optionalPart(grammar.whereClause),
+  ]);
+
+  /// `SET` has no part of its own: the pinned `setClause` is `SET
+  /// assignmentList`, and the keyword is written directly on [_update].
+  late final SqlGreenParser _assignmentList = sqlNode(SqlSyn.assignmentList, [
+    singlePart(_assignment),
+    manyParts(pairParts(symbolToken(','), _assignment)),
+  ]);
+
+  late final SqlGreenParser _assignment = sqlNode(SqlSyn.assignment, [
+    singlePart(grammar.ddl.objectName),
+    singlePart(symbolToken('=')),
+    singlePart(expressions.expression),
+  ]);
+
+  /// `MERGE INTO target [AS alias] USING source [AS alias] ON condition
+  /// WHEN ...`.
+  late final SqlGreenParser _merge = sqlNode(SqlSyn.mergeIntoTable, [
+    singlePart(_keyword('merge')),
+    singlePart(_keyword('into')),
+    singlePart(grammar.ddl.objectName),
+    optionalPart(grammar.tableAliasParser),
+    singlePart(_keyword('using')),
+    singlePart(_mergeSource),
+    optionalPart(grammar.tableAliasParser),
+    singlePart(_mergeOn),
+    manyParts(singlePart(_mergeMatchedClause)),
+    manyParts(singlePart(_mergeNotMatchedClause)),
+  ]);
+
+  /// A source name or a parenthesized query.
+  late final SqlGreenParser _mergeSource =
+      sqlNode(SqlSyn.mergeSource, [singlePart(grammar.ddl.objectName)]) |
+      sqlNode(SqlSyn.mergeSource, [
+        singlePart(symbolToken('(')),
+        singlePart(grammar.query),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  late final SqlGreenParser _mergeOn = sqlNode(SqlSyn.mergeOn, [
+    singlePart(_keyword('on')),
+    singlePart(expressions.expression),
+  ]);
+
+  /// `WHEN MATCHED [AND expression] THEN action`.
+  late final SqlGreenParser _mergeMatchedClause =
+      sqlNode(SqlSyn.mergeMatchedClause, [
+        singlePart(_keyword('when')),
+        singlePart(_keyword('matched')),
+        optionalListPart(_mergeCondition),
+        singlePart(_keyword('then')),
+        singlePart(_mergeMatchedAction),
+      ]);
+
+  /// `WHEN NOT MATCHED [AND expression] THEN action`.
+  late final SqlGreenParser _mergeNotMatchedClause =
+      sqlNode(SqlSyn.mergeNotMatchedClause, [
+        singlePart(_keyword('when')),
+        singlePart(_keyword('not')),
+        singlePart(_keyword('matched')),
+        optionalListPart(_mergeCondition),
+        singlePart(_keyword('then')),
+        singlePart(_mergeNotMatchedAction),
+      ]);
+
+  late final SqlGreenListParser _mergeCondition = greenSeq([
+    singlePart(_keyword('and')),
+    singlePart(expressions.expression),
+  ]);
+
+  /// `DELETE`, `UPDATE SET *`, or `UPDATE SET col = expression, ...`.
+  late final SqlGreenParser _mergeMatchedAction =
+      sqlNode(SqlSyn.mergeAction, [singlePart(_keyword('delete'))]) |
+      sqlNode(SqlSyn.mergeAction, [
+        singlePart(_keyword('update')),
+        singlePart(_keyword('set')),
+        singlePart(symbolToken('*')),
+      ]) |
+      sqlNode(SqlSyn.mergeAction, [
+        singlePart(_keyword('update')),
+        singlePart(_keyword('set')),
+        singlePart(_assignmentList),
+      ]);
+
+  /// `INSERT *` or `INSERT (col, ...) VALUES (...)`.
+  late final SqlGreenParser _mergeNotMatchedAction =
+      sqlNode(SqlSyn.mergeAction, [
+        singlePart(_keyword('insert')),
+        singlePart(symbolToken('*')),
+      ]) |
+      sqlNode(SqlSyn.mergeAction, [
+        singlePart(_keyword('insert')),
+        singlePart(symbolToken('(')),
+        singlePart(_mergeInsertColumns),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+        singlePart(_keyword('values')),
+        singlePart(symbolToken('(')),
+        singlePart(expressions.expression),
+        manyParts(pairParts(symbolToken(','), expressions.expression)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  late final SqlGreenParser _mergeInsertColumns =
+      sqlNode(SqlSyn.mergeInsertColumns, [
+        singlePart(grammar.ddl.objectName),
+        manyParts(pairParts(symbolToken(','), grammar.ddl.objectName)),
+      ]);
 
   /// `BY NAME` on an `INSERT`.
   late final SqlGreenParser byName = sqlNode(SqlSyn.byName, [

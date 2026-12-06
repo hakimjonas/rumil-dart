@@ -127,8 +127,26 @@ SqlDdl? _lowerDdlNode(SqlGreen ddl, SqlDialect dialect) {
 
 /// Lower a DML statement from [document], or null when it is not DML.
 SqlDml? lowerDmlDocument(SqlGreen document, SqlDialect dialect) {
-  final dml = firstOfKind(childrenOf(document), SqlSyn.dml);
-  return dml == null ? null : _lowerInsert(dml, dialect);
+  for (final child in childrenOf(document)) {
+    final statement = _lowerDmlStatement(child, dialect);
+    if (statement != null) return statement;
+  }
+  return null;
+}
+
+SqlDml? _lowerDmlStatement(SqlGreen node, SqlDialect dialect) {
+  switch (syntaxKindOf(node)) {
+    case SqlSyn.dml:
+      return _lowerInsert(node, dialect);
+    case SqlSyn.deleteFromTable:
+      return _lowerDelete(node, dialect);
+    case SqlSyn.updateTable:
+      return _lowerUpdate(node, dialect);
+    case SqlSyn.mergeIntoTable:
+      return _lowerMerge(node, dialect);
+    default:
+      return null;
+  }
 }
 
 /// Lower a metadata statement from [document], or null when it is not one.
@@ -195,6 +213,10 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerDdlNode(node, dialect);
     case SqlSyn.dml:
       return _lowerInsert(node, dialect);
+    case SqlSyn.deleteFromTable:
+    case SqlSyn.updateTable:
+    case SqlSyn.mergeIntoTable:
+      return _lowerDmlStatement(node, dialect);
     case SqlSyn.query:
       return lowerQuery(node, dialect);
     case SqlSyn.metadata:
@@ -731,6 +753,160 @@ SqlInsert? _lowerInsert(SqlGreen node, SqlDialect dialect) {
     ctes: ctes?.ctes ?? const [],
     ctesRecursive: ctes?.recursive ?? false,
   );
+}
+
+SqlDelete? _lowerDelete(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final target = _lowerAlterObjectName(children, dialect);
+  if (target == null) return null;
+  return SqlDelete(
+    target,
+    alias: _lowerTableAlias(children),
+    where: _lowerClauseExpression(children, SqlSyn.whereClause, dialect),
+  );
+}
+
+SqlUpdate? _lowerUpdate(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final target = _lowerAlterObjectName(children, dialect);
+  if (target == null) return null;
+  final listNode = firstOfKind(children, SqlSyn.assignmentList);
+  final assignments =
+      listNode == null ? null : _lowerAssignments(listNode, dialect);
+  if (assignments == null) return null;
+  return SqlUpdate(
+    target,
+    assignments,
+    alias: _lowerTableAlias(children),
+    where: _lowerClauseExpression(children, SqlSyn.whereClause, dialect),
+  );
+}
+
+/// Lower one `assignmentList`, or null when an entry does not lower.
+List<SqlAssignment>? _lowerAssignments(SqlGreen node, SqlDialect dialect) {
+  final assignments = <SqlAssignment>[];
+  for (final child in childrenOf(node)) {
+    if (syntaxKindOf(child) != SqlSyn.assignment) continue;
+    final children = childrenOf(child);
+    final name = _lowerAlterObjectName(children, dialect);
+    if (name == null) return null;
+    if (children.isEmpty) return null;
+    // The grammar is `name = expression`, so the value is the last child.
+    final value = lowerExpression(children.last, dialect);
+    if (value == null) return null;
+    assignments.add(SqlAssignment(name, value));
+  }
+  return assignments;
+}
+
+SqlMerge? _lowerMerge(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final target = _lowerAlterObjectName(children, dialect);
+  if (target == null) return null;
+  final sourceNode = firstOfKind(children, SqlSyn.mergeSource);
+  if (sourceNode == null) return null;
+  final source = _lowerMergeSource(sourceNode, dialect);
+  if (source == null) return null;
+  final onNode = firstOfKind(children, SqlSyn.mergeOn);
+  if (onNode == null) return null;
+  final condition = _lowerFirstExpression(childrenOf(onNode), dialect);
+  if (condition == null) return null;
+  SqlTableAlias? targetAlias;
+  SqlTableAlias? sourceAlias;
+  var afterSource = false;
+  final actions = <SqlMergeAction>[];
+  for (final child in children) {
+    final kind = syntaxKindOf(child);
+    if (kind == SqlSyn.mergeSource) {
+      afterSource = true;
+      continue;
+    }
+    if (kind == SqlSyn.tableAlias) {
+      final alias = _lowerTableAliasNode(child);
+      if (alias == null) return null;
+      if (afterSource) {
+        sourceAlias = alias;
+      } else {
+        targetAlias = alias;
+      }
+      continue;
+    }
+    if (kind == SqlSyn.mergeMatchedClause ||
+        kind == SqlSyn.mergeNotMatchedClause) {
+      final action = _lowerMergeAction(child, dialect);
+      if (action == null) return null;
+      actions.add(action);
+    }
+  }
+  return SqlMerge(
+    target,
+    source,
+    condition,
+    actions,
+    targetAlias: targetAlias,
+    sourceAlias: sourceAlias,
+  );
+}
+
+SqlMergeSource? _lowerMergeSource(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  if (queryNode != null) {
+    final query = lowerQuery(queryNode, dialect);
+    return query == null ? null : SqlMergeQuerySource(query);
+  }
+  final name = _lowerAlterObjectName(children, dialect);
+  return name == null ? null : SqlMergeTableSource(name);
+}
+
+SqlMergeAction? _lowerMergeAction(SqlGreen clause, SqlDialect dialect) {
+  final children = childrenOf(clause);
+  final condition = _lowerFirstExpression(children, dialect);
+  final actionNode = firstOfKind(children, SqlSyn.mergeAction);
+  if (actionNode == null) return null;
+  final actionChildren = childrenOf(actionNode);
+  final assignmentsNode = firstOfKind(actionChildren, SqlSyn.assignmentList);
+  if (assignmentsNode != null) {
+    final assignments = _lowerAssignments(assignmentsNode, dialect);
+    if (assignments == null) return null;
+    return SqlMergeUpdateSet(assignments, condition: condition);
+  }
+  if (hasKeyword(actionChildren, 'insert')) {
+    final columnsNode = firstOfKind(actionChildren, SqlSyn.mergeInsertColumns);
+    if (columnsNode == null) return SqlMergeInsertStar(condition: condition);
+    final columns = <SqlName>[];
+    for (final child in childrenOf(columnsNode)) {
+      final kind = syntaxKindOf(child);
+      if (kind != SqlSyn.qualifiedName && kind != SqlSyn.identifierLiteName) {
+        continue;
+      }
+      final name =
+          kind == SqlSyn.qualifiedName
+              ? _lowerName(child)
+              : _lowerIdentifierLiteNameNode(child, dialect);
+      if (name == null) return null;
+      columns.add(name);
+    }
+    final values = <SqlExpression>[];
+    var sawValues = false;
+    for (final child in actionChildren) {
+      if (isKeyword(child, 'values')) {
+        sawValues = true;
+        continue;
+      }
+      if (!sawValues) continue;
+      final value = lowerExpression(child, dialect);
+      if (value != null) values.add(value);
+    }
+    return SqlMergeInsertValues(columns, values, condition: condition);
+  }
+  if (hasKeyword(actionChildren, 'delete')) {
+    return SqlMergeDelete(condition: condition);
+  }
+  if (hasKeyword(actionChildren, 'update')) {
+    return SqlMergeUpdateStar(condition: condition);
+  }
+  return null;
 }
 
 /// Lower one `CREATE TABLE` or `CREATE VIEW` node.
@@ -2961,7 +3137,10 @@ SqlTableFunction? _lowerTableFunction(SqlGreen node, SqlDialect dialect) {
 
 SqlTableAlias? _lowerTableAlias(List<SqlGreen> children) {
   final alias = firstOfKind(children, SqlSyn.tableAlias);
-  if (alias == null) return null;
+  return alias == null ? null : _lowerTableAliasNode(alias);
+}
+
+SqlTableAlias? _lowerTableAliasNode(SqlGreen alias) {
   final aliasChildren = childrenOf(alias);
   final nameNode = firstOfKind(aliasChildren, SqlSyn.identifierName);
   final name =

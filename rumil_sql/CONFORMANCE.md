@@ -129,19 +129,20 @@ false reject is the reverse.
 | select | 12368 | 12156 | 212 | 12155 | 212 | 0 | 1 | 99.99% |
 | with | 272 | 268 | 4 | 266 | 4 | 0 | 2 | 99.26% |
 | ddl | 2075 | 2055 | 20 | 2055 | 20 | 0 | 0 | 100.00% |
-| dml | 869 | 869 | 0 | 866 | 0 | 0 | 3 | 99.65% |
+| dml | 869 | 869 | 0 | 869 | 0 | 0 | 0 | 100.00% |
 | set | 281 | 273 | 8 | 273 | 8 | 0 | 0 | 100.00% |
 | describe | 173 | 166 | 7 | 166 | 7 | 0 | 0 | 100.00% |
 | other | 502 | 485 | 17 | 370 | 17 | 0 | 115 | 77.09% |
-| total | 16540 | 16272 | 268 | 16151 | 268 | 0 | 121 | 99.27% |
+| total | 16540 | 16272 | 268 | 16154 | 268 | 0 | 118 | 99.29% |
 
 SELECT acceptance is 12,155 of 12,368 (98.3%) and parity is 99.99%. The query
 class (SELECT and WITH) is 12,421 true accepts and 216 true rejects of 12,640,
 a parity of 99.98%; WITH contributes 4 true rejects and 2 false rejects. The DDL
 class now accepts 2,055 of its 2,075 labelled statements and rejects all 20 Spark
-rejects, a parity of 100.00%. The DML class accepts 866 of its 869 labelled
-statements, a parity of 99.65%; the 3 rejects are `DELETE`, `UPDATE`, and
-`MERGE`. The describe class accepts all 166 of its labelled accepts, a parity
+rejects, a parity of 100.00%. The DML class accepts all 869 of its labelled
+statements, a parity of 100.00%; the insert, `DELETE`, `UPDATE`, and `MERGE`
+forms all parse. The describe class accepts all 166 of its labelled accepts, a
+parity
 of 100.00%; that class is complete. The other class accepts 370 of its 485
 labelled accepts; all 154 `DESC`-prefixed statements, all 79 `DECLARE`
 statements, all 46 `USE` statements, all 30 `EXPLAIN` statements, all 16
@@ -1836,15 +1837,63 @@ name is the identifier-lite or multipart name. The AST adds `SqlDml` and
 `IF NOT EXISTS`, `BY NAME`, the CTE prefix, and the source query.
 `SqlParsed.dml` carries it; `ast` and `ddl` stay null for an insert.
 
-Subset: 866 of the 869 labelled DML statements: 862 `INSERT` and 4
+Subset: the 866 insert forms of the 869 labelled DML statements: 862
+`INSERT` and 4
 `WITH ... INSERT`. Of the 866, 844 contain `VALUES`, 23 contain a `SELECT`
 source, and 4 contain a `PARTITION` spec; the counts overlap because a source
-can contain a `VALUES` subquery. The 3 remaining DML false rejects are
-`DELETE`, `UPDATE`, and `MERGE`; the 2 WITH false rejects are the multi-INSERT
+can contain a `VALUES` subquery. The remaining 3 DML statements are the
+`DELETE`, `UPDATE`, and `MERGE` forms of the next section. The 2 WITH false
+rejects are the multi-INSERT
 `FROM ... INSERT ... INSERT ...` statements. No oracle statement uses
 `INSERT OVERWRITE`, a column list, `IF NOT EXISTS`, `BY NAME`, or `REPLACE`;
 those forms have unit coverage. `INSERT OVERWRITE DIRECTORY` and multi-insert
 are outside the subset.
+
+## DELETE, UPDATE, and MERGE
+
+Increment 67 finished the DML class with the three pinned mutation
+alternatives:
+
+```text
+DELETE FROM name tableAlias? whereClause?
+UPDATE name tableAlias? SET assignmentList whereClause?
+MERGE INTO target=name targetAlias=tableAlias
+    USING (source=name | (query)) sourceAlias=tableAlias
+    ON condition
+    (WHEN MATCHED [AND condition] THEN
+        DELETE | UPDATE SET * | UPDATE SET assignmentList)*
+    (WHEN NOT MATCHED [AND condition] THEN
+        INSERT * | INSERT (col, ...) VALUES (expr, ...))*
+```
+
+The name is the identifier-lite or multipart name; `WHERE` and `ON` reuse the
+expression parser; `tableAlias` is the same rule the query relations use. The
+`UPDATE` target uses that rule with `SET` added to the implicit-alias stop
+words, because `SET` is a `nonReserved` word and would otherwise be read as the
+alias. The pinned rule puts all `WHEN MATCHED` clauses before all
+`WHEN NOT MATCHED` clauses; the grammar keeps that order.
+
+The AST adds `SqlDelete` (target, alias, `WHERE`), `SqlUpdate` (target,
+assignments, alias, `WHERE`), `SqlMerge` (target, target alias, source, source
+alias, `ON` condition, actions), `SqlMergeTableSource` / `SqlMergeQuerySource`,
+and the actions `SqlMergeDelete`, `SqlMergeUpdateStar`, `SqlMergeUpdateSet`,
+`SqlMergeInsertStar`, and `SqlMergeInsertValues`. Each action carries the
+optional `AND` condition. The `SET` assignment reuses the existing
+`SqlAssignment` (`name = expression`), the same shape the pipe `|> SET` uses.
+All three are `SqlDml` subclasses on `SqlParsed.dml`; `ast`, `ddl`, and
+`metadata` stay null, and `EXPLAIN` wraps them.
+
+All 3 DML false rejects parse: 1 `DELETE FROM IDENTIFIER(...) WHERE ...`, 1
+`UPDATE IDENTIFIER(...) SET ...`, and 1 `MERGE INTO ... USING ... ON ...
+WHEN MATCHED THEN UPDATE SET ...`. There are no Spark-rejected DML statements
+in the labelled corpus. DML true accepts move 866 -> 869 and false rejects
+3 -> 0, so DML parity is 100.00%. Overall true accepts move 16,151 -> 16,154
+and false rejects 121 -> 118; overall parity moves 99.27% -> 99.29%.
+
+Out of this increment: `MERGE WITH SCHEMA EVOLUTION` and
+`WHEN NOT MATCHED BY SOURCE`, both pinned and both rejected here, and the
+`WITH` prefix on a non-insert DML statement, which the pinned `ctes?` allows.
+The corpus has no labelled statement for any of them.
 
 ## Metadata statements
 
@@ -2121,10 +2170,9 @@ move 16,147 -> 16,151 and false rejects 125 -> 121; overall parity moves 99.24%
 
 ## False rejects
 
-The parser rejects 121 statements that Spark's parser accepts: 1 SELECT,
-2 WITH, 0 DDL, 3 DML, 0 SET, 0 DESCRIBE, and 115 other. Most of other is not
-implemented; DML is implemented for the single-insert family and rejects
-`DELETE`, `UPDATE`, and `MERGE`; DDL, SET, the DECLARE variable family, USE,
+The parser rejects 118 statements that Spark's parser accepts: 1 SELECT,
+2 WITH, 0 DDL, 0 DML, 0 SET, 0 DESCRIBE, and 115 other. Most of other is not
+implemented; DDL, DML, SET, the DECLARE variable family, USE,
 EXPLAIN, TRUNCATE, RESET, ANALYZE, and the metadata family are complete. The
 SELECT causes are the distance to the query-class gate:
 
@@ -2219,10 +2267,10 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 152 |
+| Tested | 157 |
 | Implemented, untested | 2 |
 | Partial | 21 |
-| Missing | 109 |
+| Missing | 104 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
@@ -2230,15 +2278,15 @@ identifiers, so it counts as implemented and tested.
 | select | 146 | 106 | 1 | 13 | 26 | 73.29% |
 | with | 20 | 12 | 0 | 4 | 4 | 60.00% |
 | ddl | 200 | 132 | 1 | 15 | 52 | 66.50% |
-| dml | 164 | 111 | 1 | 15 | 37 | 68.29% |
+| dml | 164 | 116 | 1 | 15 | 32 | 71.34% |
 | set | 146 | 106 | 1 | 13 | 26 | 73.29% |
 | describe | 150 | 109 | 1 | 13 | 27 | 73.33% |
-| other | 250 | 144 | 2 | 21 | 83 | 58.40% |
+| other | 250 | 149 | 2 | 21 | 78 | 60.40% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 27 missing rules, mostly hints and the expression
-forms listed under the false rejects. The DDL row has 52 missing rules; DML 37;
-other 83.
+forms listed under the false rejects. The DDL row has 52 missing rules; DML 32;
+other 78.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -2282,7 +2330,11 @@ implemented alternatives; increment 62 moved `statement` to 31; increment 63
 moved `setResetStatement` to 7 of 13 partial; increment 64 moved `statement`
 to 32; increment 65 moved `statement` to 35 by adding `describeNamespace`,
 `showCurrentNamespace`, and `showPartitions`; increment 66 moved `statement`
-to 37 by adding `commentTable` and `commentNamespace`.
+to 37 by adding `commentTable` and `commentNamespace`; increment 67 moved
+`statement` to 40 and `dmlStatementNoWith` to 4 of 5 by adding
+`deleteFromTable`, `updateTable`, and `mergeIntoTable`, and moved `setClause`,
+`matchedClause`, `notMatchedClause`, `matchedAction`, and `notMatchedAction`
+from missing to tested.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
@@ -2340,7 +2392,7 @@ instead of tested.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 37 | partial | other |
+| `statement` | 92 | 40 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2391,7 +2443,7 @@ instead of tested.
 | `fileFormat` | 2 | 0 | missing | ddl, dml, other |
 | `storageHandler` | 1 | 0 | missing | ddl, dml, other |
 | `resource` | 1 | 1 | tested | ddl, other |
-| `dmlStatementNoWith` | 5 | 0 | missing | dml, other |
+| `dmlStatementNoWith` | 5 | 4 | partial | dml, other |
 | `identifierReference` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `catalogIdentifierReference` | 3 | 0 | missing |  |
 | `queryOrganization` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
@@ -2404,12 +2456,12 @@ instead of tested.
 | `querySpecification` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `transformClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `selectClause` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
-| `setClause` | 1 | 0 | missing | dml, other |
-| `matchedClause` | 1 | 0 | missing | dml, other |
-| `notMatchedClause` | 1 | 0 | missing | dml, other |
+| `setClause` | 1 | 1 | tested | dml, other |
+| `matchedClause` | 1 | 1 | tested | dml, other |
+| `notMatchedClause` | 1 | 1 | tested | dml, other |
 | `notMatchedBySourceClause` | 1 | 0 | missing | dml, other |
-| `matchedAction` | 3 | 0 | missing | dml, other |
-| `notMatchedAction` | 2 | 0 | missing | dml, other |
+| `matchedAction` | 3 | 3 | tested | dml, other |
+| `notMatchedAction` | 2 | 2 | tested | dml, other |
 | `notMatchedBySourceAction` | 2 | 0 | missing | dml, other |
 | `exceptClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `assignmentList` | 1 | 1 | tested | dml, other |
@@ -2743,7 +2795,7 @@ check passes.
 | SELECT parity | 100%, zero false accepts and rejects | 99.99%, 0 false accepts, 1 false reject | FAIL |
 | WITH parity | 100%, zero false accepts and rejects | 99.26%, 0 false accepts, 2 false rejects | FAIL |
 | DDL parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
-| DML parity | 100%, zero false accepts and rejects | 99.65%, 0 false accepts, 3 false rejects | FAIL |
+| DML parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | SET parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Other parity | 100%, zero false accepts and rejects | 77.09%, 0 false accepts, 115 false rejects | FAIL |
@@ -2751,10 +2803,10 @@ check passes.
 | Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
 | Grammar coverage, ddl | 100% of 200 rules | 66.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 68.29% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 71.34% | FAIL |
 | Grammar coverage, set | 100% of 146 rules | 73.29% | FAIL |
 | Grammar coverage, describe | 100% of 150 rules | 73.33% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 58.40% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 60.40% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -2798,9 +2850,8 @@ cases are the fourth check. The full language is the finish line.
 2. DDL to 100%: 2,075 labelled statements (2,079 minus 4 config-variant
    view-schema statements), 2,055 accepted, 20 rejected. The DDL class is
    complete: it accepts all 2,055 and rejects all 20 Spark rejects.
-3. DML to 100%: 869 labelled statements, all accepted by Spark. The
-   single-insert family accepts 866; the 3 outside the subset are `DELETE`,
-   `UPDATE`, and `MERGE`.
+3. DML to 100%: 869 labelled statements, all accepted by Spark, and the
+   parser accepts all 869. The class is complete.
 4. Commands to 100%: SET (281), DESCRIBE/SHOW (173), and other (743).
 
 The increments overlap because a statement can carry several gaps. The cause
@@ -2852,9 +2903,10 @@ organization.
 
 Not implemented:
 
-- `DELETE`, `UPDATE`, `MERGE`, multi-insert (`FROM ... INSERT ... INSERT ...`),
-  and `INSERT OVERWRITE DIRECTORY`; `SET`, `DESCRIBE`/`SHOW`, and all other
-  commands.
+- multi-insert (`FROM ... INSERT ... INSERT ...`), `INSERT OVERWRITE
+  DIRECTORY`, `MERGE WITH SCHEMA EVOLUTION`, `WHEN NOT MATCHED BY SOURCE`,
+  and a `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`; `SET`,
+  `DESCRIBE`/`SHOW`, and all other commands.
 - Hive variable substitution (`SET hivevar:name = value` then `${name}`). The
   parser sees the raw template; Spark substitutes it before parsing. The
   `identifier-clause.sql:1` statement is the only labelled SELECT statement in
@@ -4068,6 +4120,23 @@ changed: a probe over the 16,769 statements the `ef10930` parser accepted found
 statements. The statement SHA-256 did not change. The gate remains 15 FAIL
 check rows / 20 PASS of 35; the COMMENT statements move the other-class
 acceptance-parity and false-reject rows without closing them.
+
+Increment 67 finished the DML class by adding `deleteFromTable`, `updateTable`,
+and `mergeIntoTable`. All 3 DML false rejects parse; DML true accepts moved
+866 -> 869 and false rejects 3 -> 0, so DML parity is 100.00%. Overall true
+accepts moved 16,151 -> 16,154, false rejects 121 -> 118, and overall parity
+99.27% -> 99.29%. False accepts remain 0. The 3 new corpus files cover the
+`DELETE`, `UPDATE`, and `MERGE` forms and bring the corpus to 681 files and 146
+upstream sources. The parser matrix is 157 tested, 2 implemented, 21 partial,
+104 missing, and 1 out-of-scope; `statement` has 40 implemented alternatives
+and `dmlStatementNoWith` 4 of 5. The lexer is 361 tested and 118 implemented. No
+existing AST changed: a probe over the 16,773 statements the `88027a7` parser
+accepted found 0 AST differences and 0 removals. The probe found 29 new
+successes: the 3 labelled DML statements and 26 `UPDATE` statements from
+`scripting/randomly_generated_scripts.sql`, a file with no oracle result block,
+so they carry no label and do not enter the denominator. The statement SHA-256
+did not change. The gate is now 13 FAIL check rows / 22 PASS of 35 because the
+DML acceptance-parity and DML false-reject rows became PASS.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

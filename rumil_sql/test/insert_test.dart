@@ -122,18 +122,14 @@ void main() {
       );
     });
 
-    test('the non-INSERT DML stays rejected', () {
+    test('the other DML forms parse as their own nodes, not inserts', () {
       for (final source in [
         'DELETE FROM t',
         'UPDATE t SET a = 1',
         'MERGE INTO t USING s ON t.a = s.a '
             'WHEN MATCHED THEN UPDATE SET a = 1',
       ]) {
-        expect(
-          parseSql(source),
-          isNot(isA<Success<ParseError, SqlParsed>>()),
-          reason: source,
-        );
+        expect(parseOk(source).dml, isNot(isA<SqlInsert>()), reason: source);
       }
     });
 

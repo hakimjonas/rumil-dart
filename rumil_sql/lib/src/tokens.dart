@@ -307,6 +307,39 @@ enum SqlSyn {
   /// `BY NAME` on an `INSERT`.
   byName,
 
+  /// `DELETE FROM name [WHERE expression]`.
+  deleteFromTable,
+
+  /// `UPDATE name SET col = expression, ... [WHERE expression]`.
+  updateTable,
+
+  /// The comma-separated assignments of an [updateTable] or a merge action.
+  assignmentList,
+
+  /// One `col = expression` in an [assignmentList].
+  assignment,
+
+  /// `MERGE INTO target USING source ON condition WHEN ...`.
+  mergeIntoTable,
+
+  /// The `USING` source of a [mergeIntoTable]: a name or a parenthesized query.
+  mergeSource,
+
+  /// The `ON` condition of a [mergeIntoTable].
+  mergeOn,
+
+  /// One `WHEN MATCHED [AND expression] THEN action` clause.
+  mergeMatchedClause,
+
+  /// One `WHEN NOT MATCHED [AND expression] THEN action` clause.
+  mergeNotMatchedClause,
+
+  /// The action after `THEN` in a merge clause.
+  mergeAction,
+
+  /// The `(col, ...)` insert columns of a merge action.
+  mergeInsertColumns,
+
   /// One name in a view column list, with an optional `COMMENT`.
   viewColumn,
 

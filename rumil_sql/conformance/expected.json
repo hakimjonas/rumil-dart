@@ -622,11 +622,11 @@
         "total": 869,
         "sparkAccepted": 869,
         "sparkRejected": 0,
-        "trueAccept": 866,
+        "trueAccept": 869,
         "trueReject": 0,
         "falseAccept": 0,
-        "falseReject": 3,
-        "parity": 0.996547756041427
+        "falseReject": 0,
+        "parity": 1.0
       },
       "set": {
         "total": 281,
@@ -663,11 +663,11 @@
       "total": 16540,
       "sparkAccepted": 16272,
       "sparkRejected": 268,
-      "trueAccept": 16151,
+      "trueAccept": 16154,
       "trueReject": 268,
       "falseAccept": 0,
-      "falseReject": 121,
-      "parity": 0.9926844014510278
+      "falseReject": 118,
+      "parity": 0.9928657799274486
     },
     "composition": {
       "accepted": {
@@ -770,30 +770,6 @@
         "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
         "spark": "1",
         "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 12,
-        "class": "dml",
-        "statement": "\nDELETE FROM IDENTIFIER('ta' || 'b') WHERE 1=0",
-        "spark": "org.apache.spark.sql.AnalysisException",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 13,
-        "class": "dml",
-        "statement": "\nUPDATE IDENTIFIER('ta' || 'b') SET c1 = 2",
-        "spark": "org.apache.spark.SparkUnsupportedOperationException",
-        "ours": "reject"
-      },
-      {
-        "file": "identifier-clause.sql",
-        "index": 14,
-        "class": "dml",
-        "statement": "\nMERGE INTO IDENTIFIER('ta' || 'b') AS t USING IDENTIFIER('ta' || 'b') AS s ON s.c1 = t.c1\n  WHEN MATCHED THEN UPDATE SET c1 = 3",
-        "spark": "org.apache.spark.SparkUnsupportedOperationException",
-        "ours": "reject"
       }
     ],
     "analyzer": {
@@ -818,10 +794,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 152,
+        "tested": 157,
         "implemented": 2,
         "partial": 21,
-        "missing": 109,
+        "missing": 104,
         "out-of-scope": 1
       },
       "byClass": {
@@ -848,10 +824,10 @@
         },
         "dml": {
           "rules": 164,
-          "tested": 111,
+          "tested": 116,
           "implemented": 1,
           "partial": 15,
-          "missing": 37
+          "missing": 32
         },
         "set": {
           "rules": 146,
@@ -869,10 +845,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 144,
+          "tested": 149,
           "implemented": 2,
           "partial": 21,
-          "missing": 83
+          "missing": 78
         }
       }
     },

@@ -3403,6 +3403,186 @@ final class SqlInsert extends SqlDml {
       'ctes: $ctes, ctesRecursive: $ctesRecursive, query: $query)';
 }
 
+/// `DELETE FROM name [WHERE expression]`.
+final class SqlDelete extends SqlDml {
+  /// The decoded target name.
+  final SqlName target;
+
+  /// The target alias, or null.
+  final SqlTableAlias? alias;
+
+  /// The `WHERE` condition, or null.
+  final SqlExpression? where;
+
+  /// Creates a `DELETE` statement.
+  const SqlDelete(this.target, {this.alias, this.where});
+
+  @override
+  String toString() =>
+      'SqlDelete(${target.joined}'
+      '${alias == null ? '' : ', alias: $alias'}'
+      '${where == null ? '' : ', where: $where'})';
+}
+
+/// One `col = expression` assignment in an `UPDATE` or a `MERGE`.
+///
+/// The pipe `|> SET` assignment and the `UPDATE`/`MERGE` assignment share the
+/// shape; [SqlAssignment] is declared once near [SqlPipeSet].
+/// `UPDATE name SET col = expression, ... [WHERE expression]`.
+final class SqlUpdate extends SqlDml {
+  /// The decoded target name.
+  final SqlName target;
+
+  /// The `SET` assignments, in source order.
+  final List<SqlAssignment> assignments;
+
+  /// The target alias, or null.
+  final SqlTableAlias? alias;
+
+  /// The `WHERE` condition, or null.
+  final SqlExpression? where;
+
+  /// Creates an `UPDATE` statement.
+  const SqlUpdate(this.target, this.assignments, {this.alias, this.where});
+
+  @override
+  String toString() =>
+      'SqlUpdate(${target.joined}, $assignments'
+      '${alias == null ? '' : ', alias: $alias'}'
+      '${where == null ? '' : ', where: $where'})';
+}
+
+/// The source of a `MERGE INTO`: a name or a parenthesized query.
+sealed class SqlMergeSource {
+  /// Allows subclass construction.
+  const SqlMergeSource();
+}
+
+/// A table or view name in `USING`.
+final class SqlMergeTableSource extends SqlMergeSource {
+  /// The decoded source name.
+  final SqlName name;
+
+  /// Creates a table source.
+  const SqlMergeTableSource(this.name);
+
+  @override
+  String toString() => 'SqlMergeTableSource(${name.joined})';
+}
+
+/// A parenthesized query in `USING`.
+final class SqlMergeQuerySource extends SqlMergeSource {
+  /// The source query.
+  final SqlQuery query;
+
+  /// Creates a query source.
+  const SqlMergeQuerySource(this.query);
+
+  @override
+  String toString() => 'SqlMergeQuerySource($query)';
+}
+
+/// One `WHEN ... THEN ...` action of a `MERGE INTO`.
+sealed class SqlMergeAction {
+  /// Creates a merge action with an optional `AND` condition.
+  const SqlMergeAction({this.condition});
+
+  /// The `AND` condition of the clause, or null.
+  final SqlExpression? condition;
+}
+
+/// `WHEN MATCHED ... THEN DELETE`.
+final class SqlMergeDelete extends SqlMergeAction {
+  /// Creates a delete action.
+  const SqlMergeDelete({super.condition});
+
+  @override
+  String toString() => 'SqlMergeDelete(condition: $condition)';
+}
+
+/// `WHEN MATCHED ... THEN UPDATE SET *`.
+final class SqlMergeUpdateStar extends SqlMergeAction {
+  /// Creates an update-star action.
+  const SqlMergeUpdateStar({super.condition});
+
+  @override
+  String toString() => 'SqlMergeUpdateStar(condition: $condition)';
+}
+
+/// `WHEN MATCHED ... THEN UPDATE SET col = expression, ...`.
+final class SqlMergeUpdateSet extends SqlMergeAction {
+  /// The `SET` assignments, in source order.
+  final List<SqlAssignment> assignments;
+
+  /// Creates an update-set action.
+  const SqlMergeUpdateSet(this.assignments, {super.condition});
+
+  @override
+  String toString() => 'SqlMergeUpdateSet($assignments, condition: $condition)';
+}
+
+/// `WHEN NOT MATCHED ... THEN INSERT *`.
+final class SqlMergeInsertStar extends SqlMergeAction {
+  /// Creates an insert-star action.
+  const SqlMergeInsertStar({super.condition});
+
+  @override
+  String toString() => 'SqlMergeInsertStar(condition: $condition)';
+}
+
+/// `WHEN NOT MATCHED ... THEN INSERT (col, ...) VALUES (...)`.
+final class SqlMergeInsertValues extends SqlMergeAction {
+  /// The inserted column names, in source order.
+  final List<SqlName> columns;
+
+  /// The `VALUES` expressions, in source order.
+  final List<SqlExpression> values;
+
+  /// Creates an insert-values action.
+  const SqlMergeInsertValues(this.columns, this.values, {super.condition});
+
+  @override
+  String toString() =>
+      'SqlMergeInsertValues($columns, $values, condition: $condition)';
+}
+
+/// `MERGE INTO target USING source ON condition WHEN ...`.
+final class SqlMerge extends SqlDml {
+  /// The decoded target name.
+  final SqlName target;
+
+  /// The target alias, or null.
+  final SqlTableAlias? targetAlias;
+
+  /// The `USING` source.
+  final SqlMergeSource source;
+
+  /// The source alias, or null.
+  final SqlTableAlias? sourceAlias;
+
+  /// The `ON` condition.
+  final SqlExpression condition;
+
+  /// The `WHEN` clauses, in source order.
+  final List<SqlMergeAction> actions;
+
+  /// Creates a `MERGE` statement.
+  const SqlMerge(
+    this.target,
+    this.source,
+    this.condition,
+    this.actions, {
+    this.targetAlias,
+    this.sourceAlias,
+  });
+
+  @override
+  String toString() =>
+      'SqlMerge(${target.joined}, '
+      'targetAlias: $targetAlias, source: $source, '
+      'sourceAlias: $sourceAlias, on: $condition, actions: $actions)';
+}
+
 /// What a [SqlSet] sets.
 enum SqlSetKind {
   /// `SET key[=value]`, bare `SET`, or `SET -v`.
