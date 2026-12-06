@@ -1700,6 +1700,74 @@ rejects from 3,838 to 3,836. SELECT parity is 99.92%, query parity 99.91%, and
 overall parity 76.81%. False accepts stay 0 and the statement SHA-256 is
 unchanged.
 
+## Parameter markers
+
+Increment 75 added the pinned parameter forms:
+
+```text
+namedParameterMarker : COLON simpleIdentifier
+parameterMarker      : namedParameterMarker | QUESTION
+constant             : NULL | QUESTION | namedParameterMarker | interval
+                     | literalType singleStringLitWithoutMarker
+                     | number | booleanValue | stringLit
+integerValue         : INTEGER_VALUE | parameterMarker
+singleStringLit      : singleStringLitWithoutMarker | parameterMarker
+```
+
+`SELECT ?` and `SELECT :param` both parse; the colon form is distinct from the
+`a:b` postfix path and from `::`. They lower to `SqlParameterMarker`, with
+`kind: positional` or `kind: named` and the decoded name. `SELECT a = ?`,
+`SELECT a LIKE ?`, `SELECT ? + 1`, and `LIMIT ?` use the ungated `constant`
+form.
+
+The flags are parser configuration, not SQL settings, and have the pinned
+defaults: `parameter_substitution_enabled` true, `double_quoted_identifiers`
+false, `SQL_standard_keyword_behavior` false, and
+`legacy_identifier_clause_only` false. With substitution off, the constant
+forms still parse; the gated `parameterMarker` uses reject:
+
+| Context | Rule | Marker |
+|---|---|---|
+| `CLUSTERED BY (a) INTO ? BUCKETS` | `integerValue` | `SqlBucketSpec.bucketsParameter` |
+| `TABLESAMPLE (BUCKET ? OUT OF ?)` | `integerValue` | `SqlSampleBucket.numeratorParameter` / `denominatorParameter` |
+| `TABLESAMPLE (...) REPEATABLE (?)` | `integerValue` | `SqlSample.seedParameter` |
+| `VERSION AS OF ?` / `:v` | version `stringLit` | `SqlVersion.parameter` |
+| `WITH (k = ?)` | property value | `SqlSerdeProperty.valueParameter` |
+| `DATE ?`, `TIMESTAMP ?` | typed literal `singleStringLit` | `SqlTypedLiteral.parameter` |
+| `INTERVAL ? DAY` | interval `singleStringLit` | `SqlIntervalPart.valueParameter` |
+
+The parameter-free fields keep their old values and `toString`; each int or
+String field above gained a sibling marker field rather than a silent drop.
+`VERSION AS OF 'a' 'b'` still coalesces to `SqlVersion('ab')` and
+`VERSION AS OF '1'` stays a string version; `1.5` and `-1` still reject.
+The parameter marker is a `SqlExpression`, so `expressionKinds`/`lowerExpression`
+carry it through nested contexts.
+
+## Quoted identifiers
+
+`quotedIdentifier` is a backticked name, or a double-quoted name when
+`double_quoted_identifiers` is true:
+
+```text
+quotedIdentifier : BACKQUOTED_IDENTIFIER
+                 | {double_quoted_identifiers}? DOUBLEQUOTED_STRING
+```
+
+The backticked form is accepted in the strict and simple-strict identifier
+contexts, including an implicit table alias. `AS "x"` and `FROM t "x"` reject
+by default and accept with the flag; `USE SCHEMA "not_exist"` likewise rejects
+by default. The decoded name is the current `SqlName`/identifier value, so no
+AST changes.
+
+`strictIdentifier` is `IDENTIFIER`, `quotedIdentifier`, the gated
+`IDENTIFIER('...')` literal, `ansiNonReserved`, and `nonReserved`;
+`simpleStrictIdentifier` is the same without the literal. Increment 75 credited
+`strictIdentifier` 5/5 and `simpleStrictIdentifier` 4/4 after that audit.
+`query : ctes? queryTerm queryOrganization` was audited 1/1: the CTE prefix
+(including `RECURSIVE` and `MAX RECURSION LEVEL`), the body, and the
+organization are implemented; `queryTerm` stays its own rule and is not
+counted in `with`.
+
 ## Multi-expression calls and the all column
 
 Spark's `functionArgument` is `expression | namedArgumentExpression`, and
@@ -2276,7 +2344,8 @@ called `schema`. A name part that is not backticked or an `IDENTIFIER('...')`
 literal must match Spark's ANSI unquoted-identifier rule (`[A-Za-z_][A-Za-z0-9_]*`);
 this keeps the parser-suite rejects `USE Ɩpfel` and `USE 表1` rejected. A
 double-quoted namespace name is a string literal in the default keyword mode, not
-an identifier, so `USE SCHEMA "not_exist"` stays rejected. The pinned grammar has
+an identifier, so `USE SCHEMA "not_exist"` stays rejected by default; it accepts
+when `double_quoted_identifiers` is true. The pinned grammar has
 no `USE CATALOG` form.
 
 `SqlUse` carries the written namespace kind (`none`, `schema`, `database`,
@@ -2637,26 +2706,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 173 |
+| Tested | 182 |
 | Implemented, untested | 2 |
-| Partial | 19 |
-| Missing | 90 |
+| Partial | 14 |
+| Missing | 86 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 117 | 1 | 12 | 16 | 80.82% |
-| with | 20 | 12 | 0 | 4 | 4 | 60.00% |
-| ddl | 200 | 143 | 1 | 14 | 42 | 72.00% |
-| dml | 164 | 129 | 1 | 13 | 21 | 79.27% |
-| set | 146 | 117 | 1 | 12 | 16 | 80.82% |
-| describe | 150 | 120 | 1 | 12 | 17 | 80.67% |
-| other | 250 | 165 | 2 | 19 | 64 | 66.80% |
+| select | 146 | 126 | 1 | 7 | 12 | 86.99% |
+| with | 20 | 20 | 0 | 0 | 0 | 100.00% |
+| ddl | 200 | 152 | 1 | 9 | 38 | 76.50% |
+| dml | 164 | 138 | 1 | 8 | 17 | 84.76% |
+| set | 146 | 126 | 1 | 7 | 12 | 86.99% |
+| describe | 150 | 129 | 1 | 7 | 13 | 86.67% |
+| other | 250 | 174 | 2 | 14 | 60 | 70.40% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 16 missing rules, mostly hints and the expression
-forms listed under the false rejects. The DDL row has 42 missing rules; DML 21;
-other 64.
+overlap. The select row has 12 missing rules, mostly hints and the expression
+forms listed under the false rejects. The DDL row has 38 missing rules; DML 17;
+other 60.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -2684,7 +2753,7 @@ and increment 54 moved `statement` to 16 implemented alternatives by adding the
 `createTableLike` alternative, and increment 55 extended the timestamp zone and
 inline-table alias without moving a matrix count: `inlineTable`, `tableAlias`,
 `identifierList`, and `literalType` were already implemented and tested, and
-`constant` stays 6 of 8 partial, and increment 56 moved `statement` to 17
+`constant` moved to 8 of 8 tested, and increment 56 moved `statement` to 17
 implemented alternatives by adding the `dmlStatementNoWith` alternative,
 `insertInto` to 2 of 6 partial, and `dmlStatementNoWith` to 1 of 5 partial;
 `OVERWRITE` moved to tested in the lexer, and increment 57 moved `statement` to
@@ -2720,7 +2789,11 @@ to 7 of 7 and moved `streamRelationPrimary` (4 of 4), `temporalClause` (2 of
 2), `changesClause` (2 of 2), `streamChangesClause` (2 of 2), `watermarkClause`
 (1 of 1), `identifiedByClause` (1 of 1), `optionsClause` (1 of 1), `version`
 (2 of 2), `tableFunctionCallWithTrailingClauses` (1 of 1), and `exceptClause`
-(1 of 1) to tested.
+(1 of 1) to tested; increment 75 moved the with class to 20 of 20 by crediting
+`query` (1 of 1), `constant` (8 of 8), `strictIdentifier` (5 of 5),
+`simpleStrictIdentifier` (4 of 4), `namedParameterMarker` (1 of 1),
+`parameterMarker` (2 of 2), `quotedIdentifier` (2 of 2), `integerValue` (2 of
+2), and `singleStringLit` (2 of 2).
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
@@ -2729,7 +2802,8 @@ to tested; increment 68 moved `REFRESH` to tested in the lexer; increment 69
 moved `CLEAR`, `UNCACHE`, and `LAZY` to tested; increment 71 moved `MSCK` and
 `REPAIR` to tested; increment 72 moved `EXECUTE` and `IMMEDIATE` to tested;
 increment 73 moved `DELAY`, `EXCLUSIVE`, `IDENTIFIED`, `INCLUSIVE`, `STREAM`,
-`SYSTEM_TIME`, `SYSTEM_VERSION`, and `WATERMARK` to tested.
+`SYSTEM_TIME`, `SYSTEM_VERSION`, and `WATERMARK` to tested; increment 75 moved
+`QUESTION` to tested.
 `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
@@ -2738,7 +2812,7 @@ was already tested by the view and ALTER forms.
 The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
-and `strictIdentifier` is 4 of 5. `primaryExpression` is 24 of 30,
+and `strictIdentifier` is 5 of 5. `primaryExpression` is 24 of 30,
 `functionArgument` is 2 of 2, `namedArgumentExpression` is 1 of 1,
 `functionTableArgument` is 2 of 2, and `tableFunctionCall` is 1 of 1. The new rules in
 increment 14 were `relationExtension`, `pivotClause`, `pivotColumn`,
@@ -2804,7 +2878,7 @@ instead of tested.
 | `schemaBinding` | 1 | 1 | tested | ddl, other |
 | `commentSpec` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `singleQuery` | 1 | 1 | tested |  |
-| `query` | 1 | 0 | partial | ddl, describe, dml, other, select, set, with |
+| `query` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `insertInto` | 6 | 0 | missing | dml, other |
 | `partitionSpecLocation` | 1 | 1 | tested | ddl, other |
 | `partitionSpec` | 1 | 1 | tested | ddl, describe, dml, other |
@@ -2943,8 +3017,8 @@ instead of tested.
 | `jsonPathFirstPart` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
 | `jsonPathParts` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
 | `literalType` | 8 | 8 | tested | ddl, describe, dml, other, select, set |
-| `constant` | 8 | 6 | partial | ddl, describe, dml, other, select, set |
-| `namedParameterMarker` | 1 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `constant` | 8 | 8 | tested | ddl, describe, dml, other, select, set |
+| `namedParameterMarker` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `comparisonOperator` | 8 | 8 | tested | ddl, describe, dml, other, select, set |
 | `arithmeticOperator` | 11 | 11 | tested | other |
 | `predicateOperator` | 4 | 4 | implemented | other |
@@ -3005,12 +3079,12 @@ instead of tested.
 | `errorCapturingIdentifierExtra` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `identifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `simpleIdentifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
-| `strictIdentifier` | 5 | 4 | partial | ddl, describe, dml, other, select, set, with |
-| `simpleStrictIdentifier` | 4 | 3 | partial | ddl, describe, dml, other, select, set, with |
-| `quotedIdentifier` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `strictIdentifier` | 5 | 5 | tested | ddl, describe, dml, other, select, set, with |
+| `simpleStrictIdentifier` | 4 | 4 | tested | ddl, describe, dml, other, select, set, with |
+| `quotedIdentifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `backQuotedIdentifier` | 1 | 0 | missing | other |
 | `number` | 10 | 10 | implemented | ddl, describe, dml, other, select, set |
-| `integerValue` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `integerValue` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `columnConstraintDefinition` | 1 | 0 | missing | ddl, other |
 | `columnConstraint` | 3 | 0 | missing | ddl, other |
 | `tableConstraintDefinition` | 1 | 0 | missing | ddl, other |
@@ -3027,8 +3101,8 @@ instead of tested.
 | `alterColumnSpec` | 1 | 1 | tested | ddl, other |
 | `alterColumnAction` | 6 | 4 | partial | ddl, other |
 | `singleStringLitWithoutMarker` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
-| `singleStringLit` | 2 | 1 | partial | ddl, describe, dml, other, select, set, with |
-| `parameterMarker` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
+| `singleStringLit` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
+| `parameterMarker` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `stringLit` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `comment` | 2 | 0 | missing | other |
 | `version` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
@@ -3045,10 +3119,10 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 377 |
+| Tested | 378 |
 | Implemented, untested | 102 |
 | Partial | 2 |
-| Missing | 1 |
+| Missing | 0 |
 
 The lexer status is per rule, not per token use. Keyword rules are lexable
 because the lexer treats a bare word as a keyword only where the parser consumes
@@ -3094,13 +3168,11 @@ moved `OVERWRITE` from the INSERT tests. Increment 71 moved `MSCK` and
 `REPAIR` from the repair tests and corpus; increment 72 moved `EXECUTE` and
 `IMMEDIATE` from the execute-immediate test and corpus. Increment 73 moved
 `DELAY`, `EXCLUSIVE`, `IDENTIFIED`, `INCLUSIVE`, `STREAM`, `SYSTEM_TIME`,
-`SYSTEM_VERSION`, and `WATERMARK` from the relation-clause test source. The
-missing list
-is
-corrected to `QUESTION`;
+`SYSTEM_VERSION`, and `WATERMARK` from the relation-clause test source.
+Increment 75 moved `QUESTION` to tested, so the missing list is empty;
 increment 28 had already moved the three shift tokens to tested.
 
-**tested** (377)
+**tested** (378)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -3123,7 +3195,7 @@ MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONT
 NAMESPACE, NATURAL, NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET,
 ON, ONLY, OPEN, OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, OVERWRITE,
 PARTITION, PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION,
-PRECEDING, PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, RANGE, READ, READS, RECORDREADER,
+PRECEDING, PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, QUESTION, RANGE, READ, READS, RECORDREADER,
 RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RENAME, REPAIR, REPEAT,
 REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT, RIGHT_BRACKET, RIGHT_PAREN,
 RLIKE, ROLLUP, ROW, ROWS, SCHEMA, SECOND, SECONDS, SECURITY, SELECT, SEMI, SEMICOLON, SEPARATED,
@@ -3162,12 +3234,6 @@ TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WHILE
 GTE, LTE
 ```
 
-**missing** (1)
-
-```text
-QUESTION
-```
-
 Fragments: `DOLLAR_QUOTED_TAG`, `DECIMAL_DIGITS`, `EXPONENT`, `DIGIT`, `LETTER`,
 `UNICODE_LETTER`. They are implemented as helpers of the rules above.
 The full per-rule table, including line numbers and literal alternatives, is
@@ -3193,13 +3259,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Other parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 80.82% | FAIL |
-| Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 72.00% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 79.27% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 80.82% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 80.67% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 66.80% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 86.99% | FAIL |
+| Grammar coverage, with | 100% of 20 rules | 100.00% | PASS |
+| Grammar coverage, ddl | 100% of 200 rules | 76.50% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 84.76% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 86.99% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 86.67% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 70.40% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3790,7 +3856,7 @@ tested and `transformClause`, `rowFormat`, `colType`, `colTypeList`,
 `singleStringLitWithoutMarker` moved from missing to tested; `singleStringLit`
 is partial. The parser status is 106 tested, 3 implemented, 15 partial, 160
 missing, and 1 out-of-scope rule. The lexer moved to 308 tested and 171
-implemented; its missing list is corrected to `QUESTION` (increment 28 had
+implemented; its missing list became empty when increment 75 moved `QUESTION` to tested (increment 28 had
 already moved the three shift tokens). The statement SHA-256 did not change.
 False accepts remain 0. The gate has 21 FAIL check rows and 14 PASS; the
 final `GATE FAIL` line is not a check row.
@@ -4677,6 +4743,29 @@ SHA-256, the parser matrix (173/2/19/90/1), the lexer (377/102/2/1), the gate
 `STREAM CHANGES FROM VERSION 1` rejection became the valid changelog, so that
 test now uses the unclosed `STREAM (t` and `STREAM (SELECT 1)` forms; the other
 73 tests are unchanged.
+
+Increment 75 closed the with class to 20 of 20 credited rules. It added the
+`?`/`:name` parameter markers and the ungated `constant` forms, the gated
+`integerValue`/`singleStringLit` positions (`BUCKETS`, the `TABLESAMPLE`
+bucket and seed, `VERSION AS OF`, property values, typed literals, and interval
+values), `quotedIdentifier` with the default-off `double_quoted_identifiers`
+flag, the completed `strictIdentifier`/`simpleStrictIdentifier` alternatives,
+and the audited `query : ctes? queryTerm queryOrganization` credit. The parser
+flags are configuration with the pinned defaults and no SQL `SET`. The AST adds
+`SqlParameterMarker` and sibling marker fields on the bucket, sample, version,
+property, typed-literal, and interval nodes; the parameter-free fields and
+`toString` are unchanged. The lexer moved `QUESTION` from missing to tested, so
+the lexer is 378 tested / 102 implemented / 2 partial / 0 missing. The parser
+matrix is 182 tested / 2 implemented / 14 partial / 86 missing / 1
+out-of-scope; the with row is 20 of 20 = 100.00%, the first coverage PASS. The
+gate is 6 FAIL / 29 PASS; the coverage rows are select 86.99%, with 100.00%,
+ddl 76.50%, dml 84.76%, set 86.99%, describe 86.67%, and other 70.40%. The
+labelled parity is unchanged at 16,530 / 16,271 / 259 / 0 / 0, the statement
+SHA-256 and the 697/146 corpus are unchanged, and the AST probe over the 16,928
+accepted statements found 0 differences, 0 removals, and 0 additions. The l0
+query class, by-class counts, and structural checks are unchanged; the partial
+cause distribution moved inline table 9 -> 10 and `symbol :` 5 -> 4. The suite
+has 2318 passing tests and 5 skips.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

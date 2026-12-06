@@ -88,6 +88,7 @@ const Map<String, SqlTok> sqlSymbols = {
   '.': SqlTok.dot,
   ';': SqlTok.semicolon,
   ':': SqlTok.colon,
+  '?': SqlTok.question,
 };
 
 /// The `WS` character set of `SqlBaseLexer.g4`, as a dispatch string.
@@ -232,6 +233,15 @@ final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _quotedIdentifier =
 /// An identifier: unquoted, or backtick-quoted.
 Parser<ParseError, SqlGreen> identifierToken() =>
     lexeme(_bareIdentifier | _quotedIdentifier);
+
+/// A backtick-quoted identifier only.
+Parser<ParseError, SqlGreen> backQuotedIdentifierToken() =>
+    lexeme(_quotedIdentifier);
+
+/// A double-quoted string token only.
+Parser<ParseError, SqlGreen> doubleQuotedStringToken() => lexeme(
+  _doubleQuotedRun.map((t) => GreenToken<SqlTok, SqlSyn>(SqlTok.string, t)),
+);
 
 /// The words in `strictNonReserved` in `SqlBaseParser.g4`.
 ///

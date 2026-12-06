@@ -134,6 +134,9 @@ enum SqlTok {
   /// `:`, the semi-structured path separator. `::` is [doubleColon].
   colon,
 
+  /// `?`, a positional parameter marker.
+  question,
+
   /// `::`
   doubleColon,
 
@@ -1029,6 +1032,18 @@ enum SqlSyn {
 
   /// A string literal.
   stringLiteral,
+
+  /// One string literal or parameter marker (no coalescing).
+  singleStringLit,
+
+  /// `INTEGER_VALUE` or a parameter marker.
+  integerValue,
+
+  /// `?`, a positional parameter marker.
+  parameterMarker,
+
+  /// `:name`, a named parameter marker.
+  namedParameterMarker,
 
   /// `NULL`
   nullLiteral,

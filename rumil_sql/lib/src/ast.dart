@@ -340,11 +340,17 @@ final class SqlTypedLiteral extends SqlExpression {
   /// The decoded string value.
   final String value;
 
+  /// The parameter marker, when the value is a `?` or `:name`.
+  final SqlParameterMarker? parameter;
+
   /// Creates a typed literal.
-  const SqlTypedLiteral(this.kind, this.raw, this.value);
+  const SqlTypedLiteral(this.kind, this.raw, this.value, {this.parameter});
 
   @override
-  String toString() => 'SqlTypedLiteral(${kind.name}, $value)';
+  String toString() =>
+      parameter == null
+          ? 'SqlTypedLiteral(${kind.name}, $value)'
+          : 'SqlTypedLiteral(${kind.name}, $parameter)';
 }
 
 /// An `X'...'` binary literal.
@@ -373,11 +379,15 @@ final class SqlIntervalPart {
   /// The unit, uppercased.
   final String unit;
 
+  /// The parameter marker when the value is a `?` or `:name`.
+  final SqlParameterMarker? valueParameter;
+
   /// Creates an interval part.
-  const SqlIntervalPart(this.value, this.unit);
+  const SqlIntervalPart(this.value, this.unit, {this.valueParameter});
 
   @override
-  String toString() => '$value $unit';
+  String toString() =>
+      valueParameter == null ? '$value $unit' : '${valueParameter!} $unit';
 }
 
 /// An interval literal.
@@ -418,11 +428,23 @@ final class SqlIntervalRange extends SqlInterval {
   @override
   final String raw;
 
+  /// The parameter marker when the value is a `?` or `:name`.
+  final SqlParameterMarker? valueParameter;
+
   /// Creates a range interval.
-  const SqlIntervalRange(this.value, this.fromUnit, this.toUnit, this.raw);
+  const SqlIntervalRange(
+    this.value,
+    this.fromUnit,
+    this.toUnit,
+    this.raw, {
+    this.valueParameter,
+  });
 
   @override
-  String toString() => 'SqlIntervalRange($value $fromUnit TO $toUnit)';
+  String toString() =>
+      valueParameter == null
+          ? 'SqlIntervalRange($value $fromUnit TO $toUnit)'
+          : 'SqlIntervalRange($valueParameter $fromUnit TO $toUnit)';
 }
 
 /// A string literal.
@@ -441,6 +463,38 @@ final class SqlString extends SqlExpression {
 
   @override
   String toString() => 'SqlString($value)';
+}
+
+/// Whether a parameter marker is positional or named.
+enum SqlParameterKind {
+  /// `?`.
+  positional,
+
+  /// `:name`.
+  named,
+}
+
+/// A `?` or `:name` parameter marker.
+final class SqlParameterMarker extends SqlExpression {
+  /// The marker kind.
+  final SqlParameterKind kind;
+
+  /// The decoded name for a named marker, or null for a positional marker.
+  final String? name;
+
+  /// Creates a positional marker.
+  const SqlParameterMarker.positional()
+    : kind = SqlParameterKind.positional,
+      name = null;
+
+  /// Creates a named marker.
+  const SqlParameterMarker.named(this.name) : kind = SqlParameterKind.named;
+
+  @override
+  String toString() =>
+      kind == SqlParameterKind.positional
+          ? 'SqlParameterMarker(positional)'
+          : 'SqlParameterMarker(named: $name)';
 }
 
 /// `NULL`.
@@ -1738,21 +1792,34 @@ final class SqlSampleRows extends SqlSampleMethod {
 
 /// `BUCKET numerator OUT OF denominator [ON target]`.
 final class SqlSampleBucket extends SqlSampleMethod {
-  /// The bucket numerator.
-  final int numerator;
+  /// The bucket numerator, or null when it is a parameter.
+  final int? numerator;
 
-  /// The bucket denominator.
-  final int denominator;
+  /// The bucket denominator, or null when it is a parameter.
+  final int? denominator;
+
+  /// The numerator parameter marker, or null for an integer numerator.
+  final SqlParameterMarker? numeratorParameter;
+
+  /// The denominator parameter marker, or null for an integer denominator.
+  final SqlParameterMarker? denominatorParameter;
 
   /// The `ON` target, or null.
   final SqlSampleOn? on;
 
   /// Creates a bucket sample.
-  const SqlSampleBucket(this.numerator, this.denominator, {this.on});
+  const SqlSampleBucket(
+    this.numerator,
+    this.denominator, {
+    this.on,
+    this.numeratorParameter,
+    this.denominatorParameter,
+  });
 
   @override
   String toString() =>
-      'SqlSampleBucket($numerator OUT OF $denominator'
+      'SqlSampleBucket(${numerator ?? numeratorParameter} OUT OF '
+      '${denominator ?? denominatorParameter}'
       '${on == null ? '' : ', on: $on'})';
 }
 
@@ -1794,12 +1861,16 @@ final class SqlSample {
   /// The `REPEATABLE` seed, or null.
   final int? seed;
 
+  /// The seed parameter marker, or null.
+  final SqlParameterMarker? seedParameter;
+
   /// Creates a sample clause.
-  const SqlSample(this.method, {this.type, this.seed});
+  const SqlSample(this.method, {this.type, this.seed, this.seedParameter});
 
   @override
   String toString() =>
-      'SqlSample(type: ${type?.name}, method: $method, seed: $seed)';
+      'SqlSample(type: ${type?.name}, method: $method, '
+      'seed: ${seed ?? seedParameter})';
 }
 
 /// The version or timestamp domain of a temporal or changes clause.
@@ -1825,12 +1896,24 @@ final class SqlVersion {
   /// Whether the value was an integer literal.
   final bool integer;
 
+  /// The parameter marker when the version is `?` or `:name`.
+  final SqlParameterMarker? parameter;
+
   /// Creates a version.
-  const SqlVersion(this.value, {required this.integer});
+  const SqlVersion(this.value, {required this.integer, this.parameter});
+
+  /// Creates a parameter version.
+  const SqlVersion.parameter(SqlParameterMarker this.parameter)
+    : value = '',
+      integer = false;
 
   @override
   String toString() =>
-      integer ? 'SqlVersion($value)' : 'SqlVersion(\'$value\')';
+      parameter != null
+          ? 'SqlVersion(parameter: $parameter)'
+          : integer
+          ? 'SqlVersion($value)'
+          : 'SqlVersion(\'$value\')';
 }
 
 /// A `FOR? (SYSTEM_VERSION | VERSION | SYSTEM_TIME | TIMESTAMP) AS OF value`
@@ -3378,19 +3461,24 @@ final class SqlBucketSpec {
   /// The `SORTED BY` keys, in source order.
   final List<SqlBucketSort> sortedBy;
 
-  /// The bucket count.
-  final int buckets;
+  /// The bucket count, or null when it is a parameter.
+  final int? buckets;
+
+  /// The bucket-count parameter marker, or null.
+  final SqlParameterMarker? bucketsParameter;
 
   /// Creates a bucket specification.
   const SqlBucketSpec(
     this.columns, {
     this.sortedBy = const [],
-    required this.buckets,
+    this.buckets,
+    this.bucketsParameter,
   });
 
   @override
   String toString() =>
-      'SqlBucketSpec($columns, sortedBy: $sortedBy, buckets: $buckets)';
+      'SqlBucketSpec($columns, sortedBy: $sortedBy, '
+      'buckets: ${buckets ?? bucketsParameter})';
 }
 
 /// One `name [ASC|DESC]` bucket sort key.
@@ -5129,11 +5217,21 @@ final class SqlSerdeProperty {
   /// Whether `=` separated the key and the value.
   final bool hasEquals;
 
+  /// The parameter marker when the value is a `?` or `:name`.
+  final SqlParameterMarker? valueParameter;
+
   /// Creates a serde property.
-  const SqlSerdeProperty(this.key, {this.value, this.hasEquals = false});
+  const SqlSerdeProperty(
+    this.key, {
+    this.value,
+    this.hasEquals = false,
+    this.valueParameter,
+  });
 
   @override
-  String toString() => 'SqlSerdeProperty($key, $value, hasEquals: $hasEquals)';
+  String toString() =>
+      'SqlSerdeProperty($key, ${value ?? valueParameter}, '
+      'hasEquals: $hasEquals)';
 }
 
 /// A `ROW FORMAT` clause.

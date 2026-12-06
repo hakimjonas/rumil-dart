@@ -43,6 +43,7 @@ import 'expression.dart';
 import 'lexer.dart';
 import 'lower.dart';
 import 'metadata.dart';
+import 'params.dart';
 import 'refresh.dart';
 import 'relation_clauses.dart';
 import 'repair.dart';
@@ -58,14 +59,17 @@ import 'validation.dart';
 /// Build once per dialect and reuse: constructing the parsers allocates the
 /// whole grammar, and the parsers are immutable after construction.
 final class SqlGrammar {
-  /// Builds the grammar for [dialect].
-  SqlGrammar(this.dialect) {
-    expressions = SqlExpressions(dialect, () => query);
+  /// Builds the grammar for [dialect] with [flags].
+  SqlGrammar(this.dialect, {this.flags = const SqlParserFlags()}) {
+    expressions = SqlExpressions(dialect, () => query, flags: flags);
   }
 
   /// The dialect this grammar was built for. No rule diverges between
   /// [SqlDialect.spark] and [SqlDialect.databricks] in this increment.
   final SqlDialect dialect;
+
+  /// The parser configuration flags.
+  final SqlParserFlags flags;
 
   /// The expression grammar used by this statement grammar.
   late final SqlExpressions expressions;
@@ -701,7 +705,10 @@ final class SqlGrammar {
       _propertyKey | stringToken();
 
   late final SqlGreenParser _propertyValue =
-      numberToken() | (_keyword('true') | _keyword('false')) | stringToken();
+      numberToken() |
+      (_keyword('true') | _keyword('false')) |
+      stringToken() |
+      expressions.parameterMarker;
 
   late final SqlGreenParser _rowFormatDelimited =
       sqlNode(SqlSyn.rowFormatDelimited, [
@@ -846,6 +853,7 @@ final class SqlGrammar {
             null) {
           return 'BUCKET ... ON is not supported';
         }
+        if (_sampleHasParameter(method)) return null;
         final numbers = _sampleIntegers(method);
         if (numbers.length < 2) return 'invalid TABLESAMPLE bucket';
         final denominator = numbers[1];
@@ -1114,10 +1122,10 @@ final class SqlGrammar {
 
   late final SqlGreenParser _sampleBucket = sqlNode(SqlSyn.sampleBucket, [
     singlePart(_keyword('bucket')),
-    singlePart(_sampleInteger),
+    singlePart(expressions.integerValue),
     singlePart(_keyword('out')),
     singlePart(_keyword('of')),
-    singlePart(_sampleInteger),
+    singlePart(expressions.integerValue),
     optionalPart(_sampleOn),
   ]);
 
@@ -1142,19 +1150,9 @@ final class SqlGrammar {
       sqlNode(SqlSyn.sampleRepeatable, [
         singlePart(_keyword('repeatable')),
         singlePart(symbolToken('(')),
-        singlePart(_sampleInteger),
+        singlePart(expressions.integerValue),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]);
-
-  /// An unsigned integer: `INTEGER_VALUE`.
-  late final SqlGreenParser _sampleInteger = numberToken().flatMap((green) {
-    final text = significantText(green) ?? '';
-    return RegExp(r'^[0-9]+$').hasMatch(text)
-        ? succeed<ParseError, SqlGreen>(green)
-        : failure<ParseError, SqlGreen>(
-          CustomError('sample integer', Location.zero),
-        ).expect('integer');
-  });
 
   /// An integer or a decimal with a dot: `integerValue | DECIMAL_VALUE`.
   late final SqlGreenParser _samplePercentValue = numberToken().flatMap((
@@ -1559,10 +1557,17 @@ final class SqlGrammar {
   /// follows, which starts the clause. [extraStopWords] joins
   /// [aliasStopWords] for a caller that owns its own clause word.
   SqlGreenParser _implicitTableAliasName(Set<String> extraStopWords) =>
-      strictIdentifierToken().flatMap((green) {
-        final text = significantText(green)?.toLowerCase();
+      expressions.strictIdentifierParser.flatMap((green) {
+        final tokenText = significantText(green)?.toLowerCase();
+        final quotedText =
+            tokenText == null
+                ? _quotedIdentifierText(green)?.toLowerCase()
+                : null;
+        final text = tokenText ?? quotedText;
+        final quoted =
+            tokenText != null ? tokenText.startsWith('`') : quotedText != null;
         if (text == null ||
-            (!text.startsWith('`') &&
+            (!quoted &&
                 (text == 'select' ||
                     text == 'map' ||
                     text == 'reduce' ||
@@ -1572,7 +1577,7 @@ final class SqlGrammar {
             CustomError('table alias', Location.zero),
           );
         }
-        if (!text.startsWith('`') && (text == 'pivot' || text == 'unpivot')) {
+        if (!quoted && (text == 'pivot' || text == 'unpivot')) {
           final ahead = text == 'pivot' ? _parenAhead : _unpivotBodyAhead;
           return ahead.flatMap(
             (isClause) =>
@@ -1583,7 +1588,7 @@ final class SqlGrammar {
                     : succeed<ParseError, SqlGreen>(green),
           );
         }
-        if (!text.startsWith('`') && text == 'insert') {
+        if (!quoted && text == 'insert') {
           return _insertIntoAhead.flatMap(
             (isClause) =>
                 isClause
@@ -1593,7 +1598,7 @@ final class SqlGrammar {
                     : succeed<ParseError, SqlGreen>(green),
           );
         }
-        if (!text.startsWith('`') && (text == 'approx' || text == 'exact')) {
+        if (!quoted && (text == 'approx' || text == 'exact')) {
           return _nearestAhead.flatMap(
             (isClause) =>
                 isClause
@@ -1605,6 +1610,15 @@ final class SqlGrammar {
         }
         return succeed<ParseError, SqlGreen>(green);
       });
+
+  /// The text of a double-quoted identifier name node, or null.
+  String? _quotedIdentifierText(SqlGreen green) {
+    for (final child in _greenChildren(green)) {
+      final token = significantToken(child);
+      if (token != null && token.kind == SqlTok.string) return token.text;
+    }
+    return null;
+  }
 
   /// Whether the next significant token is `(`.
   late final Parser<ParseError, bool> _parenAhead =
@@ -2315,12 +2329,32 @@ double? _samplePercentValueOf(SqlGreen method) {
 List<int> _sampleIntegers(SqlGreen method) {
   final numbers = <int>[];
   for (final child in _greenChildren(method)) {
+    if (_greenKind(child) == SqlSyn.integerValue) {
+      final text = firstTextOfKind(_greenChildren(child), SqlTok.number);
+      final value = text == null ? null : int.tryParse(text);
+      if (value != null) numbers.add(value);
+      continue;
+    }
     final token = significantToken(child);
     if (token == null || token.kind != SqlTok.number) continue;
     final value = int.tryParse(token.text);
     if (value != null) numbers.add(value);
   }
   return numbers;
+}
+
+bool _sampleHasParameter(SqlGreen method) {
+  for (final child in _greenChildren(method)) {
+    if (_greenKind(child) != SqlSyn.integerValue) continue;
+    for (final nested in _greenChildren(child)) {
+      final kind = _greenKind(nested);
+      if (kind == SqlSyn.parameterMarker ||
+          kind == SqlSyn.namedParameterMarker) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 SqlSyn? _greenKind(SqlGreen green) =>

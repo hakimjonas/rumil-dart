@@ -887,7 +887,7 @@ final class SqlDdlGrammar {
       ]),
     ),
     singlePart(_keyword('into')),
-    singlePart(numberToken()),
+    singlePart(expressions.integerValue),
     singlePart(_keyword('buckets')),
   ]);
 

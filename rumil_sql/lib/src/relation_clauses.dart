@@ -32,7 +32,7 @@ final class SqlRelationClausesGrammar {
 
   /// `INTEGER_VALUE | stringLit`.
   late final SqlGreenParser version = sqlNode(SqlSyn.version, [
-    singlePart(_integerVersion | _stringVersion),
+    singlePart(_integerVersion | expressions.stringLitParser),
   ]);
 
   late final SqlGreenParser _integerVersion = numberToken().flatMap((green) {
@@ -43,16 +43,6 @@ final class SqlRelationClausesGrammar {
           CustomError('integer version', Location.zero),
         ).expect('integer version');
   });
-
-  /// The expression grammar's `stringLit`, which coalesces adjacent literals.
-  late final SqlGreenParser _stringVersion = expressions.expression.flatMap(
-    (green) =>
-        syntaxKindOf(green) == SqlSyn.stringLiteral
-            ? succeed<ParseError, SqlGreen>(green)
-            : failure<ParseError, SqlGreen>(
-              CustomError('string version', Location.zero),
-            ).expect('string version'),
-  );
 
   // ---- temporalClause ----
 
@@ -308,11 +298,39 @@ final class SqlRelationClausesGrammar {
           _streamName)
       .flatMap((green) => relationFollow.map((_) => green));
 
+  /// A stream source name that is not a bare `strictNonReserved` word.
+  ///
+  /// `JOIN`, `UNION`, and the other join/set keywords are relation follows,
+  /// not stream names, so the stream branch fails and the table alternative
+  /// runs.
+  late final SqlGreenParser _streamSourceName = expressions.qualifiedNameParser
+      .flatMap((name) {
+        final parts =
+            childrenOf(name)
+                .where((child) => syntaxKindOf(child) == SqlSyn.identifierName)
+                .toList();
+        if (parts.length == 1) {
+          final raw = firstTextOfKind(
+            childrenOf(parts.first),
+            SqlTok.identifier,
+          );
+          if (raw != null &&
+              !raw.startsWith('`') &&
+              (strictNonReservedWords.contains(raw.toLowerCase()) ||
+                  raw.toLowerCase() == 'minus')) {
+            return failure<ParseError, SqlGreen>(
+              CustomError('stream name', Location.zero),
+            ).expect('stream name');
+          }
+        }
+        return succeed<ParseError, SqlGreen>(name);
+      });
+
   /// `STREAM multipartIdentifier streamChangesClause? optionsClause?`
   /// `identifiedByClause? watermarkClause? tableAlias`.
   late final SqlGreenParser _streamName = sqlNode(SqlSyn.streamRelation, [
     singlePart(_keyword('stream')),
-    singlePart(expressions.qualifiedNameParser),
+    singlePart(_streamSourceName),
     optionalPart(streamChangesClause),
     optionalPart(optionsClause),
     optionalPart(identifiedByClause),
@@ -326,7 +344,7 @@ final class SqlRelationClausesGrammar {
       sqlNode(SqlSyn.streamRelation, [
         singlePart(_keyword('stream')),
         singlePart(symbolToken('(')),
-        singlePart(expressions.qualifiedNameParser),
+        singlePart(_streamSourceName),
         singlePart(symbolToken(')')),
         optionalPart(optionsClause),
         optionalPart(identifiedByClause),

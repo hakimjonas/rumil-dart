@@ -237,7 +237,7 @@
         },
         {
           "cause": "inline table",
-          "count": 9
+          "count": 10
         },
         {
           "cause": "tablesample",
@@ -256,10 +256,6 @@
           "count": 5
         },
         {
-          "cause": "symbol :",
-          "count": 5
-        },
-        {
           "cause": "transform",
           "count": 5
         },
@@ -269,6 +265,10 @@
         },
         {
           "cause": "identifier as",
+          "count": 4
+        },
+        {
+          "cause": "symbol :",
           "count": 4
         },
         {
@@ -776,61 +776,61 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 173,
+        "tested": 182,
         "implemented": 2,
-        "partial": 19,
-        "missing": 90,
+        "partial": 14,
+        "missing": 86,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 117,
+          "tested": 126,
           "implemented": 1,
-          "partial": 12,
-          "missing": 16
+          "partial": 7,
+          "missing": 12
         },
         "with": {
           "rules": 20,
-          "tested": 12,
+          "tested": 20,
           "implemented": 0,
-          "partial": 4,
-          "missing": 4
+          "partial": 0,
+          "missing": 0
         },
         "ddl": {
           "rules": 200,
-          "tested": 143,
+          "tested": 152,
           "implemented": 1,
-          "partial": 14,
-          "missing": 42
+          "partial": 9,
+          "missing": 38
         },
         "dml": {
           "rules": 164,
-          "tested": 129,
+          "tested": 138,
           "implemented": 1,
-          "partial": 13,
-          "missing": 21
+          "partial": 8,
+          "missing": 17
         },
         "set": {
           "rules": 146,
-          "tested": 117,
+          "tested": 126,
           "implemented": 1,
-          "partial": 12,
-          "missing": 16
+          "partial": 7,
+          "missing": 12
         },
         "describe": {
           "rules": 150,
-          "tested": 120,
+          "tested": 129,
           "implemented": 1,
-          "partial": 12,
-          "missing": 17
+          "partial": 7,
+          "missing": 13
         },
         "other": {
           "rules": 250,
-          "tested": 165,
+          "tested": 174,
           "implemented": 2,
-          "partial": 19,
-          "missing": 64
+          "partial": 14,
+          "missing": 60
         }
       }
     },
@@ -839,10 +839,10 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 377,
+        "tested": 378,
         "implemented": 102,
         "partial": 2,
-        "missing": 1,
+        "missing": 0,
         "out-of-scope": 0
       }
     }
