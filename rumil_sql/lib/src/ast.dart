@@ -1802,6 +1802,172 @@ final class SqlSample {
       'SqlSample(type: ${type?.name}, method: $method, seed: $seed)';
 }
 
+/// The version or timestamp domain of a temporal or changes clause.
+enum SqlTemporalKind {
+  /// `SYSTEM_VERSION`.
+  systemVersion,
+
+  /// `VERSION`.
+  version,
+
+  /// `SYSTEM_TIME`.
+  systemTime,
+
+  /// `TIMESTAMP`.
+  timestamp,
+}
+
+/// A `version` value: an integer literal or a string literal.
+final class SqlVersion {
+  /// The written value, decoded for a string literal.
+  final String value;
+
+  /// Whether the value was an integer literal.
+  final bool integer;
+
+  /// Creates a version.
+  const SqlVersion(this.value, {required this.integer});
+
+  @override
+  String toString() =>
+      integer ? 'SqlVersion($value)' : 'SqlVersion(\'$value\')';
+}
+
+/// A `FOR? (SYSTEM_VERSION | VERSION | SYSTEM_TIME | TIMESTAMP) AS OF value`
+/// temporal clause.
+final class SqlTemporalClause {
+  /// The written kind.
+  final SqlTemporalKind kind;
+
+  /// Whether `FOR` was written.
+  final bool forClause;
+
+  /// The version value for a version kind, or null for a time kind.
+  final SqlVersion? version;
+
+  /// The timestamp value for a time kind, or null for a version kind.
+  final SqlExpression? timestamp;
+
+  /// Creates a temporal clause.
+  const SqlTemporalClause(
+    this.kind, {
+    required this.forClause,
+    this.version,
+    this.timestamp,
+  });
+
+  @override
+  String toString() =>
+      'SqlTemporalClause(${kind.name}, forClause: $forClause'
+      '${version == null ? '' : ', version: $version'}'
+      '${timestamp == null ? '' : ', timestamp: $timestamp'})';
+}
+
+/// The optional `INCLUSIVE` or `EXCLUSIVE` marker on a changes bound.
+enum SqlChangesBoundary {
+  /// `INCLUSIVE`.
+  inclusive,
+
+  /// `EXCLUSIVE`.
+  exclusive,
+}
+
+/// One start or end bound of a [SqlChangesClause].
+final class SqlChangesBound {
+  /// The written kind.
+  final SqlTemporalKind kind;
+
+  /// The version value for a version kind, or null for a time kind.
+  final SqlVersion? version;
+
+  /// The timestamp value for a time kind, or null for a version kind.
+  final SqlExpression? timestamp;
+
+  /// The written boundary marker, or null when neither was written.
+  final SqlChangesBoundary? boundary;
+
+  /// Creates a changes bound.
+  const SqlChangesBound({
+    required this.kind,
+    this.version,
+    this.timestamp,
+    this.boundary,
+  });
+
+  @override
+  String toString() =>
+      'SqlChangesBound(${kind.name}'
+      '${version == null ? '' : ', version: $version'}'
+      '${timestamp == null ? '' : ', timestamp: $timestamp'}'
+      '${boundary == null ? '' : ', boundary: ${boundary!.name}'})';
+}
+
+/// A `CHANGES FROM ... [TO ...]` changes clause.
+final class SqlChangesClause {
+  /// The optional start bound. Null only for a streaming changes clause.
+  final SqlChangesBound? start;
+
+  /// The optional end bound.
+  final SqlChangesBound? end;
+
+  /// Creates a changes clause.
+  const SqlChangesClause({this.start, this.end});
+
+  @override
+  String toString() => 'SqlChangesClause(start: $start, end: $end)';
+}
+
+/// A `CHANGES [FROM ...]` streaming changes clause with no end bound.
+final class SqlStreamChangesClause {
+  /// The optional start bound, or null when the clause is bare `CHANGES`.
+  final SqlChangesBound? start;
+
+  /// Creates a streaming changes clause.
+  const SqlStreamChangesClause({this.start});
+
+  @override
+  String toString() => 'SqlStreamChangesClause(start: $start)';
+}
+
+/// A `WATERMARK expression DELAY OF interval` clause.
+final class SqlWatermarkClause {
+  /// The watermark column expression.
+  final SqlExpression column;
+
+  /// The delay interval expression.
+  final SqlExpression delay;
+
+  /// Creates a watermark clause.
+  const SqlWatermarkClause(this.column, this.delay);
+
+  @override
+  String toString() => 'SqlWatermarkClause($column DELAY OF $delay)';
+}
+
+/// An `IDENTIFIED BY name` clause.
+final class SqlIdentifiedByClause {
+  /// The source name as written.
+  final String source;
+
+  /// Creates an identified-by clause.
+  const SqlIdentifiedByClause(this.source);
+
+  @override
+  String toString() => 'SqlIdentifiedByClause($source)';
+}
+
+/// A `WITH (property, ...)` relation options clause.
+final class SqlRelationOptions {
+  /// The options, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Creates a relation options clause.
+  const SqlRelationOptions(this.properties);
+
+  @override
+  String toString() => 'SqlRelationOptions($properties)';
+}
+
 /// A table reference.
 final class SqlTable extends SqlRelation {
   /// The table name.
@@ -1810,14 +1976,26 @@ final class SqlTable extends SqlRelation {
   @override
   final SqlTableAlias? alias;
 
+  /// The optional temporal clause.
+  final SqlTemporalClause? temporal;
+
+  /// The optional `WITH (...)` relation options.
+  final SqlRelationOptions? options;
+
   /// Creates a table relation.
-  const SqlTable(this.name, [this.alias]);
+  const SqlTable(this.name, {this.alias, this.temporal, this.options});
 
   @override
-  String toString() =>
-      alias == null
-          ? 'SqlTable(${name.joined})'
-          : 'SqlTable(${name.joined} AS $alias)';
+  String toString() {
+    final parts = <String>[
+      if (alias != null) 'AS $alias',
+      if (temporal != null) 'temporal: $temporal',
+      if (options != null) 'options: $options',
+    ];
+    return parts.isEmpty
+        ? 'SqlTable(${name.joined})'
+        : 'SqlTable(${name.joined} ${parts.join(', ')})';
+  }
 }
 
 /// A parenthesized query used as a relation.
@@ -1879,6 +2057,103 @@ final class SqlTableFunction extends SqlRelation {
       alias == null
           ? 'SqlTableFunction(${name.joined}, $arguments)'
           : 'SqlTableFunction(${name.joined}, $arguments AS $alias)';
+}
+
+/// A `STREAM ...` relation.
+final class SqlStreamRelation extends SqlRelation {
+  /// The streamed source: a table or a table function.
+  final SqlRelation source;
+
+  /// Whether the source name or call was parenthesized.
+  final bool parenthesized;
+
+  /// The optional streaming changes clause.
+  final SqlStreamChangesClause? changes;
+
+  /// The optional `WITH (...)` relation options.
+  final SqlRelationOptions? options;
+
+  /// The optional `IDENTIFIED BY` clause.
+  final SqlIdentifiedByClause? identifiedBy;
+
+  /// The optional watermark clause.
+  final SqlWatermarkClause? watermark;
+
+  /// Creates a stream relation.
+  const SqlStreamRelation(
+    this.source, {
+    this.parenthesized = false,
+    this.changes,
+    this.options,
+    this.identifiedBy,
+    this.watermark,
+  });
+
+  @override
+  SqlTableAlias? get alias => source.alias;
+
+  @override
+  String toString() =>
+      'SqlStreamRelation($source'
+      '${parenthesized ? ', parenthesized: true' : ''}'
+      '${changes == null ? '' : ', changes: $changes'}'
+      '${options == null ? '' : ', options: $options'}'
+      '${identifiedBy == null ? '' : ', identifiedBy: $identifiedBy'}'
+      '${watermark == null ? '' : ', watermark: $watermark'})';
+}
+
+/// An `identifierReference CHANGES FROM ...` relation.
+final class SqlChangelogRelation extends SqlRelation {
+  /// The changed table.
+  final SqlTable table;
+
+  /// The changes clause.
+  final SqlChangesClause changes;
+
+  /// Creates a changelog relation.
+  const SqlChangelogRelation(this.table, this.changes);
+
+  @override
+  SqlTableAlias? get alias => table.alias;
+
+  @override
+  String toString() => 'SqlChangelogRelation($table, $changes)';
+}
+
+/// A relation followed by a watermark clause.
+final class SqlWatermarkedRelation extends SqlRelation {
+  /// The watermarked relation.
+  final SqlRelation relation;
+
+  /// The watermark clause.
+  final SqlWatermarkClause watermark;
+
+  /// Creates a watermarked relation.
+  const SqlWatermarkedRelation(this.relation, this.watermark);
+
+  @override
+  SqlTableAlias? get alias => relation.alias;
+
+  @override
+  String toString() => 'SqlWatermarkedRelation($relation, $watermark)';
+}
+
+/// A relation followed by an `IDENTIFIED BY` clause.
+final class SqlIdentifiedByRelation extends SqlRelation {
+  /// The identified relation.
+  final SqlRelation relation;
+
+  /// The identified-by clause.
+  final SqlIdentifiedByClause identifiedBy;
+
+  /// Creates an identified-by relation.
+  const SqlIdentifiedByRelation(this.relation, this.identifiedBy);
+
+  @override
+  SqlTableAlias? get alias => relation.alias;
+
+  @override
+  String toString() => 'SqlIdentifiedByRelation($relation, $identifiedBy)';
 }
 
 /// The join kind in a FROM clause.

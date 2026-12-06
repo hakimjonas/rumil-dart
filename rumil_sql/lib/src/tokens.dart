@@ -298,6 +298,36 @@ enum SqlSyn {
   /// The argument list of an [executeImmediateUsing].
   executeImmediateArguments,
 
+  /// A `STREAM ...` relation.
+  streamRelation,
+
+  /// An `identifierReference CHANGES FROM ...` relation.
+  changelogRelation,
+
+  /// A `FOR? ... AS OF ...` temporal clause.
+  temporalClause,
+
+  /// A `CHANGES FROM ...` changes clause.
+  changesClause,
+
+  /// A `CHANGES [FROM ...]` streaming changes clause.
+  streamChangesClause,
+
+  /// A `WATERMARK expression DELAY OF interval` clause.
+  watermarkClause,
+
+  /// An `IDENTIFIED BY name` clause.
+  identifiedByClause,
+
+  /// A `WITH (property, ...)` relation options clause.
+  relationOptions,
+
+  /// An `INTEGER_VALUE` or `stringLit` version.
+  version,
+
+  /// A table function call without its trailing clauses.
+  tableFunctionCall,
+
   /// An `ANALYZE TABLE` statement.
   analyze,
 

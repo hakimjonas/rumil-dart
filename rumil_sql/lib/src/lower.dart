@@ -3107,15 +3107,21 @@ SqlRelation? _lowerRelation(SqlGreen node, SqlDialect dialect) {
 SqlRelation? _lowerRelationPrimary(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   SqlRelation? base;
+  final stream = firstOfKind(children, SqlSyn.streamRelation);
+  final changelog = firstOfKind(children, SqlSyn.changelogRelation);
   final inline = firstOfKind(children, SqlSyn.inlineTable);
   final function = firstOfKind(children, SqlSyn.tableFunction);
   final query = firstOfKind(children, SqlSyn.query);
   final nested = firstOfKind(children, SqlSyn.relation);
   final name = firstOfKind(children, SqlSyn.qualifiedName);
-  if (inline != null) {
+  if (stream != null) {
+    base = _lowerStreamRelation(stream, dialect);
+  } else if (changelog != null) {
+    base = _lowerChangelogRelation(changelog, dialect);
+  } else if (inline != null) {
     base = _lowerInlineTable(inline, dialect);
   } else if (function != null) {
-    base = _lowerTableFunction(function, dialect);
+    base = _lowerTableFunctionRelation(function, dialect);
   } else if (query != null) {
     final subquery = lowerQuery(query, dialect);
     base =
@@ -3130,14 +3136,271 @@ SqlRelation? _lowerRelationPrimary(SqlGreen node, SqlDialect dialect) {
     }
   } else if (name != null) {
     final lowered = _lowerName(name);
+    final temporalNode = firstOfKind(children, SqlSyn.temporalClause);
+    final optionsNode = firstOfKind(children, SqlSyn.relationOptions);
+    final temporal =
+        temporalNode == null
+            ? null
+            : _lowerTemporalClause(temporalNode, dialect);
+    if (temporalNode != null && temporal == null) return null;
+    final options =
+        optionsNode == null ? null : _lowerRelationOptions(optionsNode);
+    if (optionsNode != null && options == null) return null;
     base =
-        lowered == null ? null : SqlTable(lowered, _lowerTableAlias(children));
+        lowered == null
+            ? null
+            : SqlTable(
+              lowered,
+              alias: _lowerTableAlias(children),
+              temporal: temporal,
+              options: options,
+            );
   }
   if (base == null) return null;
   final sampleNode = firstOfKind(children, SqlSyn.sample);
-  if (sampleNode == null) return base;
-  final sample = _lowerSample(sampleNode, dialect);
-  return sample == null ? null : SqlSampledRelation(base, sample);
+  if (sampleNode != null) {
+    final sample = _lowerSample(sampleNode, dialect);
+    if (sample == null) return null;
+    base = SqlSampledRelation(base, sample);
+  }
+  final watermarkNode = firstOfKind(children, SqlSyn.watermarkClause);
+  if (watermarkNode != null) {
+    final watermark = _lowerWatermarkClause(watermarkNode, dialect);
+    if (watermark == null) return null;
+    base = SqlWatermarkedRelation(base, watermark);
+  }
+  return base;
+}
+
+SqlRelation? _lowerStreamRelation(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final parenthesized = children.any(
+    (child) => significantToken(child)?.kind == SqlTok.lparen,
+  );
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final callNode = firstOfKind(children, SqlSyn.tableFunctionCall);
+  final wrapper = firstOfKind(children, SqlSyn.tableFunction);
+  SqlRelation? source;
+  if (nameNode != null) {
+    final name = _lowerName(nameNode);
+    if (name == null) return null;
+    source = SqlTable(name, alias: _lowerTableAlias(children));
+  } else if (callNode != null) {
+    final call = _lowerTableFunctionCall(callNode, dialect);
+    if (call == null) return null;
+    source = SqlTableFunction(
+      call.name,
+      call.arguments,
+      _lowerTableAlias(children),
+    );
+  } else if (wrapper != null) {
+    final nestedCall = firstOfKind(
+      childrenOf(wrapper),
+      SqlSyn.tableFunctionCall,
+    );
+    if (nestedCall == null) return null;
+    final call = _lowerTableFunctionCall(nestedCall, dialect);
+    if (call == null) return null;
+    source = SqlTableFunction(
+      call.name,
+      call.arguments,
+      _lowerTableAlias(childrenOf(wrapper)),
+    );
+  } else {
+    return null;
+  }
+  final changesNode = firstOfKind(children, SqlSyn.streamChangesClause);
+  final changes =
+      changesNode == null
+          ? null
+          : _lowerStreamChangesClause(changesNode, dialect);
+  if (changesNode != null && changes == null) return null;
+  final optionsNode = firstOfKind(children, SqlSyn.relationOptions);
+  final options =
+      optionsNode == null ? null : _lowerRelationOptions(optionsNode);
+  if (optionsNode != null && options == null) return null;
+  final wrapperChildren =
+      wrapper == null ? const <SqlGreen>[] : childrenOf(wrapper);
+  final identifiedNode =
+      firstOfKind(children, SqlSyn.identifiedByClause) ??
+      firstOfKind(wrapperChildren, SqlSyn.identifiedByClause);
+  final identifiedBy =
+      identifiedNode == null ? null : _lowerIdentifiedByClause(identifiedNode);
+  if (identifiedNode != null && identifiedBy == null) return null;
+  final watermarkNode =
+      firstOfKind(children, SqlSyn.watermarkClause) ??
+      firstOfKind(wrapperChildren, SqlSyn.watermarkClause);
+  final watermark =
+      watermarkNode == null
+          ? null
+          : _lowerWatermarkClause(watermarkNode, dialect);
+  if (watermarkNode != null && watermark == null) return null;
+  return SqlStreamRelation(
+    source,
+    parenthesized: parenthesized,
+    changes: changes,
+    options: options,
+    identifiedBy: identifiedBy,
+    watermark: watermark,
+  );
+}
+
+SqlRelation? _lowerChangelogRelation(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final changesNode = firstOfKind(children, SqlSyn.changesClause);
+  if (nameNode == null || changesNode == null) return null;
+  final name = _lowerName(nameNode);
+  if (name == null) return null;
+  final changes = _lowerChangesClause(changesNode, dialect);
+  if (changes == null) return null;
+  final optionsNode = firstOfKind(children, SqlSyn.relationOptions);
+  final options =
+      optionsNode == null ? null : _lowerRelationOptions(optionsNode);
+  if (optionsNode != null && options == null) return null;
+  return SqlChangelogRelation(
+    SqlTable(name, alias: _lowerTableAlias(children), options: options),
+    changes,
+  );
+}
+
+SqlTemporalClause? _lowerTemporalClause(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final kind = _temporalKindOf(children);
+  if (kind == null) return null;
+  final hasFor = hasKeyword(children, 'for');
+  final versionNode = firstOfKind(children, SqlSyn.version);
+  if (versionNode != null) {
+    final version = _lowerVersion(versionNode);
+    if (version == null) return null;
+    return SqlTemporalClause(kind, forClause: hasFor, version: version);
+  }
+  final timestamp = _lowerFirstExpression(children, dialect);
+  if (timestamp == null) return null;
+  return SqlTemporalClause(kind, forClause: hasFor, timestamp: timestamp);
+}
+
+SqlVersion? _lowerVersion(SqlGreen node) {
+  final children = childrenOf(node);
+  final number = firstTextOfKind(children, SqlTok.number);
+  if (number != null) return SqlVersion(number, integer: true);
+  final string = firstTextOfKind(children, SqlTok.string);
+  if (string != null) {
+    return SqlVersion(decodeStringLiteral(string), integer: false);
+  }
+  return null;
+}
+
+SqlTemporalKind? _temporalKindOf(List<SqlGreen> children) {
+  if (hasKeyword(children, 'system_version')) {
+    return SqlTemporalKind.systemVersion;
+  }
+  if (hasKeyword(children, 'version')) return SqlTemporalKind.version;
+  if (hasKeyword(children, 'system_time')) return SqlTemporalKind.systemTime;
+  if (hasKeyword(children, 'timestamp')) return SqlTemporalKind.timestamp;
+  return null;
+}
+
+SqlChangesClause? _lowerChangesClause(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final toIndex = children.indexWhere((child) => isKeyword(child, 'to'));
+  final startChildren = toIndex == -1 ? children : children.sublist(0, toIndex);
+  final endChildren =
+      toIndex == -1 ? const <SqlGreen>[] : children.sublist(toIndex + 1);
+  final start = _lowerChangesBound(startChildren, dialect);
+  if (start == null) return null;
+  final end =
+      endChildren.isEmpty ? null : _lowerChangesBound(endChildren, dialect);
+  if (endChildren.isNotEmpty && end == null) return null;
+  return SqlChangesClause(start: start, end: end);
+}
+
+SqlChangesBound? _lowerChangesBound(
+  List<SqlGreen> children,
+  SqlDialect dialect,
+) {
+  final kind = _temporalKindOf(children);
+  if (kind == null) return null;
+  final versionNode = firstOfKind(children, SqlSyn.version);
+  final version = versionNode == null ? null : _lowerVersion(versionNode);
+  final timestamp =
+      versionNode == null ? _lowerFirstExpression(children, dialect) : null;
+  if (version == null && timestamp == null) return null;
+  final boundary =
+      hasKeyword(children, 'inclusive')
+          ? SqlChangesBoundary.inclusive
+          : hasKeyword(children, 'exclusive')
+          ? SqlChangesBoundary.exclusive
+          : null;
+  return SqlChangesBound(
+    kind: kind,
+    version: version,
+    timestamp: timestamp,
+    boundary: boundary,
+  );
+}
+
+SqlStreamChangesClause? _lowerStreamChangesClause(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  if (!hasKeyword(children, 'from')) return const SqlStreamChangesClause();
+  final start = _lowerChangesBound(children, dialect);
+  return start == null ? null : SqlStreamChangesClause(start: start);
+}
+
+SqlWatermarkClause? _lowerWatermarkClause(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final namedNode = firstOfKind(children, SqlSyn.namedExpression);
+  final column =
+      namedNode == null
+          ? null
+          : _lowerFirstExpression(childrenOf(namedNode), dialect);
+  SqlGreen? delayNode;
+  for (final child in children) {
+    if (syntaxKindOf(child) == SqlSyn.intervalLiteral) {
+      delayNode = child;
+      break;
+    }
+  }
+  final delay = delayNode == null ? null : lowerExpression(delayNode, dialect);
+  if (column == null || delay == null) return null;
+  return SqlWatermarkClause(column, delay);
+}
+
+SqlIdentifiedByClause? _lowerIdentifiedByClause(SqlGreen node) {
+  final nameNode = firstOfKind(childrenOf(node), SqlSyn.identifierName);
+  if (nameNode == null) return null;
+  final name = _lowerIdentifierName(nameNode);
+  return name == null ? null : SqlIdentifiedByClause(name);
+}
+
+SqlRelationOptions? _lowerRelationOptions(SqlGreen node) {
+  final list = firstOfKind(childrenOf(node), SqlSyn.propertyList);
+  return list == null ? null : SqlRelationOptions(_lowerProperties(list));
+}
+
+SqlRelation? _lowerTableFunctionRelation(SqlGreen node, SqlDialect dialect) {
+  final function = _lowerTableFunction(node, dialect);
+  if (function == null) return null;
+  SqlRelation relation = function;
+  final identifiedNode = firstOfKind(
+    childrenOf(node),
+    SqlSyn.identifiedByClause,
+  );
+  if (identifiedNode != null) {
+    final identified = _lowerIdentifiedByClause(identifiedNode);
+    if (identified == null) return null;
+    relation = SqlIdentifiedByRelation(relation, identified);
+  }
+  final watermarkNode = firstOfKind(childrenOf(node), SqlSyn.watermarkClause);
+  if (watermarkNode != null) {
+    final watermark = _lowerWatermarkClause(watermarkNode, dialect);
+    if (watermark == null) return null;
+    relation = SqlWatermarkedRelation(relation, watermark);
+  }
+  return relation;
 }
 
 SqlSample? _lowerSample(SqlGreen node, SqlDialect dialect) {
@@ -3320,6 +3583,22 @@ List<String> _lowerInlineTableColumnAliases(List<SqlGreen> children) {
 
 SqlTableFunction? _lowerTableFunction(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
+  final callNode =
+      syntaxKindOf(node) == SqlSyn.tableFunctionCall
+          ? node
+          : firstOfKind(children, SqlSyn.tableFunctionCall);
+  if (callNode == null) return null;
+  final call = _lowerTableFunctionCall(callNode, dialect);
+  if (call == null) return null;
+  return SqlTableFunction(
+    call.name,
+    call.arguments,
+    _lowerTableAlias(children),
+  );
+}
+
+SqlTableFunction? _lowerTableFunctionCall(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
   final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
   final liteNode = firstOfKind(children, SqlSyn.identifierLiteName);
   final name =
@@ -3333,7 +3612,6 @@ SqlTableFunction? _lowerTableFunction(SqlGreen node, SqlDialect dialect) {
   return SqlTableFunction(
     name,
     args == null ? const [] : _lowerArguments(childrenOf(args), dialect),
-    _lowerTableAlias(children),
   );
 }
 

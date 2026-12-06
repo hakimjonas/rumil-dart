@@ -1308,6 +1308,94 @@ true accepts moved from 12,353 to 12,362 and false rejects from 3,919 to 3,910.
 SELECT parity is 99.53%, query parity 99.49%, and overall parity 76.37%. False
 accepts stay 0 and the statement SHA-256 is unchanged.
 
+## Relation clauses
+
+Increment 73 added the pinned relation-clause family. The forms are:
+
+```text
+STREAM multipartIdentifier streamChangesClause? optionsClause?
+    identifiedByClause? watermarkClause? tableAlias
+STREAM (multipartIdentifier) optionsClause? identifiedByClause?
+    watermarkClause? tableAlias
+STREAM tableFunctionCallWithTrailingClauses
+STREAM (tableFunctionCall) identifiedByClause? watermarkClause? tableAlias
+
+temporalClause:
+    FOR? (SYSTEM_VERSION | VERSION) AS OF version
+  | FOR? (SYSTEM_TIME | TIMESTAMP) AS OF valueExpression
+changesClause:
+    CHANGES FROM (SYSTEM_VERSION | VERSION) version
+        (INCLUSIVE | EXCLUSIVE)?
+        (TO (SYSTEM_VERSION | VERSION) version (INCLUSIVE | EXCLUSIVE)?)?
+  | CHANGES FROM (SYSTEM_TIME | TIMESTAMP) valueExpression
+        (INCLUSIVE | EXCLUSIVE)?
+        (TO (SYSTEM_TIME | TIMESTAMP) valueExpression
+            (INCLUSIVE | EXCLUSIVE)?)?
+streamChangesClause:
+    CHANGES (FROM (SYSTEM_VERSION | VERSION) version
+        (INCLUSIVE | EXCLUSIVE)?)?
+  | CHANGES (FROM (SYSTEM_TIME | TIMESTAMP) valueExpression
+        (INCLUSIVE | EXCLUSIVE)?)?
+watermarkClause:
+    WATERMARK namedExpression DELAY OF interval
+identifiedByClause:
+    IDENTIFIED BY errorCapturingIdentifier
+optionsClause:
+    WITH propertyList
+version:
+    INTEGER_VALUE | stringLit
+tableFunctionCallWithTrailingClauses:
+    tableFunctionCall identifiedByClause? watermarkClause? tableAlias
+```
+
+`relationPrimary` now reaches all seven pinned alternatives. The table form is
+`identifierReference temporalClause? optionsClause? sample? watermarkClause?
+tableAlias`; the changelog form is `identifierReference changesClause
+optionsClause? tableAlias`; the parenthesized query and relation forms take
+`sample? watermarkClause? tableAlias`; the inline table is unchanged; and the
+table function is `tableFunctionCallWithTrailingClauses`.
+
+Two guards stand in for Spark's parse-token prediction. The table name rejects
+`VALUES`, the inline-table head, and a name immediately followed by `(`, which
+belongs to the table function. That keeps `FROM VALUES 1, 2 AS t(a)` and
+`FROM f() t` on their existing paths while the pinned alternative order puts
+the table before the inline table and the table function.
+
+`optionsClause` is the pinned `WITH propertyList`. It is not the DDL
+`OPTIONS (...)` clause: `SqlDdlGrammar.optionsClause` stays the `OPTIONS (...)`
+helper, and the matrix credits the new `WITH` rule as `optionsClause`.
+
+`exceptClause` was already implemented for star select items and needed no
+grammar change; increment 73 credits it in the matrix and names it in
+`SELECT * EXCEPT (a)`.
+
+The AST adds `SqlTemporalClause`, `SqlChangesClause` with `SqlChangesBound`,
+`SqlStreamChangesClause`, `SqlWatermarkClause`, `SqlIdentifiedByClause`, and
+`SqlRelationOptions`, plus `SqlVersion`. The relations are `SqlTable` with
+optional `temporal` and `options` fields, `SqlChangelogRelation`,
+`SqlStreamRelation`, `SqlWatermarkedRelation`, and `SqlIdentifiedByRelation`.
+A relation without a new clause keeps its old node and `toString`; the probe
+over the 16,928 accepted statements found 0 AST differences and 0 removals.
+
+The disambiguation rules follow the non-reserved words:
+
+- `FROM t VERSION` and `FROM t changes` are table aliases; the temporal and
+  changelog clauses need `AS OF` or `FROM`.
+- `FROM stream` is a table named `stream`; `FROM STREAM t` is the stream
+  relation.
+- `FROM STREAM t`, `FROM STREAM (t)`, `FROM STREAM f()`, and
+  `FROM STREAM (f())` take the four pinned shapes.
+- The clause order is fixed: temporal, options, sample, watermark, alias for a
+  table; changes before options for a changelog; sample before watermark for
+  the parenthesized forms.
+- `FROM f() t` keeps the table function alias, and `FROM f() IDENTIFIED BY x`
+  parses because Spark rejects the identified-by on a non-stream TVF in
+  analysis, which is an accept label.
+
+No split statement contains any of these forms. The labelled corpus and the
+statement SHA-256 are unchanged, and the 16,928 accepted statements are the
+same set.
+
 ## FROM-first queries
 
 `fromStatement` is a query primary and the FROM is the first keyword:
@@ -2519,26 +2607,26 @@ identifiers, so it counts as implemented and tested.
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 162 |
+| Tested | 173 |
 | Implemented, untested | 2 |
-| Partial | 20 |
-| Missing | 100 |
+| Partial | 19 |
+| Missing | 90 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| select | 146 | 106 | 1 | 13 | 26 | 73.29% |
+| select | 146 | 117 | 1 | 12 | 16 | 80.82% |
 | with | 20 | 12 | 0 | 4 | 4 | 60.00% |
-| ddl | 200 | 132 | 1 | 15 | 52 | 66.50% |
-| dml | 164 | 118 | 1 | 14 | 31 | 72.56% |
-| set | 146 | 106 | 1 | 13 | 26 | 73.29% |
-| describe | 150 | 109 | 1 | 13 | 27 | 73.33% |
-| other | 250 | 154 | 2 | 20 | 74 | 62.40% |
+| ddl | 200 | 143 | 1 | 14 | 42 | 72.00% |
+| dml | 164 | 129 | 1 | 13 | 21 | 79.27% |
+| set | 146 | 117 | 1 | 12 | 16 | 80.82% |
+| describe | 150 | 120 | 1 | 12 | 17 | 80.67% |
+| other | 250 | 165 | 2 | 19 | 64 | 66.80% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
-overlap. The select row has 27 missing rules, mostly hints and the expression
-forms listed under the false rejects. The DDL row has 52 missing rules; DML 31;
-other 74.
+overlap. The select row has 16 missing rules, mostly hints and the expression
+forms listed under the false rejects. The DDL row has 42 missing rules; DML 21;
+other 64.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -2597,14 +2685,21 @@ increment 71 moved `statement` to 49 implemented alternatives by adding the
 `replaceTable` and `repairTable` alternatives and moved `replaceTableHeader`
 (1 of 1) to tested; increment 72 moved `statement` to 50 by adding the
 `executeImmediate` alternative and moved `executeImmediate` (1 of 1) and
-`executeImmediateUsing` (2 of 2) to tested.
+`executeImmediateUsing` (2 of 2) to tested; increment 73 moved `relationPrimary`
+to 7 of 7 and moved `streamRelationPrimary` (4 of 4), `temporalClause` (2 of
+2), `changesClause` (2 of 2), `streamChangesClause` (2 of 2), `watermarkClause`
+(1 of 1), `identifiedByClause` (1 of 1), `optionsClause` (1 of 1), `version`
+(2 of 2), `tableFunctionCallWithTrailingClauses` (1 of 1), and `exceptClause`
+(1 of 1) to tested.
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
 `DECLARE`, `CODEGEN`, `COST`, `EXPLAIN`, `TRUNCATE`, `RESET`, and `STATISTICS`
 to tested; increment 68 moved `REFRESH` to tested in the lexer; increment 69
 moved `CLEAR`, `UNCACHE`, and `LAZY` to tested; increment 71 moved `MSCK` and
-`REPAIR` to tested; increment 72 moved `EXECUTE` and `IMMEDIATE` to tested.
+`REPAIR` to tested; increment 72 moved `EXECUTE` and `IMMEDIATE` to tested;
+increment 73 moved `DELAY`, `EXCLUSIVE`, `IDENTIFIED`, `INCLUSIVE`, `STREAM`,
+`SYSTEM_TIME`, `SYSTEM_VERSION`, and `WATERMARK` to tested.
 `colDefinitionOption` stays 3 of 5
 partial: the
 `NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
@@ -2661,7 +2756,7 @@ instead of tested.
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
-| `streamRelationPrimary` | 4 | 0 | missing | ddl, describe, dml, other, select, set |
+| `streamRelationPrimary` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
 | `setResetStatement` | 13 | 7 | partial | other |
 | `pathElement` | 6 | 6 | tested | other |
 | `executeImmediate` | 1 | 1 | tested | other |
@@ -2728,7 +2823,7 @@ instead of tested.
 | `matchedAction` | 3 | 3 | tested | dml, other |
 | `notMatchedAction` | 2 | 2 | tested | dml, other |
 | `notMatchedBySourceAction` | 2 | 0 | missing | dml, other |
-| `exceptClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `exceptClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `assignmentList` | 1 | 1 | tested | dml, other |
 | `assignment` | 1 | 1 | tested | dml, other |
 | `whereClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
@@ -2737,9 +2832,9 @@ instead of tested.
 | `hint` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `hintStatement` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `fromClause` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
-| `temporalClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `changesClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `streamChangesClause` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `temporalClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `changesClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
+| `streamChangesClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `aggregationClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `groupByClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `groupingAnalytics` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
@@ -2760,7 +2855,7 @@ instead of tested.
 | `unpivotColumn` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `unpivotAlias` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `lateralView` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `watermarkClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `watermarkClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `setQuantifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `relation` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
 | `relationExtension` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
@@ -2776,9 +2871,9 @@ instead of tested.
 | `orderedIdentifier` | 1 | 1 | tested | other |
 | `identifierCommentList` | 1 | 1 | tested | ddl, other |
 | `identifierComment` | 1 | 1 | tested | ddl, other |
-| `relationPrimary` | 7 | 5 | partial | ddl, describe, dml, other, select, set |
-| `optionsClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `identifiedByClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `relationPrimary` | 7 | 7 | tested | ddl, describe, dml, other, select, set |
+| `optionsClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `identifiedByClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `inlineTable` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `functionTableSubqueryArgument` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
 | `tableArgumentPartitioning` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
@@ -2786,7 +2881,7 @@ instead of tested.
 | `functionTableReferenceArgument` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
 | `functionTableArgument` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `tableFunctionCall` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
-| `tableFunctionCallWithTrailingClauses` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `tableFunctionCallWithTrailingClauses` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `tableAlias` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `rowFormat` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `multipartIdentifierList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
@@ -2906,7 +3001,7 @@ instead of tested.
 | `parameterMarker` | 2 | 0 | missing | ddl, describe, dml, other, select, set, with |
 | `stringLit` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `comment` | 2 | 0 | missing | other |
-| `version` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `version` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `operatorPipeRightSide` | 13 | 11 | partial | ddl, describe, dml, other, select, set |
 | `operatorPipeSetAssignmentSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `ansiNonReserved` | 345 | 0 | out-of-scope | ddl, describe, dml, other, select, set, with |
@@ -2920,8 +3015,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 369 |
-| Implemented, untested | 110 |
+| Tested | 377 |
+| Implemented, untested | 102 |
 | Partial | 2 |
 | Missing | 1 |
 
@@ -2967,12 +3062,15 @@ moved `NAMESPACE` because the new `SqlNamespaceKind` test source contains the
 substring; the SQL `NAMESPACE` keyword itself is not accepted. Increment 56
 moved `OVERWRITE` from the INSERT tests. Increment 71 moved `MSCK` and
 `REPAIR` from the repair tests and corpus; increment 72 moved `EXECUTE` and
-`IMMEDIATE` from the execute-immediate test and corpus. The missing list
+`IMMEDIATE` from the execute-immediate test and corpus. Increment 73 moved
+`DELAY`, `EXCLUSIVE`, `IDENTIFIED`, `INCLUSIVE`, `STREAM`, `SYSTEM_TIME`,
+`SYSTEM_VERSION`, and `WATERMARK` from the relation-clause test source. The
+missing list
 is
 corrected to `QUESTION`;
 increment 28 had already moved the three shift tokens to tested.
 
-**tested** (369)
+**tested** (377)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
@@ -2982,50 +3080,50 @@ CHAR, CHARACTER, CHECK, CLEAR, CLOSE, CLUSTER, CLUSTERED, CODEGEN, COLLATE, COLL
 COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION, COMPUTE, CONCAT_PIPE, CONDITION,
 CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE,
 CURRENT_TIME, CURRENT_TIMESTAMP, CURSOR, DATA, DATABASE, DATE, DATEADD, DAY, DAYS, DBPROPERTIES,
-DEC, DECIMAL, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELETE, DELIMITED, DESC, DESCRIBE,
+DEC, DECIMAL, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELAY, DELETE, DELIMITED, DESC, DESCRIBE,
 DETERMINISTIC, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP,
-ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND,
+ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND,
 EXTENDED, EXTRACT, FALSE, FAT_ARROW, FIELDS, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FORMAT,
 FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY, GEOMETRY, GLOBAL, GROUP, GROUPING, GT, HAT,
-HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN, INCLUDE, INCREMENT,
+HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IDENTIFIED, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN, INCLUDE, INCLUSIVE, INCREMENT,
 INDEX, INDEXES, INNER, INPUT, INSENSITIVE, INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, INVOKER,
 IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY, LEADING, LEAVE, LEFT, LEFT_BRACKET,
 LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED,
-MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, NAME,
+MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, MSCK, NAME,
 NAMESPACE, NATURAL, NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET,
 ON, ONLY, OPEN, OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, OVERWRITE,
 PARTITION, PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION,
 PRECEDING, PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, RANGE, READ, READS, RECORDREADER,
-RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RENAME, REPEAT,
+RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RENAME, REPAIR, REPEAT,
 REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT, RIGHT_BRACKET, RIGHT_PAREN,
 RLIKE, ROLLUP, ROW, ROWS, SCHEMA, SECOND, SECONDS, SECURITY, SELECT, SEMI, SEMICOLON, SEPARATED,
 SERDE, SERDEPROPERTIES, SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHORT,
 SHOW, SIMILARITY, SINGLE, SLASH, SOME, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START,
-STATISTICS, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, TABLE, TABLES,
+STATISTICS, STREAM, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES,
 TABLESAMPLE, TARGET, TBLPROPERTIES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
 TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRUNCATE, TRY_CAST, TYPE,
 UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET, UPDATE, USE, USER, USING,
-VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID, WEEK, WEEKS, WHEN,
+VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID, WATERMARK, WEEK, WEEKS, WHEN,
 WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (110)
+**implemented** (102)
 
 ```text
 ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
 BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT, BIGINT_LITERAL, BRACKETED_COMMENT,
 COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT, CURRENT_PATH, CURRENT_SCHEMA,
-CURRENT_USER, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DECIMAL_VALUE, DELAY, DFS,
+CURRENT_USER, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DECIMAL_VALUE, DFS,
 DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
-END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXCLUSIVE, EXPONENT_VALUE, EXPORT, EXTERNAL,
+END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXPONENT_VALUE, EXPORT, EXTERNAL,
 FETCH, FILEFORMAT, FLOAT_LITERAL, FLOW, FOREIGN, FOUND, GENERATED, GRANT, HANDLER, HENT_END,
-HENT_START, IDENTIFIED, IDENTITY, INCLUSIVE, INPATH, INPUTFORMAT, INTEGER_VALUE, ITERATE,
-LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, MSCK, NAMESPACES,
+HENT_START, IDENTITY, INPATH, INPUTFORMAT, INTEGER_VALUE, ITERATE,
+LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, NAMESPACES,
 NANOSECOND, NANOSECONDS, NORELY, OUTPUTFORMAT, OVERLAPS, PRINCIPALS, PROCEDURE, PROCEDURES, REAL,
-RELY, REPAIR, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMAS, SESSION_USER, SIMPLE_COMMENT, SKEWED,
-SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STORED, STRATIFY, STREAM, STREAMING, STRING_LITERAL,
-SYSTEM_TIME, SYSTEM_VERSION, TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH,
-TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WATERMARK, WHILE
+RELY, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMAS, SESSION_USER, SIMPLE_COMMENT, SKEWED,
+SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STORED, STRATIFY, STREAMING, STRING_LITERAL,
+TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH,
+TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WHILE
 ```
 
 **partial** (2)
@@ -3065,13 +3163,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Other parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 73.29% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 80.82% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 60.00% | FAIL |
-| Grammar coverage, ddl | 100% of 200 rules | 66.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 72.56% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 73.29% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 73.33% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 62.40% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 72.00% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 79.27% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 80.82% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 80.67% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 66.80% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3176,7 +3274,6 @@ Not implemented:
   `WHEN NOT MATCHED BY SOURCE`, `INSERT OVERWRITE` inside a multi-insert
   branch, `CREATE OR REPLACE TABLE`, `ALTER TABLE ... RECOVER PARTITIONS`,
   and a `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`.
-- Stream/changelog/temporal/sample/watermark/options clauses.
 - The `ARRAY`/`MAP` constructors. The complex *types* (`ARRAY<...>`,
   `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
 - Lowercase `l`, `s`, `y`, and `bd` numeric suffixes stay identifiers; only
@@ -4504,6 +4601,27 @@ new parity successes are the accept-labelled `EXECUTE IMMEDIATE` statements
 SHA-256 did not change. The gate is now 7 FAIL check rows / 28 PASS of 35: the
 SELECT and other parity and false-reject rows became PASS, leaving only the
 seven grammar-coverage rows.
+
+Increment 73 added the pinned relation-clause family with
+`SqlTemporalClause`, `SqlChangesClause`, `SqlStreamChangesClause`,
+`SqlWatermarkClause`, `SqlIdentifiedByClause`, `SqlRelationOptions`, and
+`SqlVersion`, plus `SqlStreamRelation`, `SqlChangelogRelation`,
+`SqlWatermarkedRelation`, and `SqlIdentifiedByRelation`. `relationPrimary` now
+reaches 7 of 7 alternatives, and the matrix credits `streamRelationPrimary`
+(4), `temporalClause` (2), `changesClause` (2), `streamChangesClause` (2),
+`watermarkClause` (1), `identifiedByClause` (1), `optionsClause` (1),
+`version` (2), `tableFunctionCallWithTrailingClauses` (1), and `exceptClause`
+(1). The parser matrix is 173 tested, 2 implemented, 19 partial, 90 missing,
+and 1 out-of-scope; the other row is 250 rules / 165 tested / 2 implemented /
+19 partial / 64 missing. The lexer is 377 tested and 102 implemented; `DELAY`,
+`EXCLUSIVE`, `IDENTIFIED`, `INCLUSIVE`, `STREAM`, `SYSTEM_TIME`,
+`SYSTEM_VERSION`, and `WATERMARK` moved to tested. No split statement contains
+the new forms: the labelled corpus stays 16,530 with 16,271/259, and the
+statement SHA-256 is unchanged. The probe over the 16,928 accepted statements
+found 0 AST differences and 0 removals, and there are no new accepted
+statements. The corpus stays 697 files and 146 sources. The gate remains 7 FAIL
+check rows / 28 PASS; the coverage rows are select 80.82%, with 60.00%, ddl
+72.00%, dml 79.27%, set 80.82%, describe 80.67%, and other 66.80%.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

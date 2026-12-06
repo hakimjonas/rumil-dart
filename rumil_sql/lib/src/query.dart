@@ -44,6 +44,7 @@ import 'lexer.dart';
 import 'lower.dart';
 import 'metadata.dart';
 import 'refresh.dart';
+import 'relation_clauses.dart';
 import 'repair.dart';
 import 'reset.dart';
 import 'set.dart';
@@ -115,6 +116,10 @@ final class SqlGrammar {
   late final SqlExecuteImmediateGrammar execute = SqlExecuteImmediateGrammar(
     this,
   );
+
+  /// The relation clauses used by a `FROM` relation.
+  late final SqlRelationClausesGrammar relationClauses =
+      SqlRelationClausesGrammar(this);
 
   /// One statement, without the document terminator.
   ///
@@ -1200,14 +1205,25 @@ final class SqlGrammar {
   late final SqlGreenParser _relationExtension =
       joinRelation | pivotClause | unpivotClause;
 
-  /// A table, subquery, parenthesized relation, inline table, or table
-  /// function.
+  /// A stream relation, changelog relation, table, subquery, parenthesized
+  /// relation, inline table, or table function.
+  ///
+  /// The pinned order is stream, changelog, table, aliased query, aliased
+  /// relation, inline table, table function. Two guards stand in for Spark's
+  /// parse-token prediction: the table name rejects the `VALUES` inline-table
+  /// head, and a name followed by `(` is left to the table function.
   late final SqlGreenParser relationPrimary =
-      _inlineTablePrimary |
-      _tableFunctionPrimary |
+      _streamPrimary |
+      _changelogPrimary |
+      _tablePrimary |
       _subqueryPrimary |
       _parenRelationPrimary |
-      _tablePrimary;
+      _inlineTablePrimary |
+      _tableFunctionPrimary;
+
+  late final SqlGreenParser _streamPrimary = sqlNode(SqlSyn.relationPrimary, [
+    singlePart(relationClauses.streamRelationPrimary),
+  ]);
 
   late final SqlGreenParser _inlineTablePrimary = sqlNode(
     SqlSyn.relationPrimary,
@@ -1216,7 +1232,7 @@ final class SqlGrammar {
 
   late final SqlGreenParser _tableFunctionPrimary = sqlNode(
     SqlSyn.relationPrimary,
-    [singlePart(_tableFunction)],
+    [singlePart(relationClauses.tableFunctionCallWithTrailingClauses)],
   );
 
   late final SqlGreenParser _subqueryPrimary = sqlNode(SqlSyn.relationPrimary, [
@@ -1226,6 +1242,7 @@ final class SqlGrammar {
     // relation is a subquery falls through to `_parenRelationPrimary`.
     singlePart(symbolToken(')')),
     _samplePart,
+    optionalPart(relationClauses.watermarkClause),
     optionalPart(tableAliasParser),
   ]);
 
@@ -1235,14 +1252,51 @@ final class SqlGrammar {
         singlePart(defer(() => relation)),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
         _samplePart,
+        optionalPart(relationClauses.watermarkClause),
         optionalPart(tableAliasParser),
       ]);
 
   late final SqlGreenParser _tablePrimary = sqlNode(SqlSyn.relationPrimary, [
-    singlePart(expressions.qualifiedNameParser),
+    singlePart(_tableName),
+    optionalPart(relationClauses.temporalClause),
+    optionalPart(relationClauses.optionsClause),
     _samplePart,
+    optionalPart(relationClauses.watermarkClause),
     optionalPart(tableAliasParser),
   ]);
+
+  /// The table name of a table relation.
+  ///
+  /// `VALUES` is the inline-table head, and a name followed by `(` is a table
+  /// function call. Both are left to the later relation alternatives.
+  late final SqlGreenParser _tableName = expressions.qualifiedNameParser
+      .flatMap((name) {
+        final parts = _greenChildren(name);
+        if (parts.isNotEmpty &&
+            _identifierCount(name) == 1 &&
+            _identifierNameText(parts.first)?.toLowerCase() == 'values') {
+          return failure<ParseError, SqlGreen>(
+            CustomError('table name', Location.zero),
+          );
+        }
+        return symbolToken(
+          '(',
+        ).notFollowedBy.skipThen(succeed<ParseError, SqlGreen>(name));
+      });
+
+  /// `identifierReference CHANGES FROM ... optionsClause? tableAlias`.
+  late final SqlGreenParser _changelogPrimary = sqlNode(
+    SqlSyn.relationPrimary,
+    [singlePart(_changelogRelation)],
+  );
+
+  late final SqlGreenParser _changelogRelation =
+      sqlNode(SqlSyn.changelogRelation, [
+        singlePart(expressions.qualifiedNameParser),
+        singlePart(relationClauses.changesClause),
+        optionalPart(relationClauses.optionsClause),
+        optionalPart(tableAliasParser),
+      ]);
 
   /// `VALUES expr, expr, ... [alias]`
   late final SqlGreenParser _inlineTable = sqlNode(SqlSyn.inlineTable, [
@@ -1293,11 +1347,13 @@ final class SqlGrammar {
 
   /// A table-valued function call with an optional alias.
   ///
+  /// A table function call without a trailing alias or streaming clauses.
+  ///
   /// The ordinary name is tried first, so `IDENTIFIER('arg')` stays a table
   /// function named `IDENTIFIER` with one argument. Only when that form fails
   /// does the identifier-lite name form try `IDENTIFIER(expression)(args)`.
-  late final SqlGreenParser _tableFunction =
-      _tableFunctionWith(_tableFunctionName).flatMap(
+  late final SqlGreenParser tableFunctionCall =
+      _tableFunctionCallWith(_tableFunctionName).flatMap(
         (green) => _parenAhead.flatMap(
           (open) =>
               open
@@ -1307,10 +1363,10 @@ final class SqlGrammar {
                   : succeed<ParseError, SqlGreen>(green),
         ),
       ) |
-      _tableFunctionWith(expressions.identifierLiteNameParser);
+      _tableFunctionCallWith(expressions.identifierLiteNameParser);
 
-  SqlGreenParser _tableFunctionWith(SqlGreenParser name) =>
-      sqlNode(SqlSyn.tableFunction, [
+  SqlGreenParser _tableFunctionCallWith(SqlGreenParser name) =>
+      sqlNode(SqlSyn.tableFunctionCall, [
         singlePart(name),
         singlePart(symbolToken('(')),
         optionalPart(
@@ -1319,7 +1375,6 @@ final class SqlGrammar {
           ]),
         ),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
-        optionalPart(tableAliasParser),
       ]);
 
   /// A table-function name.
