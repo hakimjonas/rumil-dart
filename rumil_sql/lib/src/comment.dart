@@ -41,7 +41,7 @@ final class SqlCommentGrammar {
 
   /// The `comment` rule: a string literal or `NULL`.
   late final SqlGreenParser _commentValue = sqlNode(SqlSyn.commentValue, [
-    singlePart(stringToken() | _keyword('null')),
+    singlePart(grammar.expressions.stringLitParser | _keyword('null')),
   ]);
 
   SqlGreenParser _keyword(String word) => keywordToken(word);

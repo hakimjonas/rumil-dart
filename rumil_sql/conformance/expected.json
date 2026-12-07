@@ -776,10 +776,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 209,
+        "tested": 247,
         "implemented": 2,
-        "partial": 6,
-        "missing": 67,
+        "partial": 2,
+        "missing": 33,
         "out-of-scope": 1
       },
       "byClass": {
@@ -799,10 +799,10 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 174,
+          "tested": 199,
           "implemented": 1,
-          "partial": 2,
-          "missing": 23
+          "partial": 0,
+          "missing": 0
         },
         "dml": {
           "rules": 164,
@@ -827,10 +827,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 201,
+          "tested": 239,
           "implemented": 2,
-          "partial": 6,
-          "missing": 41
+          "partial": 2,
+          "missing": 7
         }
       }
     },
@@ -839,8 +839,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 402,
-        "implemented": 78,
+        "tested": 414,
+        "implemented": 66,
         "partial": 2,
         "missing": 0,
         "out-of-scope": 0

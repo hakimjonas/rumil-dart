@@ -41,6 +41,15 @@ enum SqlTok {
   /// A string literal. The green text is the raw source, quotes included.
   string,
 
+  /// `$tag$`, the opening delimiter of a code literal.
+  beginDollarQuotedString,
+
+  /// The body of a code literal.
+  dollarQuotedStringBody,
+
+  /// `$tag$`, the closing delimiter of a code literal.
+  endDollarQuotedString,
+
   /// An integer, decimal, or exponent numeric literal.
   number,
 
@@ -171,6 +180,9 @@ enum SqlSyn {
 
   /// `CREATE TABLE ...`.
   createTable,
+
+  /// `CREATE INDEX ...`.
+  createIndex,
 
   /// `CREATE TABLE name LIKE source ...`.
   createTableLike,
@@ -583,6 +595,24 @@ enum SqlSyn {
   /// An identity or `name(args)` partition transform.
   partitionTransform,
 
+  /// `name(argument, ...)` in a partition transform.
+  applyTransform,
+
+  /// One `qualifiedName` or `constant` argument of an apply transform.
+  transformArgument,
+
+  /// `CLUSTER BY (name, ...)` on a `CREATE TABLE`.
+  clusterBySpec,
+
+  /// `SKEWED BY (columns) ON (values) [STORED AS DIRECTORIES]`.
+  skewSpec,
+
+  /// `(constant, ...)` in a `SKEWED BY ... ON` clause.
+  constantList,
+
+  /// `((constant, ...), ...)` in a `SKEWED BY ... ON` clause.
+  nestedConstantList,
+
   /// `CLUSTERED BY (...) [SORTED BY (...)] INTO n BUCKETS`.
   bucketSpec,
 
@@ -724,6 +754,87 @@ enum SqlSyn {
 
   /// One `name type [NOT NULL] [COMMENT '...']` output column.
   colType,
+
+  /// `tableElement (',' tableElement)*` in a `CREATE TABLE`.
+  tableElementList,
+
+  /// One table element: a table constraint or a column definition.
+  tableElement,
+
+  /// `(CONSTRAINT name)? columnConstraint characteristic*`.
+  columnConstraintDefinition,
+
+  /// One column constraint: check, unique, or references.
+  columnConstraint,
+
+  /// `CHECK (expression)`.
+  checkConstraint,
+
+  /// `UNIQUE` or `PRIMARY KEY`.
+  uniqueSpec,
+
+  /// `REFERENCES name [(columns)]`.
+  referenceSpec,
+
+  /// One enforced or rely characteristic.
+  constraintCharacteristic,
+
+  /// `ENFORCED` or `NOT ENFORCED`.
+  enforcedCharacteristic,
+
+  /// `RELY` or `NORELY`.
+  relyCharacteristic,
+
+  /// `(CONSTRAINT name)? tableConstraint characteristic*`.
+  tableConstraintDefinition,
+
+  /// One table constraint: check, unique, or foreign key.
+  tableConstraint,
+
+  /// `(UNIQUE|PRIMARY KEY) (columns)`.
+  uniqueConstraint,
+
+  /// `FOREIGN KEY (columns) REFERENCES ...`.
+  foreignKeyConstraint,
+
+  /// `GENERATED ALWAYS AS (expression)`.
+  generatedColumn,
+
+  /// `GENERATED (ALWAYS|BY DEFAULT) AS IDENTITY [(options)]`.
+  identityColumn,
+
+  /// `(sequenceGeneratorOption*)` after `AS IDENTITY`.
+  identityColSpec,
+
+  /// `START WITH value` or `INCREMENT BY value`.
+  sequenceGeneratorOption,
+
+  /// The value of a sequence generator option.
+  sequenceGeneratorStartOrStep,
+
+  /// One `name type descriptor*` on `ADD COLUMN`.
+  qualifiedColTypeWithPosition,
+
+  /// `qualifiedColTypeWithPosition (',' ...)*`.
+  qualifiedColTypeWithPositionList,
+
+  /// One `NOT NULL`, `DEFAULT`, `COMMENT`, or `FIRST|AFTER` descriptor.
+  colDefinitionDescriptorWithPosition,
+
+  /// `(expressionProperty, ...)` in `OPTIONS (...)`.
+  expressionPropertyList,
+
+  /// `key = expression` or `key expression`.
+  expressionProperty,
+
+  /// `multipartIdentifier (OPTIONS (...))?` in a `CREATE INDEX` column list.
+  multipartIdentifierProperty,
+
+  /// `multipartIdentifierProperty (',' ...)*`.
+  multipartIdentifierPropertyList,
+
+  /// `BEGIN_DOLLAR_QUOTED_STRING body+ END_DOLLAR_QUOTED_STRING`.
+  codeLiteral,
 
   /// `SELECT [DISTINCT] item, item, ...`
   selectClause,

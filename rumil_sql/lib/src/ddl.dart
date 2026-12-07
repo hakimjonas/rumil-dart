@@ -26,6 +26,7 @@ final class SqlDdlGrammar {
   late final SqlGreenParser statement = sqlNode(SqlSyn.ddl, [
     singlePart(
       createTableLike |
+          createIndex |
           replaceTable |
           createTable |
           createView |
@@ -40,6 +41,8 @@ final class SqlDdlGrammar {
   /// `CREATE TABLE [IF NOT EXISTS] name` followed by the table definition.
   late final SqlGreenParser createTable = sqlNode(SqlSyn.createTable, [
     singlePart(_keyword('create')),
+    optionalPart(_keyword('temporary') | _keyword('temp')),
+    optionalPart(_keyword('external')),
     singlePart(_keyword('table')),
     optionalListPart(_ifNotExists),
     singlePart(_objectName),
@@ -68,7 +71,7 @@ final class SqlDdlGrammar {
     optionalListPart(
       greenSeq([
         singlePart(symbolToken('(')),
-        singlePart(_tableColumnList),
+        singlePart(_tableElementList),
         singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
       ]),
     ),
@@ -82,22 +85,168 @@ final class SqlDdlGrammar {
         ),
       ]),
     ),
-    optionalListPart(singlePart(optionsClause)),
-    optionalListPart(singlePart(partitionBy)),
-    optionalListPart(singlePart(bucketSpec)),
-    optionalPart(commentSpec),
-    optionalPart(collationSpec),
-    optionalPart(locationSpec),
-    optionalListPart(
-      greenSeq([
-        singlePart(_keyword('tblproperties')),
-        singlePart(grammar.propertyListParser),
-      ]),
-    ),
+    manyParts(singlePart(_createTableClause)),
     optionalListPart(
       greenSeq([optionalPart(_keyword('as')), singlePart(grammar.query)]),
     ),
   ];
+
+  /// One free-order clause of the pinned `createTableClauses*` loop.
+  ///
+  /// The string-valued `OPTIONS (...)` is tried before the expression-valued
+  /// form so the existing `OPTIONS (k = 'v')` AST stays unchanged.
+  late final SqlGreenParser _createTableClause =
+      _strictOptionsClause |
+      _expressionOptionsClause |
+      partitionBy |
+      _skewSpec |
+      _clusterBySpec |
+      bucketSpec |
+      grammar.rowFormat |
+      createFileFormat |
+      locationSpec |
+      commentSpec |
+      collationSpec |
+      _tblPropertiesClause;
+
+  /// `OPTIONS (key value, ...)` with a required close paren.
+  late final SqlGreenParser _strictOptionsClause =
+      sqlNode(SqlSyn.optionsClause, [
+        singlePart(_keyword('options')),
+        singlePart(grammar.strictPropertyListParser),
+      ]);
+
+  /// `OPTIONS (key = expression, ...)`.
+  late final SqlGreenParser _expressionOptionsClause = sqlNode(
+    SqlSyn.optionsClause,
+    [singlePart(_keyword('options')), singlePart(_expressionPropertyList)],
+  );
+
+  late final SqlGreenParser _expressionPropertyList =
+      sqlNode(SqlSyn.expressionPropertyList, [
+        singlePart(symbolToken('(')),
+        singlePart(_expressionProperty),
+        manyParts(pairParts(symbolToken(','), _expressionProperty)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]);
+
+  /// `key = expression` or `key expression?`.
+  late final SqlGreenParser _expressionProperty =
+      sqlNode(SqlSyn.expressionProperty, [
+        singlePart(_expressionPropertyKey),
+        singlePart(symbolToken('=')),
+        singlePart(defer<ParseError, SqlGreen>(() => expressions.expression)),
+      ]) |
+      sqlNode(SqlSyn.expressionProperty, [
+        singlePart(_expressionPropertyKey),
+        optionalPart(expressions.expression),
+      ]);
+
+  /// A dotted or quoted property key.
+  late final SqlGreenParser _expressionPropertyKey =
+      sqlNode(SqlSyn.propertyKey, [
+        singlePart(expressions.identifierNameParser),
+        manyParts(
+          pairParts(symbolToken('.'), expressions.identifierNameParser),
+        ),
+      ]) |
+      stringToken();
+
+  /// `CLUSTER BY (name, ...)`.
+  late final SqlGreenParser _clusterBySpec = sqlNode(SqlSyn.clusterBySpec, [
+    singlePart(_keyword('cluster')),
+    singlePart(_keyword('by')),
+    singlePart(symbolToken('(')),
+    singlePart(expressions.multipartIdentifierListParser),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// `BEGIN_DOLLAR_QUOTED_STRING body+ END_DOLLAR_QUOTED_STRING`.
+  ///
+  /// The metric-view alternative that uses the rule is not part of this
+  /// increment; the rule is implemented and tested directly.
+  late final SqlGreenParser codeLiteral = _codeLiteral;
+
+  late final SqlGreenParser _codeLiteral = triviaRun
+      .zip(_dollarDelimiter)
+      .flatMap((pair) {
+        final trivia = pair.$1;
+        final delimiter = pair.$2;
+        final body =
+            (string(delimiter).notFollowedBy.skipThen(
+              satisfy((_) => true, 'code literal body'),
+            )).many.capture;
+        return body.flatMap((text) {
+          if (text.isEmpty) {
+            return failure<ParseError, SqlGreen>(
+              CustomError('code literal body', Location.zero),
+            ).expect('code literal body');
+          }
+          return succeed<ParseError, SqlGreen>(
+            GreenTree<SqlTok, SqlSyn>(SqlSyn.codeLiteral, [
+              GreenTree<SqlTok, SqlSyn>(SqlSyn.token, [
+                ...trivia,
+                GreenToken<SqlTok, SqlSyn>(
+                  SqlTok.beginDollarQuotedString,
+                  delimiter,
+                ),
+              ]),
+              GreenToken<SqlTok, SqlSyn>(SqlTok.dollarQuotedStringBody, text),
+              GreenToken<SqlTok, SqlSyn>(
+                SqlTok.endDollarQuotedString,
+                delimiter,
+              ),
+            ]),
+          );
+        });
+      });
+
+  Parser<ParseError, String> get _dollarTagRun =>
+      satisfy((char) => char != r'$', 'dollar tag').many.capture;
+
+  Parser<ParseError, String> get _dollarDelimiter => string(
+    r'$',
+  ).zip(_dollarTagRun).zip(string(r'$')).map((pair) => '\$${pair.$1.$2}\$');
+
+  /// `SKEWED BY (columns) ON (values | nested values)`
+  /// `[STORED AS DIRECTORIES]`.
+  late final SqlGreenParser _skewSpec = sqlNode(SqlSyn.skewSpec, [
+    singlePart(_keyword('skewed')),
+    singlePart(_keyword('by')),
+    singlePart(grammar.columnList),
+    singlePart(_keyword('on')),
+    singlePart(_skewValues),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('stored')),
+        singlePart(_keyword('as')),
+        singlePart(_keyword('directories')),
+      ]),
+    ),
+  ]);
+
+  late final SqlGreenParser _skewValues =
+      sqlNode(SqlSyn.nestedConstantList, [
+        singlePart(symbolToken('(')),
+        singlePart(_constantList),
+        manyParts(pairParts(symbolToken(','), _constantList)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      _constantList;
+
+  SqlGreenParser get _constantList => sqlNode(SqlSyn.constantList, [
+    singlePart(symbolToken('(')),
+    singlePart(expressions.constantParser),
+    manyParts(pairParts(symbolToken(','), expressions.constantParser)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// `TBLPROPERTIES (...)`.
+  late final SqlGreenParser _tblPropertiesClause =
+      sqlNode(SqlSyn.tblProperties, [
+        singlePart(_keyword('tblproperties')),
+        singlePart(grammar.propertyListParser),
+      ]);
 
   /// One `CREATE TABLE` column: `name type option*`.
   ///
@@ -107,13 +256,15 @@ final class SqlDdlGrammar {
     singlePart(expressions.identifierNameParser),
     optionalListPart(triviaRun),
     singlePart(expressions.typeNameParser),
-    manyParts(_tableColumnOption),
+    manyParts(_colDefinitionOption),
   ]);
 
-  late final SqlGreenListParser _tableColumnOption =
+  late final SqlGreenListParser _colDefinitionOption =
       greenSeq([singlePart(_keyword('not')), singlePart(_keyword('null'))]) |
       greenSeq([singlePart(columnDefault)]) |
-      greenSeq([singlePart(commentSpec)]);
+      greenSeq([singlePart(_generationExpression)]) |
+      greenSeq([singlePart(commentSpec)]) |
+      greenSeq([singlePart(_columnConstraintDefinition)]);
 
   /// `DEFAULT expression` on a table column.
   late final SqlGreenParser columnDefault = sqlNode(SqlSyn.columnDefault, [
@@ -121,10 +272,217 @@ final class SqlDdlGrammar {
     singlePart(expressions.expression),
   ]);
 
-  late final SqlGreenParser _tableColumnList = sqlNode(SqlSyn.colTypeList, [
-    singlePart(_tableColumn),
-    manyParts(pairParts(symbolToken(','), _tableColumn)),
+  // ---- Constraints ----
+
+  /// `CHECK (expression)`.
+  late final SqlGreenParser _checkConstraint = sqlNode(SqlSyn.checkConstraint, [
+    singlePart(_keyword('check')),
+    singlePart(symbolToken('(')),
+    singlePart(defer<ParseError, SqlGreen>(() => expressions.expression)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
   ]);
+
+  /// `UNIQUE` or `PRIMARY KEY`.
+  late final SqlGreenParser _uniqueSpec =
+      sqlNode(SqlSyn.uniqueSpec, [singlePart(_keyword('unique'))]) |
+      sqlNode(SqlSyn.uniqueSpec, [
+        singlePart(_keyword('primary')),
+        singlePart(_keyword('key')),
+      ]);
+
+  /// `REFERENCES name [(columns)]`.
+  late final SqlGreenParser _referenceSpec = sqlNode(SqlSyn.referenceSpec, [
+    singlePart(_keyword('references')),
+    singlePart(_objectName),
+    optionalPart(grammar.columnList),
+  ]);
+
+  /// `(UNIQUE | PRIMARY KEY) (columns)`.
+  late final SqlGreenParser _uniqueConstraint = sqlNode(
+    SqlSyn.uniqueConstraint,
+    [singlePart(_uniqueSpec), singlePart(grammar.columnList)],
+  );
+
+  /// `FOREIGN KEY (columns) REFERENCES ...`.
+  late final SqlGreenParser _foreignKeyConstraint =
+      sqlNode(SqlSyn.foreignKeyConstraint, [
+        singlePart(_keyword('foreign')),
+        singlePart(_keyword('key')),
+        singlePart(grammar.columnList),
+        singlePart(_referenceSpec),
+      ]);
+
+  /// `checkConstraint | uniqueSpec | referenceSpec`.
+  late final SqlGreenParser _columnConstraint =
+      sqlNode(SqlSyn.columnConstraint, [singlePart(_checkConstraint)]) |
+      sqlNode(SqlSyn.columnConstraint, [singlePart(_uniqueSpec)]) |
+      sqlNode(SqlSyn.columnConstraint, [singlePart(_referenceSpec)]);
+
+  /// `checkConstraint | uniqueConstraint | foreignKeyConstraint`.
+  late final SqlGreenParser _tableConstraint =
+      sqlNode(SqlSyn.tableConstraint, [singlePart(_checkConstraint)]) |
+      sqlNode(SqlSyn.tableConstraint, [singlePart(_uniqueConstraint)]) |
+      sqlNode(SqlSyn.tableConstraint, [singlePart(_foreignKeyConstraint)]);
+
+  /// `ENFORCED` or `NOT ENFORCED`.
+  late final SqlGreenParser _enforcedCharacteristic =
+      sqlNode(SqlSyn.enforcedCharacteristic, [
+        singlePart(_keyword('enforced')),
+      ]) |
+      sqlNode(SqlSyn.enforcedCharacteristic, [
+        singlePart(_keyword('not')),
+        singlePart(_keyword('enforced')),
+      ]);
+
+  /// `RELY` or `NORELY`.
+  late final SqlGreenParser _relyCharacteristic =
+      sqlNode(SqlSyn.relyCharacteristic, [singlePart(_keyword('rely'))]) |
+      sqlNode(SqlSyn.relyCharacteristic, [singlePart(_keyword('norely'))]);
+
+  late final SqlGreenParser _constraintCharacteristic =
+      sqlNode(SqlSyn.constraintCharacteristic, [
+        singlePart(_enforcedCharacteristic),
+      ]) |
+      sqlNode(SqlSyn.constraintCharacteristic, [
+        singlePart(_relyCharacteristic),
+      ]);
+
+  SqlGreenParser _constraintDefinition(SqlSyn kind, SqlGreenParser inner) =>
+      sqlNode(kind, [
+        optionalListPart(
+          greenSeq([
+            singlePart(_keyword('constraint')),
+            singlePart(expressions.identifierNameParser),
+          ]),
+        ),
+        singlePart(inner),
+        manyParts(singlePart(_constraintCharacteristic)),
+      ]);
+
+  late final SqlGreenParser _columnConstraintDefinition = _constraintDefinition(
+    SqlSyn.columnConstraintDefinition,
+    _columnConstraint,
+  );
+
+  late final SqlGreenParser _tableConstraintDefinition = _constraintDefinition(
+    SqlSyn.tableConstraintDefinition,
+    _tableConstraint,
+  );
+
+  // ---- Generation, identity, and sequences ----
+
+  /// `GENERATED ALWAYS AS (expression)` or
+  /// `GENERATED (ALWAYS | BY DEFAULT) AS IDENTITY [(options)]`.
+  late final SqlGreenParser _generationExpression =
+      sqlNode(SqlSyn.generatedColumn, [
+        singlePart(_keyword('generated')),
+        singlePart(_keyword('always')),
+        singlePart(_keyword('as')),
+        singlePart(symbolToken('(')),
+        singlePart(defer<ParseError, SqlGreen>(() => expressions.expression)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      sqlNode(SqlSyn.identityColumn, [
+        singlePart(_keyword('generated')),
+        singlePart(_keyword('always')),
+        singlePart(_keyword('as')),
+        singlePart(_keyword('identity')),
+        optionalPart(_identityColSpec),
+      ]) |
+      sqlNode(SqlSyn.identityColumn, [
+        singlePart(_keyword('generated')),
+        singlePart(_keyword('by')),
+        singlePart(_keyword('default')),
+        singlePart(_keyword('as')),
+        singlePart(_keyword('identity')),
+        optionalPart(_identityColSpec),
+      ]);
+
+  /// `(sequenceGeneratorOption*)`.
+  late final SqlGreenParser _identityColSpec = sqlNode(SqlSyn.identityColSpec, [
+    singlePart(symbolToken('(')),
+    manyParts(singlePart(_sequenceGeneratorOption)),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  /// `START WITH value` or `INCREMENT BY value`.
+  late final SqlGreenParser _sequenceGeneratorOption =
+      sqlNode(SqlSyn.sequenceGeneratorOption, [
+        singlePart(_keyword('start')),
+        singlePart(_keyword('with')),
+        singlePart(_sequenceGeneratorStartOrStep),
+      ]) |
+      sqlNode(SqlSyn.sequenceGeneratorOption, [
+        singlePart(_keyword('increment')),
+        singlePart(_keyword('by')),
+        singlePart(_sequenceGeneratorStartOrStep),
+      ]);
+
+  /// `MINUS? (integerValue | BIGINT_LITERAL)`.
+  late final SqlGreenParser _sequenceGeneratorStartOrStep = sqlNode(
+    SqlSyn.sequenceGeneratorStartOrStep,
+    [optionalPart(symbolToken('-')), singlePart(expressions.integerValue)],
+  );
+
+  /// One `tableElement`.
+  late final SqlGreenParser _tableElement =
+      sqlNode(SqlSyn.tableElement, [singlePart(_tableConstraintDefinition)]) |
+      sqlNode(SqlSyn.tableElement, [singlePart(_tableColumn)]);
+
+  /// `tableElement (',' tableElement)*`.
+  late final SqlGreenParser _tableElementList =
+      sqlNode(SqlSyn.tableElementList, [
+        singlePart(_tableElement),
+        manyParts(pairParts(symbolToken(','), _tableElement)),
+      ]);
+
+  /// `CREATE INDEX [IF NOT EXISTS] name ON [TABLE] name [USING type]`
+  /// `(column [OPTIONS (...)], ...) [OPTIONS (...)]`.
+  late final SqlGreenParser createIndex = sqlNode(SqlSyn.createIndex, [
+    singlePart(_keyword('create')),
+    singlePart(_keyword('index')),
+    optionalListPart(_ifNotExists),
+    singlePart(expressions.identifierNameParser),
+    singlePart(_keyword('on')),
+    optionalPart(_keyword('table')),
+    singlePart(_objectName),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('using')),
+        singlePart(expressions.identifierNameParser),
+      ]),
+    ),
+    singlePart(symbolToken('(')),
+    singlePart(_multipartIdentifierPropertyList),
+    singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('options')),
+        singlePart(grammar.propertyListParser),
+      ]),
+    ),
+  ]);
+
+  /// `multipartIdentifierProperty (',' ...)*`.
+  late final SqlGreenParser _multipartIdentifierPropertyList =
+      sqlNode(SqlSyn.multipartIdentifierPropertyList, [
+        singlePart(_multipartIdentifierProperty),
+        manyParts(pairParts(symbolToken(','), _multipartIdentifierProperty)),
+      ]);
+
+  /// `multipartIdentifier [OPTIONS (...)]`.
+  late final SqlGreenParser _multipartIdentifierProperty = sqlNode(
+    SqlSyn.multipartIdentifierProperty,
+    [
+      singlePart(expressions.qualifiedNameParser),
+      optionalListPart(
+        greenSeq([
+          singlePart(_keyword('options')),
+          singlePart(grammar.propertyListParser),
+        ]),
+      ),
+    ],
+  );
 
   /// `CREATE TABLE [IF NOT EXISTS] name LIKE source [USING provider]`
   /// `[LOCATION '...'] [TBLPROPERTIES (...)]`.
@@ -678,14 +1036,17 @@ final class SqlDdlGrammar {
       sqlNode(SqlSyn.alterColumnActionValue, [singlePart(commentSpec)]) |
       sqlNode(SqlSyn.alterColumnActionValue, [singlePart(columnPosition)]) |
       sqlNode(SqlSyn.alterColumnActionValue, [
-        singlePart(_keyword('set')),
-        singlePart(_keyword('not')),
+        singlePart(_keyword('set') | _keyword('drop')),
+        optionalPart(_keyword('not')),
         singlePart(_keyword('null')),
       ]) |
       sqlNode(SqlSyn.alterColumnActionValue, [
+        singlePart(_keyword('set')),
+        singlePart(columnDefault),
+      ]) |
+      sqlNode(SqlSyn.alterColumnActionValue, [
         singlePart(_keyword('drop')),
-        singlePart(_keyword('not')),
-        singlePart(_keyword('null')),
+        singlePart(_keyword('default')),
       ]);
 
   /// The Hive `CHANGE [COLUMN] name type [FIRST | AFTER name]` spelling.
@@ -857,6 +1218,43 @@ final class SqlDdlGrammar {
     singlePart(grammar.propertyListParser),
   ]);
 
+  /// `STORED AS fileFormat` or `STORED BY storageHandler`.
+  late final SqlGreenParser createFileFormat =
+      sqlNode(SqlSyn.createFileFormat, [
+        singlePart(_keyword('stored')),
+        singlePart(_keyword('as')),
+        singlePart(_fileFormat),
+      ]) |
+      sqlNode(SqlSyn.createFileFormat, [
+        singlePart(_keyword('stored')),
+        singlePart(_keyword('by')),
+        singlePart(_storageHandler),
+      ]);
+
+  /// `INPUTFORMAT '...' OUTPUTFORMAT '...'` or a generic format name.
+  late final SqlGreenParser _fileFormat =
+      sqlNode(SqlSyn.fileFormat, [
+        singlePart(_keyword('inputformat')),
+        singlePart(stringToken()),
+        singlePart(_keyword('outputformat')),
+        singlePart(stringToken()),
+      ]) |
+      sqlNode(SqlSyn.fileFormat, [
+        singlePart(expressions.simpleIdentifierParser),
+      ]);
+
+  /// `'handler' [WITH SERDEPROPERTIES (...)]`.
+  late final SqlGreenParser _storageHandler = sqlNode(SqlSyn.storageHandler, [
+    singlePart(stringToken()),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('with')),
+        singlePart(_keyword('serdeproperties')),
+        singlePart(grammar.propertyListParser),
+      ]),
+    ),
+  ]);
+
   /// `PARTITIONED BY (field, ...)`.
   late final SqlGreenParser partitionBy = sqlNode(SqlSyn.partitionBy, [
     singlePart(_keyword('partitioned')),
@@ -896,13 +1294,31 @@ final class SqlDdlGrammar {
     optionalPart(_keyword('asc') | _keyword('desc')),
   ]);
 
-  /// One partition field: a typed column or an identity qualified name.
+  /// One partition field: a typed column or a transform.
   late final SqlGreenParser _partitionField =
       sqlNode(SqlSyn.partitionColumn, [
         singlePart(expressions.tableColumnParser),
       ]) |
-      sqlNode(SqlSyn.partitionTransform, [
+      sqlNode(SqlSyn.partitionTransform, [singlePart(_transform)]);
+
+  /// `qualifiedName` or `name(argument, ...)`.
+  late final SqlGreenParser _transform =
+      sqlNode(SqlSyn.applyTransform, [
+        singlePart(expressions.identifierNameParser),
+        singlePart(symbolToken('(')),
+        singlePart(_transformArgument),
+        manyParts(pairParts(symbolToken(','), _transformArgument)),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]) |
+      expressions.qualifiedNameParser;
+
+  /// `qualifiedName` or `constant`.
+  late final SqlGreenParser _transformArgument =
+      sqlNode(SqlSyn.transformArgument, [
         singlePart(expressions.qualifiedNameParser),
+      ]) |
+      sqlNode(SqlSyn.transformArgument, [
+        singlePart(expressions.constantParser),
       ]);
 
   late final SqlGreenListParser _ifNotExists = greenSeq([

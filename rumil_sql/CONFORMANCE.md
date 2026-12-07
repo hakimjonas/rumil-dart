@@ -1950,16 +1950,36 @@ false reject is the blocked Hive variable template.
 The DDL subset is:
 
 ```text
-CREATE TABLE [IF NOT EXISTS] name
-    [(column type [NOT NULL] [DEFAULT expression] [COMMENT '...'], ...)]
+CREATE [TEMPORARY|TEMP] [EXTERNAL] TABLE [IF NOT EXISTS] name
+    [(tableElement, ...)]
     [USING provider]
-    [OPTIONS (key value, ...)]
-    [PARTITIONED BY (field, ...)]
-    [CLUSTERED BY (name, ...) [SORTED BY (name [ASC|DESC], ...)]
-        INTO n BUCKETS]
-    [COMMENT '...'] [DEFAULT COLLATION name] [LOCATION '...']
-    [TBLPROPERTIES (...)]
+    (OPTIONS (key value, ... | key = expression, ...) |
+     PARTITIONED BY (field, ...) |
+     SKEWED BY (name, ...) ON ((constant, ...) | ((constant, ...), ...))
+         [STORED AS DIRECTORIES] |
+     CLUSTER BY (name, ...) |
+     CLUSTERED BY (name, ...) [SORTED BY (...)] INTO n BUCKETS |
+     ROW FORMAT ... | STORED AS|BY ... |
+     LOCATION '...' | COMMENT '...' | DEFAULT COLLATION name |
+     TBLPROPERTIES (...))*
     [AS? query]
+
+tableElement := column type colDefinitionOption* | tableConstraintDefinition
+colDefinitionOption := NOT NULL | DEFAULT expression |
+    GENERATED ALWAYS AS (expression) |
+    GENERATED (ALWAYS | BY DEFAULT) AS IDENTITY
+        [(START WITH value | INCREMENT BY value)*] |
+    COMMENT '...' | columnConstraintDefinition
+columnConstraintDefinition := (CONSTRAINT name)?
+    (CHECK (expression) | UNIQUE | PRIMARY KEY | REFERENCES name [(cols)])
+    (ENFORCED | NOT ENFORCED | RELY | NORELY)*
+tableConstraintDefinition := (CONSTRAINT name)?
+    (CHECK (expression) | (UNIQUE | PRIMARY KEY) (cols) |
+     FOREIGN KEY (cols) REFERENCES name [(cols)])
+    (ENFORCED | NOT ENFORCED | RELY | NORELY)*
+
+CREATE INDEX [IF NOT EXISTS] name ON [TABLE] name [USING type]
+    (column [OPTIONS (...)], ...) [OPTIONS (...)]
 
 CREATE TABLE [IF NOT EXISTS] name LIKE source
     [USING provider] [LOCATION '...'] [TBLPROPERTIES (...)]
@@ -1994,7 +2014,8 @@ ALTER TABLE name RENAME COLUMN old TO new
 ALTER TABLE name CHANGE [COLUMN] column TYPE type [COMMENT '...']
 ALTER TABLE name CHANGE [COLUMN] column (COMMENT '...' | FIRST | AFTER name)
 ALTER TABLE name ALTER COLUMN column (TYPE type | COMMENT '...' | FIRST |
-    AFTER name | SET NOT NULL | DROP NOT NULL)
+    AFTER name | (SET|DROP) [NOT] NULL | SET DEFAULT expression |
+    DROP DEFAULT)
 ALTER TABLE name ADD COLUMN|COLUMNS (column type [NOT NULL] [DEFAULT expr]
     [COMMENT '...'] [FIRST | AFTER name], ...)
 ALTER TABLE name DROP COLUMN|COLUMNS [IF EXISTS] (column, ...)
@@ -2031,12 +2052,23 @@ clauses before `AS` are accepted in any order: `COMMENT`, `WITH SCHEMA`,
 USING provider [OPTIONS (...)]`: `TEMPORARY` (or `TEMP`) is required, `GLOBAL`
 requires it, the column list is the shared `colTypeList`, the provider is a
 multipart name, and `OPTIONS` is the shared property list. It has no `AS` body
-and no `IF NOT EXISTS`. The table columns accept `NOT NULL`, `DEFAULT
-expression`, and `COMMENT` in any order; a string type keeps its `COLLATE
-name`. The table clauses are accepted in the
-order above: `COMMENT`, `DEFAULT COLLATION`, `LOCATION`, then `TBLPROPERTIES`,
-so **`COMMENT` before `LOCATION`**. The reverse table order is not
-accepted; the grammar's free-order table loop is not implemented. The `LIKE`
+and no `IF NOT EXISTS`. The table element list holds columns and
+table constraints. A column accepts `NOT NULL`, `DEFAULT expression`,
+`GENERATED ALWAYS AS (expression)`, `GENERATED (ALWAYS | BY DEFAULT) AS
+IDENTITY [(START WITH value | INCREMENT BY value)*]`, `COMMENT`, and column
+constraints in any order; a string type keeps its `COLLATE name`. A column
+constraint is an optional `CONSTRAINT name` followed by `CHECK (expression)`,
+`UNIQUE`, `PRIMARY KEY`, or `REFERENCES name [(columns)]`, with `ENFORCED`,
+`NOT ENFORCED`, `RELY`, and `NORELY` characteristics. A table constraint is
+the same shape with `FOREIGN KEY (columns) REFERENCES ...` and the table-level
+`UNIQUE`/`PRIMARY KEY (columns)`. The table clauses are the pinned free-order
+`createTableClauses*` loop: `OPTIONS` (string or expression values),
+`PARTITIONED BY`, `SKEWED BY ... ON (...)` with flat or nested constant lists
+and `STORED AS DIRECTORIES`, `CLUSTER BY`, `CLUSTERED BY ... INTO n BUCKETS`,
+`ROW FORMAT`, `STORED AS|BY`, `LOCATION`, `COMMENT`, `DEFAULT COLLATION`, and
+`TBLPROPERTIES`, in any order before the optional `AS query`. `CREATE INDEX`
+uses the `multipartIdentifierPropertyList` column list, with a per-column and a
+trailing `OPTIONS` property list. The `LIKE`
 form carries the source name and the `USING`, `LOCATION`, and
 `TBLPROPERTIES` clauses; the row-format and file-format clauses are outside the
 subset. The namespace
@@ -2117,11 +2149,11 @@ REPLACE TABLE name [(columns)] [USING provider] [OPTIONS (...)]
 ```
 
 The header and the table definition reuse the `CREATE TABLE` rules. The
-`REPLACE TABLE` form accepts the same shared clauses: `OPTIONS`,
-`PARTITIONED BY`, `CLUSTERED BY ... SORTED BY ... INTO n BUCKETS`, `COMMENT`,
-`DEFAULT COLLATION`, `LOCATION`, `TBLPROPERTIES`, and the trailing query. The
-clauses keep the same fixed order the `CREATE TABLE` subset accepts; the
-pinned free-order `createTableClauses*` loop is not implemented. The pinned
+`REPLACE TABLE` form accepts the same shared free-order `createTableClauses*`
+loop as `CREATE TABLE`, including `OPTIONS`, `PARTITIONED BY`, `SKEWED BY`,
+`CLUSTER BY`, `CLUSTERED BY ... INTO n BUCKETS`, `ROW FORMAT`, `STORED
+AS|BY`, `COMMENT`, `DEFAULT COLLATION`, `LOCATION`, `TBLPROPERTIES`, and the
+trailing query. The pinned
 `(CREATE OR)? REPLACE TABLE` header also allows `CREATE OR REPLACE TABLE`;
 that spelling is outside this increment and rejects. `SqlCreateTable` carries
 a `replace` flag, false for every `CREATE TABLE`; the rest of the node is
@@ -2853,11 +2885,9 @@ moved `CLEAR`, `UNCACHE`, and `LAZY` to tested; increment 71 moved `MSCK` and
 increment 73 moved `DELAY`, `EXCLUSIVE`, `IDENTIFIED`, `INCLUSIVE`, `STREAM`,
 `SYSTEM_TIME`, `SYSTEM_VERSION`, and `WATERMARK` to tested; increment 75 moved
 `QUESTION` to tested.
-`colDefinitionOption` stays 3 of 5
-partial: the
-`NOT NULL`, `DEFAULT`, and `COMMENT` options are implemented and
-`GENERATED ALWAYS AS` and `GENERATED ... AS IDENTITY` remain. `collationSpec`
-was already tested by the view and ALTER forms.
+`colDefinitionOption` is 5 of 5 after increment 81: `NOT NULL`, `DEFAULT`,
+`COMMENT`, `GENERATED ALWAYS AS`, and the identity forms are implemented.
+`collationSpec` was already tested by the view and ALTER forms.
 The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
@@ -2883,7 +2913,21 @@ the dml/describe remainder: `hint` (1), `hintStatement` (2), `insertInto` (6),
 `notMatchedBySourceClause` (1), `notMatchedBySourceAction` (2), and
 `namespaces` (3). The parser status is 209 tested / 2 implemented / 6 partial /
 67 missing / 1 out-of-scope. Select, set, dml, describe, and with are 100%;
-ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
+ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS. Increment 81
+credited the DDL constraint, table-element, generation/identity/sequence, and
+create-table-clause block, plus the other-class copies: the twelve constraint
+rules, `tableElementList`/`tableElement`,
+`qualifiedColTypeWithPositionList`/`qualifiedColTypeWithPosition`,
+`colDefinitionDescriptorWithPosition`, `colDefinitionOption` (5),
+`generationExpression` (2), `identityColSpec`, `sequenceGeneratorOption` (2),
+`sequenceGeneratorStartOrStep` (2), `createTableHeader`, `clusterBySpec`,
+`skewSpec`, `createTableClauses`, `expressionPropertyList`/`expressionProperty`
+(2), `codeLiteral`, `comment` (2), `multipartIdentifierPropertyList`/
+`multipartIdentifierProperty` (1 each), `constantList`, `nestedConstantList`,
+`transformArgument` (2), `partitionField` (2), `transform` (2), and
+`alterColumnAction` (6). The parser status is 247 tested / 2 implemented / 2
+partial / 33 missing / 1 out-of-scope. DDL is 100%; other is 96.40%, so the
+gate is 1 FAIL / 34 PASS.
 
 ### Parser rules
 
@@ -2919,7 +2963,7 @@ ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 50 | partial | other |
+| `statement` | 92 | 51 | partial | other |
 | `materializedView` | 1 | 0 | missing | other |
 | `streamingTable` | 1 | 0 | missing | other |
 | `createPipelineDatasetHeader` | 1 | 0 | missing | other |
@@ -2932,11 +2976,11 @@ ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
 | `configKey` | 1 | 0 | missing | other |
 | `configValue` | 1 | 0 | missing | other |
 | `unsupportedHiveNativeCommands` | 44 | 0 | missing | other |
-| `createTableHeader` | 1 | 0 | missing | other |
+| `createTableHeader` | 1 | 1 | tested | other |
 | `replaceTableHeader` | 1 | 1 | tested | other |
-| `clusterBySpec` | 1 | 0 | missing | ddl, other |
+| `clusterBySpec` | 1 | 1 | tested | ddl, other |
 | `bucketSpec` | 1 | 1 | tested | other |
-| `skewSpec` | 1 | 0 | missing | other |
+| `skewSpec` | 1 | 1 | tested | other |
 | `locationSpec` | 1 | 1 | tested | ddl, other |
 | `schemaBinding` | 1 | 1 | tested | ddl, other |
 | `commentSpec` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
@@ -2955,17 +2999,17 @@ ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
 | `ctes` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `namedQuery` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `tableProvider` | 1 | 1 | tested | ddl, dml, other |
-| `createTableClauses` | 1 | 0 | missing | other |
+| `createTableClauses` | 1 | 1 | tested | other |
 | `propertyList` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `property` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `propertyKey` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `propertyKeyOrStringLit` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `propertyKeyOrStringLitNoCoalesce` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `propertyValue` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
-| `expressionPropertyList` | 1 | 0 | missing | other |
-| `expressionProperty` | 2 | 0 | missing | other |
-| `constantList` | 1 | 0 | missing | other |
-| `nestedConstantList` | 1 | 0 | missing | other |
+| `expressionPropertyList` | 1 | 1 | tested | other |
+| `expressionProperty` | 2 | 2 | tested | other |
+| `constantList` | 1 | 1 | tested | other |
+| `nestedConstantList` | 1 | 1 | tested | other |
 | `createFileFormat` | 2 | 2 | tested | ddl, dml, other |
 | `fileFormat` | 2 | 2 | tested | ddl, dml, other |
 | `storageHandler` | 1 | 1 | tested | ddl, dml, other |
@@ -3053,16 +3097,16 @@ ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
 | `rowFormat` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `multipartIdentifierList` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `multipartIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `multipartIdentifierPropertyList` | 1 | 0 | missing | ddl, other |
-| `multipartIdentifierProperty` | 1 | 0 | missing | ddl, other |
+| `multipartIdentifierPropertyList` | 1 | 1 | tested | ddl, other |
+| `multipartIdentifierProperty` | 1 | 1 | tested | ddl, other |
 | `tableIdentifier` | 1 | 1 | tested | ddl, other |
 | `functionIdentifier` | 1 | 1 | tested |  |
 | `namedExpression` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `namedExpressionSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `partitionFieldList` | 1 | 1 | tested | other |
-| `partitionField` | 2 | 1 | partial | other |
-| `transform` | 2 | 1 | partial | other |
-| `transformArgument` | 2 | 0 | missing | other |
+| `partitionField` | 2 | 2 | tested | other |
+| `transform` | 2 | 2 | tested | other |
+| `transformArgument` | 2 | 2 | tested | other |
 | `expression` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `namedArgumentExpression` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `functionArgument` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
@@ -3103,25 +3147,25 @@ ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
 | `withoutTimeZone` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `primitiveType` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
 | `dataType` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
-| `qualifiedColTypeWithPositionList` | 1 | 0 | missing | ddl, other |
-| `qualifiedColTypeWithPosition` | 1 | 0 | missing | ddl, other |
-| `colDefinitionDescriptorWithPosition` | 4 | 0 | missing | ddl, other |
+| `qualifiedColTypeWithPositionList` | 1 | 1 | tested | ddl, other |
+| `qualifiedColTypeWithPosition` | 1 | 1 | tested | ddl, other |
+| `colDefinitionDescriptorWithPosition` | 4 | 4 | tested | ddl, other |
 | `defaultExpression` | 1 | 1 | tested | ddl, other |
 | `variableDefaultExpression` | 1 | 1 | tested | other |
 | `colTypeList` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `colType` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `tableElementList` | 1 | 0 | missing | other |
-| `tableElement` | 2 | 0 | missing | other |
+| `tableElementList` | 1 | 1 | tested | other |
+| `tableElement` | 2 | 2 | tested | other |
 | `colDefinitionList` | 1 | 1 | tested | ddl, other |
 | `colDefinition` | 1 | 1 | tested | ddl, other |
-| `colDefinitionOption` | 5 | 3 | partial | ddl, other |
-| `generationExpression` | 2 | 0 | missing | ddl, other |
-| `identityColSpec` | 1 | 0 | missing | ddl, other |
-| `sequenceGeneratorOption` | 2 | 0 | missing | ddl, other |
-| `sequenceGeneratorStartOrStep` | 2 | 0 | missing | ddl, other |
+| `colDefinitionOption` | 5 | 5 | tested | ddl, other |
+| `generationExpression` | 2 | 2 | tested | ddl, other |
+| `identityColSpec` | 1 | 1 | tested | ddl, other |
+| `sequenceGeneratorOption` | 2 | 2 | tested | ddl, other |
+| `sequenceGeneratorStartOrStep` | 2 | 2 | tested | ddl, other |
 | `complexColTypeList` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `complexColType` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `codeLiteral` | 1 | 0 | missing | ddl, other |
+| `codeLiteral` | 1 | 1 | tested | ddl, other |
 | `routineCharacteristics` | 1 | 1 | tested | ddl, other |
 | `routineLanguage` | 1 | 1 | tested | ddl, other |
 | `specificName` | 1 | 1 | tested | ddl, other |
@@ -3148,26 +3192,26 @@ ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
 | `backQuotedIdentifier` | 1 | 1 | tested | other |
 | `number` | 10 | 10 | implemented | ddl, describe, dml, other, select, set |
 | `integerValue` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
-| `columnConstraintDefinition` | 1 | 0 | missing | ddl, other |
-| `columnConstraint` | 3 | 0 | missing | ddl, other |
-| `tableConstraintDefinition` | 1 | 0 | missing | ddl, other |
-| `tableConstraint` | 3 | 0 | missing | ddl, other |
-| `checkConstraint` | 1 | 0 | missing | ddl, other |
-| `uniqueSpec` | 2 | 0 | missing | ddl, other |
-| `uniqueConstraint` | 1 | 0 | missing | ddl, other |
-| `referenceSpec` | 1 | 0 | missing | ddl, other |
-| `foreignKeyConstraint` | 1 | 0 | missing | ddl, other |
-| `constraintCharacteristic` | 2 | 0 | missing | ddl, other |
-| `enforcedCharacteristic` | 2 | 0 | missing | ddl, other |
-| `relyCharacteristic` | 2 | 0 | missing | ddl, other |
+| `columnConstraintDefinition` | 1 | 1 | tested | ddl, other |
+| `columnConstraint` | 3 | 3 | tested | ddl, other |
+| `tableConstraintDefinition` | 1 | 1 | tested | ddl, other |
+| `tableConstraint` | 3 | 3 | tested | ddl, other |
+| `checkConstraint` | 1 | 1 | tested | ddl, other |
+| `uniqueSpec` | 2 | 2 | tested | ddl, other |
+| `uniqueConstraint` | 1 | 1 | tested | ddl, other |
+| `referenceSpec` | 1 | 1 | tested | ddl, other |
+| `foreignKeyConstraint` | 1 | 1 | tested | ddl, other |
+| `constraintCharacteristic` | 2 | 2 | tested | ddl, other |
+| `enforcedCharacteristic` | 2 | 2 | tested | ddl, other |
+| `relyCharacteristic` | 2 | 2 | tested | ddl, other |
 | `alterColumnSpecList` | 1 | 1 | tested | ddl, other |
 | `alterColumnSpec` | 1 | 1 | tested | ddl, other |
-| `alterColumnAction` | 6 | 4 | partial | ddl, other |
+| `alterColumnAction` | 6 | 6 | tested | ddl, other |
 | `singleStringLitWithoutMarker` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `singleStringLit` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `parameterMarker` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `stringLit` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
-| `comment` | 2 | 0 | missing | other |
+| `comment` | 2 | 2 | tested | other |
 | `version` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `operatorPipeRightSide` | 13 | 13 | tested | ddl, describe, dml, other, select, set |
 | `operatorPipeSetAssignmentSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
@@ -3182,8 +3226,8 @@ ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 402 |
-| Implemented, untested | 78 |
+| Tested | 414 |
+| Implemented, untested | 66 |
 | Partial | 2 |
 | Missing | 0 |
 
@@ -3240,61 +3284,64 @@ moved `ANY_VALUE`, `CURRENT_PATH`, `CURRENT_USER`, `DATEDIFF`, `DATE_ADD`,
 shared-core tests. Increment 80 moved `DATABASES`, `FILEFORMAT`, `HANDLER`,
 `HENT_END`, `HENT_START`, `INPUTFORMAT`, `NAMESPACES`, `OUTPUTFORMAT`,
 `SCHEMAS`, and `STORED` from the hint, directory, and SHOW-namespaces tests.
+Increment 81 moved `ALWAYS`, `BIGINT`, `CONSTRAINT`, `DIRECTORIES`, `ENFORCED`,
+`EXTERNAL`, `FOREIGN`, `GENERATED`, `IDENTITY`, `NORELY`, `RELY`, and `SKEWED`
+from the constraint, generation, and create-table tests.
 
-**tested** (402)
+**tested** (414)
 
 ```text
-ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, ANY_VALUE, APPROX, ARRAY,
-ARROW, AS, ASC, ASTERISK, AT, BANG, BERNOULLI, BETWEEN, BINARY, BINARY_HEX, BINDING, BOOLEAN, BOTH,
-BUCKET, BUCKETS, BY, BYTE, CACHE, CALL, CALLED, CASCADE, CASE, CAST, CATALOG, CATALOGS, CHANGE,
-CHANGES, CHAR, CHARACTER, CHECK, CLEAR, CLOSE, CLUSTER, CLUSTERED, CODEGEN, COLLATE, COLLATION,
-COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION, COMPUTE, CONCAT_PIPE,
-CONDITION, CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE,
-CURRENT_PATH, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR, DATA, DATABASE, DATABASES,
-DATE, DATEADD, DATEDIFF, DATE_ADD, DATE_DIFF, DAY, DAYOFYEAR, DAYS, DBPROPERTIES, DEC, DECIMAL,
-DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELAY, DELETE, DELIMITED, DESC, DESCRIBE,
-DETERMINISTIC, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP,
-ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT,
-EXPLAIN, EXTEND, EXTENDED, EXTRACT, FALSE, FAT_ARROW, FIELDS, FILEFORMAT, FILTER, FIRST, FLOAT,
-FOLLOWING, FOR, FORMAT, FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY, GEOMETRY, GLOBAL,
-GROUP, GROUPING, GT, HANDLER, HAT, HAVING, HENT_END, HENT_START, HOUR, HOURS, IDENTIFIED,
-IDENTIFIER, IDENTIFIER_KW, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN, INCLUDE, INCLUSIVE, INCREMENT,
+ADD, AFTER, AGGREGATE, ALL, ALTER, ALWAYS, AMPERSAND, ANALYZE, AND, ANTI, ANY, ANY_VALUE, APPROX,
+ARRAY, ARROW, AS, ASC, ASTERISK, AT, BANG, BERNOULLI, BETWEEN, BIGINT, BINARY, BINARY_HEX, BINDING,
+BOOLEAN, BOTH, BUCKET, BUCKETS, BY, BYTE, CACHE, CALL, CALLED, CASCADE, CASE, CAST, CATALOG,
+CATALOGS, CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLEAR, CLOSE, CLUSTER, CLUSTERED, CODEGEN,
+COLLATE, COLLATION, COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION,
+COMPUTE, CONCAT_PIPE, CONDITION, CONSTRAINT, CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT,
+CURRENT_DATABASE, CURRENT_DATE, CURRENT_PATH, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR,
+DATA, DATABASE, DATABASES, DATE, DATEADD, DATEDIFF, DATE_ADD, DATE_DIFF, DAY, DAYOFYEAR, DAYS,
+DBPROPERTIES, DEC, DECIMAL, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELAY, DELETE,
+DELIMITED, DESC, DESCRIBE, DETERMINISTIC, DIRECTORIES, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE,
+DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, ENFORCED, EQ, ESCAPE, ESCAPED, EVOLUTION,
+EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND, EXTENDED, EXTERNAL,
+EXTRACT, FALSE, FAT_ARROW, FIELDS, FILEFORMAT, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FOREIGN,
+FORMAT, FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GENERATED, GEOGRAPHY, GEOMETRY, GLOBAL, GROUP,
+GROUPING, GT, HANDLER, HAT, HAVING, HENT_END, HENT_START, HOUR, HOURS, IDENTIFIED, IDENTIFIER,
+IDENTIFIER_KW, IDENTITY, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN, INCLUDE, INCLUSIVE, INCREMENT,
 INDEX, INDEXES, INNER, INPUT, INPUTFORMAT, INSENSITIVE, INSERT, INT, INTEGER, INTERSECT, INTERVAL,
 INTO, INVOKER, IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY, LEADING, LEAVE,
 LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION, LOCK, LOGICAL,
 LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND, MILLISECONDS, MINUS,
 MINUTE, MINUTES, MONTH, MONTHS, MSCK, NAME, NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NATURAL,
-NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN,
-OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OUTPUTFORMAT, OVER, OVERLAY, OVERWRITE,
+NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NORELY, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY,
+OPEN, OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OUTPUTFORMAT, OVER, OVERLAY, OVERWRITE,
 PARTITION, PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION,
 PRECEDING, PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, QUESTION, RANGE, READ, READS,
-RECORDREADER, RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RENAME,
-REPAIR, REPEAT, REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT,
+RECORDREADER, RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RELY,
+RENAME, REPAIR, REPEAT, REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT,
 RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP, ROW, ROWS, SCHEMA, SCHEMAS, SECOND, SECONDS, SECURITY,
 SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES, SESSION_USER, SET, SETMINUS, SETS,
-SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHORT, SHOW, SIMILARITY, SINGLE, SLASH, SOME, SORT,
-SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STATISTICS, STORED, STREAM, STRING, STRUCT, SUBSTR,
-SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES, TABLESAMPLE,
-TARGET, TBLPROPERTIES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMEDIFF, TIMESTAMP, TIMESTAMPADD,
-TIMESTAMPDIFF, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRUNCATE,
-TRY_CAST, TYPE, UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET, UPDATE,
-USE, USER, USING, VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID,
-WATERMARK, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
+SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHORT, SHOW, SIMILARITY, SINGLE, SKEWED, SLASH, SOME,
+SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STATISTICS, STORED, STREAM, STRING, STRUCT,
+SUBSTR, SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES,
+TABLESAMPLE, TARGET, TBLPROPERTIES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMEDIFF, TIMESTAMP,
+TIMESTAMPADD, TIMESTAMPDIFF, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE,
+TRUNCATE, TRY_CAST, TYPE, UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET,
+UPDATE, USE, USER, USING, VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS,
+VOID, WATERMARK, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (78)
+**implemented** (66)
 
 ```text
-ALWAYS, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
-BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT, BIGINT_LITERAL, BRACKETED_COMMENT,
-COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT, CURRENT_SCHEMA, DECIMAL_VALUE, DFS,
-DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
-END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXPONENT_VALUE, EXPORT, EXTERNAL, FETCH,
-FLOAT_LITERAL, FLOW, FOREIGN, FOUND, GENERATED, GRANT, IDENTITY, INPATH, INTEGER_VALUE, ITERATE,
-LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MODIFIES, NORELY, OVERLAPS, PRINCIPALS,
-PROCEDURE, PROCEDURES, REAL, RELY, REVOKE, ROLE, ROLES, ROLLBACK, SIMPLE_COMMENT, SKEWED, SMALLINT,
-SMALLINT_LITERAL, SQLEXCEPTION, STRATIFY, STREAMING, STRING_LITERAL, TINYINT, TINYINT_LITERAL,
-TOUCH, TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WHILE
+ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
+BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT_LITERAL, BRACKETED_COMMENT, COLLATIONS,
+COMPACT, COMPACTIONS, CONCATENATE, CURRENT_SCHEMA, DECIMAL_VALUE, DFS, DOLLAR_QUOTED_STRING_BODY,
+DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF, END_DOLLAR_QUOTED_STRING, EXCHANGE, EXPONENT_VALUE,
+EXPORT, FETCH, FLOAT_LITERAL, FLOW, FOUND, GRANT, INPATH, INTEGER_VALUE, ITERATE, LOAD, LOCKS, LOOP,
+MACRO, MATERIALIZED, MEASURE, METRICS, MODIFIES, OVERLAPS, PRINCIPALS, PROCEDURE, PROCEDURES, REAL,
+REVOKE, ROLE, ROLES, ROLLBACK, SIMPLE_COMMENT, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STRATIFY,
+STREAMING, STRING_LITERAL, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, UNARCHIVE,
+UNLOCK, UNTIL, WHILE
 ```
 
 **partial** (2)
@@ -3330,11 +3377,11 @@ check passes.
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
 | Grammar coverage, select | 100% of 146 rules | 100.00% | PASS |
 | Grammar coverage, with | 100% of 20 rules | 100.00% | PASS |
-| Grammar coverage, ddl | 100% of 200 rules | 87.50% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 100.00% | PASS |
 | Grammar coverage, dml | 100% of 164 rules | 100.00% | PASS |
 | Grammar coverage, set | 100% of 146 rules | 100.00% | PASS |
 | Grammar coverage, describe | 100% of 150 rules | 100.00% | PASS |
-| Grammar coverage, other | 100% of 250 rules | 81.20% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 96.40% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3450,9 +3497,6 @@ Not implemented:
   table-function argument is implemented; the plain name form keeps its
   previous `SqlFunctionCall(TABLE, [name])` AST so the accepted statements do
   not change.
-- The two remaining `colDefinitionOption` forms: `GENERATED ALWAYS AS (...)`
-  and `GENERATED ... AS IDENTITY`; the `NOT NULL`, `DEFAULT`, and `COMMENT`
-  forms are implemented.
 - DDL collation in `CREATE TABLE ... COLLATE` and `ALTER ... COLLATE`; the
   view `DEFAULT COLLATION` and the routine characteristic are implemented.
 - The `NAMESPACE` spelling of a schema or database: `CREATE`, `ALTER`, and
@@ -4993,6 +5037,45 @@ accepted statements found 0 differences, 0 removals, and 0 additions. Parity
 is 16,530 / 16,271 / 259 / 0 / 0, the statement SHA-256 and the 697/146 corpus
 are unchanged, and the l0 section is unchanged; only the grammar section of
 `expected.json` changed. The suite has 2384 passing tests and 5 skips.
+
+Increment 81 completed the DDL constraint, table-element, and
+generation/identity/sequence block. `CREATE TABLE` now takes a `tableElementList`
+of columns and table constraints. A column accepts `NOT NULL`, `DEFAULT`,
+`GENERATED ALWAYS AS (expression)`, `GENERATED (ALWAYS | BY DEFAULT) AS
+IDENTITY [(START WITH value | INCREMENT BY value)*]`, `COMMENT`, and column
+constraints in any order. A column constraint is `(CONSTRAINT name)?` followed
+by `CHECK (expression)`, `UNIQUE`, `PRIMARY KEY`, or `REFERENCES name
+[(columns)]`; a table constraint adds `FOREIGN KEY (columns) REFERENCES ...`
+and the table-level `UNIQUE`/`PRIMARY KEY (columns)`; `ENFORCED`, `NOT
+ENFORCED`, `RELY`, and `NORELY` characteristics parse. The AST adds
+`SqlColumnDefinition.generation`/`constraints`, `SqlConstraint`, `SqlGeneration`
+(`SqlGeneratedColumn`, `SqlIdentityColumn`), `SqlSequenceOption`, and
+`SqlCreateTable.constraints`; existing DDL nodes keep their printed shape when
+the new fields are absent. The `CREATE TABLE/TEMPORARY/EXTERNAL` header,
+`createTableClauses*` free-order loop (`OPTIONS` with string or expression
+values, `PARTITIONED BY`, `SKEWED BY ... ON` with flat or nested constant
+lists and `STORED AS DIRECTORIES`, `CLUSTER BY`, `CLUSTERED BY`, `ROW FORMAT`,
+`STORED AS|BY`, `LOCATION`, `COMMENT`, `DEFAULT COLLATION`, `TBLPROPERTIES`),
+and the trailing `AS query` are implemented, so the reverse clause order now
+parses. `CREATE INDEX` uses the pinned `multipartIdentifierPropertyList` with
+per-column and trailing `OPTIONS`. The partition transform rule adds
+`name(argument, ...)` with `qualifiedName`/constant arguments. `ALTER COLUMN`
+adds `(SET|DROP) [NOT] NULL`, `SET DEFAULT expression`, and `DROP DEFAULT`;
+`ADD COLUMNS` keeps the `qualifiedColTypeWithPosition` descriptors. `COMMENT
+ON ... IS` now takes the pinned `stringLit` (adjacent strings coalesce) or
+`NULL`. The `codeLiteral` rule parses `$$...$$` and `$tag$...$tag$` and is
+tested through the grammar directly because the metric-view alternative that
+uses it is not part of this increment.
+
+The matrix is 247 tested / 2 implemented / 2 partial / 33 missing / 1
+out-of-scope. DDL is 200/200 = 100.00%; other is 241/250 = 96.40%, so the gate
+is 1 FAIL / 34 PASS. The charter's rough 234/2/2/46/1 undercounted the shared
+other-class rules; the tool reports the measured status. The lexer is 414
+tested / 66 implemented / 2 partial / 0 missing. The AST probe over the 16,928
+accepted statements found 0 differences, 0 removals, and 0 additions. Parity
+is 16,530 / 16,271 / 259 / 0 / 0, the statement SHA-256 and the 697/146 corpus
+are unchanged, and the l0 section is unchanged; only the grammar section of
+`expected.json` changed. The suite has 2401 passing tests and 5 skips.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

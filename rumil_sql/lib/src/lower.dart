@@ -120,6 +120,7 @@ SqlDdl? _lowerDdlNode(SqlGreen ddl, SqlDialect dialect) {
   for (final child in childrenOf(ddl)) {
     final kind = syntaxKindOf(child);
     if (kind == SqlSyn.createTable ||
+        kind == SqlSyn.createIndex ||
         kind == SqlSyn.createTableLike ||
         kind == SqlSyn.createView ||
         kind == SqlSyn.createTempView ||
@@ -504,7 +505,24 @@ SqlComment? _lowerComment(SqlGreen node, SqlDialect dialect) {
           : SqlCommentKind.namespace;
   final valueNode = firstOfKind(children, SqlSyn.commentValue);
   if (valueNode == null) return null;
-  for (final child in childrenOf(valueNode)) {
+  final valueChildren = childrenOf(valueNode);
+  final literalNode = firstOfKind(valueChildren, SqlSyn.stringLiteral);
+  if (literalNode != null) {
+    final lowered = _lowerStringLiteral(childrenOf(literalNode));
+    if (lowered is SqlString) {
+      return SqlComment(kind, name, comment: lowered.value);
+    }
+    if (lowered is SqlStringLit) {
+      final buffer = StringBuffer();
+      for (final part in lowered.parts) {
+        if (part is! SqlString) return null;
+        buffer.write(part.value);
+      }
+      return SqlComment(kind, name, comment: buffer.toString());
+    }
+    return null;
+  }
+  for (final child in valueChildren) {
     if (isKeyword(child, 'null')) {
       return SqlComment(kind, name);
     }
@@ -1276,6 +1294,8 @@ SqlDdl? lowerDdl(SqlGreen node, SqlDialect dialect) {
   switch (syntaxKindOf(node)) {
     case SqlSyn.createTable:
       return _lowerCreateTable(node, dialect);
+    case SqlSyn.createIndex:
+      return _lowerCreateIndex(node, dialect);
     case SqlSyn.createTableLike:
       return _lowerCreateTableLike(node, dialect);
     case SqlSyn.createView:
@@ -1310,14 +1330,34 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
           ? _lowerIdentifierLiteNameNode(liteNode, dialect)
           : null;
   if (name == null) return null;
-  final columnsNode = firstOfKind(children, SqlSyn.colTypeList);
   final columns = <SqlColumnDefinition>[];
-  if (columnsNode != null) {
-    for (final child in childrenOf(columnsNode)) {
-      if (syntaxKindOf(child) != SqlSyn.colType) continue;
-      final column = _lowerTableColumn(child, dialect);
-      if (column == null) return null;
-      columns.add(column);
+  final constraints = <SqlConstraint>[];
+  final elementsNode = firstOfKind(children, SqlSyn.tableElementList);
+  if (elementsNode != null) {
+    for (final element in childrenOf(elementsNode)) {
+      if (syntaxKindOf(element) != SqlSyn.tableElement) continue;
+      for (final child in childrenOf(element)) {
+        final kind = syntaxKindOf(child);
+        if (kind == SqlSyn.colType) {
+          final column = _lowerTableColumn(child, dialect);
+          if (column == null) return null;
+          columns.add(column);
+        } else if (kind == SqlSyn.tableConstraintDefinition) {
+          final constraint = _lowerConstraint(child, dialect);
+          if (constraint == null) return null;
+          constraints.add(constraint);
+        }
+      }
+    }
+  } else {
+    final columnsNode = firstOfKind(children, SqlSyn.colTypeList);
+    if (columnsNode != null) {
+      for (final child in childrenOf(columnsNode)) {
+        if (syntaxKindOf(child) != SqlSyn.colType) continue;
+        final column = _lowerTableColumn(child, dialect);
+        if (column == null) return null;
+        columns.add(column);
+      }
     }
   }
   final providerNode = firstOfKind(children, SqlSyn.tableProvider);
@@ -1342,11 +1382,26 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
           ? null
           : firstTextOfKind(childrenOf(locationNode), SqlTok.string);
   final propertiesNode = firstOfKind(children, SqlSyn.propertyList);
-  final optionsNode = firstOfKind(children, SqlSyn.optionsClause);
-  final optionsList =
-      optionsNode == null
-          ? null
-          : firstOfKind(childrenOf(optionsNode), SqlSyn.propertyList);
+  final tblPropertiesNode = firstOfKind(children, SqlSyn.tblProperties);
+  final tableProperties =
+      tblPropertiesNode == null
+          ? propertiesNode
+          : firstOfKind(childrenOf(tblPropertiesNode), SqlSyn.propertyList);
+  SqlGreen? optionsList;
+  SqlGreen? expressionOptionsList;
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.optionsClause) continue;
+    final propertyList = firstOfKind(childrenOf(child), SqlSyn.propertyList);
+    if (propertyList != null) {
+      optionsList ??= propertyList;
+      continue;
+    }
+    final expressionList = firstOfKind(
+      childrenOf(child),
+      SqlSyn.expressionPropertyList,
+    );
+    if (expressionList != null) expressionOptionsList ??= expressionList;
+  }
   final partitionNode = firstOfKind(children, SqlSyn.partitionBy);
   final partitionBy = <SqlPartitionField>[];
   if (partitionNode != null) {
@@ -1355,7 +1410,7 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
       if (kind != SqlSyn.partitionColumn && kind != SqlSyn.partitionTransform) {
         continue;
       }
-      final field = _lowerPartitionField(child);
+      final field = _lowerPartitionField(child, dialect);
       if (field == null) return null;
       partitionBy.add(field);
     }
@@ -1363,6 +1418,35 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
   final bucketNode = firstOfKind(children, SqlSyn.bucketSpec);
   final bucketSpec = bucketNode == null ? null : _lowerBucketSpec(bucketNode);
   if (bucketNode != null && bucketSpec == null) return null;
+  final skewNode = firstOfKind(children, SqlSyn.skewSpec);
+  final skew = skewNode == null ? null : _lowerSkewSpec(skewNode, dialect);
+  if (skewNode != null && skew == null) return null;
+  final clusterByNode = firstOfKind(children, SqlSyn.clusterBySpec);
+  final clusterBy =
+      clusterByNode == null
+          ? const <SqlName>[]
+          : _lowerClusterBySpec(clusterByNode);
+  final formatNode = firstOfKind(children, SqlSyn.createFileFormat);
+  final fileFormat =
+      formatNode == null ? null : _lowerCreateFileFormat(formatNode);
+  if (formatNode != null && fileFormat == null) return null;
+  SqlRowFormat? rowFormat;
+  for (final child in children) {
+    final format = _rowFormatOrNull(child);
+    if (format != null) {
+      rowFormat = format;
+      break;
+    }
+  }
+  final expressionOptions = <SqlExpressionProperty>[];
+  if (expressionOptionsList != null) {
+    for (final child in childrenOf(expressionOptionsList)) {
+      if (syntaxKindOf(child) != SqlSyn.expressionProperty) continue;
+      final property = _lowerExpressionProperty(child, dialect);
+      if (property == null) return null;
+      expressionOptions.add(property);
+    }
+  }
   final queryNode = firstOfKind(children, SqlSyn.query);
   final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
   if (queryNode != null && query == null) return null;
@@ -1376,11 +1460,263 @@ SqlCreateTable? _lowerCreateTable(SqlGreen node, SqlDialect dialect) {
     location: locationRaw == null ? null : decodeStringLiteral(locationRaw),
     collation: collation,
     properties:
-        propertiesNode == null ? const [] : _lowerProperties(propertiesNode),
+        tableProperties == null ? const [] : _lowerProperties(tableProperties),
     options: optionsList == null ? const [] : _lowerProperties(optionsList),
     partitionBy: partitionBy,
     bucketSpec: bucketSpec,
     query: query,
+    temporary:
+        hasKeyword(children, 'temporary') || hasKeyword(children, 'temp'),
+    external: hasKeyword(children, 'external'),
+    constraints: constraints,
+    skew: skew,
+    clusterBy: clusterBy,
+    rowFormat: rowFormat,
+    fileFormat: fileFormat,
+    expressionOptions: expressionOptions,
+  );
+}
+
+SqlConstraint? _lowerConstraint(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.identifierName);
+  final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  final characteristics = <String>[];
+  for (final child in children) {
+    if (syntaxKindOf(child) != SqlSyn.constraintCharacteristic) continue;
+    final words = <String>[];
+    void walk(SqlGreen green) {
+      final token = significantToken(green);
+      if (token != null && token.kind == SqlTok.keyword) {
+        words.add(token.text.toUpperCase());
+      }
+      if (green is GreenTree<SqlTok, SqlSyn> && green.kind != SqlSyn.token) {
+        for (final nested in green.children) {
+          walk(nested);
+        }
+      }
+    }
+
+    walk(child);
+    characteristics.add(words.join(' '));
+  }
+  final leaf = _constraintLeaf(node);
+  if (leaf == null) return null;
+  switch (syntaxKindOf(leaf)) {
+    case SqlSyn.checkConstraint:
+      final check = _lowerFirstExpression(childrenOf(leaf), dialect);
+      if (check == null) return null;
+      return SqlConstraint(
+        name: name,
+        kind: SqlConstraintKind.check,
+        check: check,
+        characteristics: characteristics,
+      );
+    case SqlSyn.uniqueSpec:
+      return SqlConstraint(
+        name: name,
+        kind:
+            hasKeyword(childrenOf(leaf), 'primary')
+                ? SqlConstraintKind.primaryKey
+                : SqlConstraintKind.unique,
+        characteristics: characteristics,
+      );
+    case SqlSyn.uniqueConstraint:
+      final spec = firstOfKind(childrenOf(leaf), SqlSyn.uniqueSpec);
+      final columns = _lowerConstraintColumns(leaf);
+      if (spec == null || columns == null) return null;
+      return SqlConstraint(
+        name: name,
+        kind:
+            hasKeyword(childrenOf(spec), 'primary')
+                ? SqlConstraintKind.primaryKey
+                : SqlConstraintKind.unique,
+        columns: columns,
+        characteristics: characteristics,
+      );
+    case SqlSyn.referenceSpec:
+      final table = _lowerAlterObjectName(childrenOf(leaf), dialect);
+      final columns = _lowerConstraintColumns(leaf);
+      if (table == null || columns == null) return null;
+      return SqlConstraint(
+        name: name,
+        kind: SqlConstraintKind.references,
+        referencedTable: table,
+        referencedColumns: columns,
+        characteristics: characteristics,
+      );
+    case SqlSyn.foreignKeyConstraint:
+      final columns = _lowerConstraintColumns(leaf);
+      final referenceNode = firstOfKind(childrenOf(leaf), SqlSyn.referenceSpec);
+      final table =
+          referenceNode == null
+              ? null
+              : _lowerAlterObjectName(childrenOf(referenceNode), dialect);
+      final referencedColumns =
+          referenceNode == null ? null : _lowerConstraintColumns(referenceNode);
+      if (columns == null || table == null || referencedColumns == null) {
+        return null;
+      }
+      return SqlConstraint(
+        name: name,
+        kind: SqlConstraintKind.foreignKey,
+        columns: columns,
+        referencedTable: table,
+        referencedColumns: referencedColumns,
+        characteristics: characteristics,
+      );
+    default:
+      return null;
+  }
+}
+
+SqlGreen? _constraintLeaf(SqlGreen node) {
+  const leafKinds = {
+    SqlSyn.checkConstraint,
+    SqlSyn.uniqueSpec,
+    SqlSyn.uniqueConstraint,
+    SqlSyn.referenceSpec,
+    SqlSyn.foreignKeyConstraint,
+  };
+  final kind = syntaxKindOf(node);
+  if (kind != null && leafKinds.contains(kind)) return node;
+  for (final child in childrenOf(node)) {
+    final found = _constraintLeaf(child);
+    if (found != null) return found;
+  }
+  return null;
+}
+
+List<SqlName>? _lowerConstraintColumns(SqlGreen node) {
+  final list = firstOfKind(childrenOf(node), SqlSyn.columnList);
+  if (list == null) return const <SqlName>[];
+  final names = <SqlName>[];
+  for (final child in childrenOf(list)) {
+    if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+    final name = _lowerIdentifierName(child);
+    if (name == null) return null;
+    names.add(SqlName([name]));
+  }
+  return names;
+}
+
+SqlSkewSpec? _lowerSkewSpec(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final columnsNode = firstOfKind(children, SqlSyn.columnList);
+  if (columnsNode == null) return null;
+  final columns = <SqlName>[];
+  for (final child in childrenOf(columnsNode)) {
+    if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+    final name = _lowerIdentifierName(child);
+    if (name == null) return null;
+    columns.add(SqlName([name]));
+  }
+  final nestedNode = firstOfKind(children, SqlSyn.nestedConstantList);
+  final flatNode = firstOfKind(children, SqlSyn.constantList);
+  final listNode = nestedNode ?? flatNode;
+  if (listNode == null) return null;
+  final values = <SqlExpression>[];
+  final lists =
+      nestedNode != null ? childrenOf(nestedNode) : <SqlGreen>[listNode];
+  for (final list in lists) {
+    if (syntaxKindOf(list) != SqlSyn.constantList) continue;
+    for (final child in childrenOf(list)) {
+      final value = lowerExpression(child, dialect);
+      if (value != null) values.add(value);
+    }
+  }
+  return SqlSkewSpec(
+    columns,
+    values,
+    nested: nestedNode != null,
+    storedAsDirectories: hasKeyword(children, 'directories'),
+  );
+}
+
+List<SqlName> _lowerClusterBySpec(SqlGreen node) {
+  final names = <SqlName>[];
+  final list = firstOfKind(childrenOf(node), SqlSyn.multipartIdentifierList);
+  if (list == null) return names;
+  for (final child in childrenOf(list)) {
+    if (syntaxKindOf(child) != SqlSyn.qualifiedName) continue;
+    final name = _lowerName(child);
+    if (name != null) names.add(name);
+  }
+  return names;
+}
+
+SqlExpressionProperty? _lowerExpressionProperty(
+  SqlGreen node,
+  SqlDialect dialect,
+) {
+  final children = childrenOf(node);
+  final keyNode = firstOfKind(children, SqlSyn.propertyKey);
+  String? key;
+  if (keyNode != null) {
+    final parts = <String>[];
+    for (final child in childrenOf(keyNode)) {
+      if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+      final part = _lowerIdentifierName(child);
+      if (part == null) return null;
+      parts.add(part);
+    }
+    key = parts.join('.');
+  } else {
+    final raw = firstTextOfKind(children, SqlTok.string);
+    if (raw != null) key = decodeStringLiteral(raw);
+  }
+  if (key == null) return null;
+  final value = _lowerFirstExpression(children, dialect);
+  return SqlExpressionProperty(
+    key,
+    value: value,
+    hasEquals: firstTextOfKind(children, SqlTok.eq) != null,
+  );
+}
+
+SqlCreateIndex? _lowerCreateIndex(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final nameNode = firstOfKind(children, SqlSyn.identifierName);
+  final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  if (name == null) return null;
+  final table = _lowerAlterObjectName(children, dialect);
+  if (table == null) return null;
+  String? using;
+  for (var i = 0; i < children.length; i++) {
+    if (!isKeyword(children[i], 'using')) continue;
+    for (var j = i + 1; j < children.length; j++) {
+      if (syntaxKindOf(children[j]) != SqlSyn.identifierName) continue;
+      using = _lowerIdentifierName(children[j]);
+      break;
+    }
+    break;
+  }
+  final columns = <SqlIndexColumn>[];
+  final list = firstOfKind(children, SqlSyn.multipartIdentifierPropertyList);
+  if (list != null) {
+    for (final item in childrenOf(list)) {
+      if (syntaxKindOf(item) != SqlSyn.multipartIdentifierProperty) continue;
+      final nameNode = firstOfKind(childrenOf(item), SqlSyn.qualifiedName);
+      final columnName = nameNode == null ? null : _lowerName(nameNode);
+      if (columnName == null) return null;
+      final optionsNode = firstOfKind(childrenOf(item), SqlSyn.propertyList);
+      columns.add(
+        SqlIndexColumn(
+          columnName,
+          options:
+              optionsNode == null ? const [] : _lowerProperties(optionsNode),
+        ),
+      );
+    }
+  }
+  final optionsNode = firstOfKind(children, SqlSyn.propertyList);
+  return SqlCreateIndex(
+    name,
+    table,
+    ifNotExists: hasKeyword(children, 'if'),
+    using: using,
+    columns: columns,
+    options: optionsNode == null ? const [] : _lowerProperties(optionsNode),
   );
 }
 
@@ -1465,7 +1801,7 @@ SqlCreateTempView? _lowerCreateTempView(SqlGreen node, SqlDialect dialect) {
   );
 }
 
-SqlPartitionField? _lowerPartitionField(SqlGreen node) {
+SqlPartitionField? _lowerPartitionField(SqlGreen node, SqlDialect dialect) {
   switch (syntaxKindOf(node)) {
     case SqlSyn.partitionColumn:
       final typeNode = firstOfKind(childrenOf(node), SqlSyn.colType);
@@ -1474,6 +1810,23 @@ SqlPartitionField? _lowerPartitionField(SqlGreen node) {
           ? null
           : SqlPartitionColumn(column.name, column.type);
     case SqlSyn.partitionTransform:
+      final applyNode = firstOfKind(childrenOf(node), SqlSyn.applyTransform);
+      if (applyNode != null) {
+        final nameNode = firstOfKind(
+          childrenOf(applyNode),
+          SqlSyn.identifierName,
+        );
+        final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+        if (name == null) return null;
+        final arguments = <SqlExpression>[];
+        for (final child in childrenOf(applyNode)) {
+          if (syntaxKindOf(child) != SqlSyn.transformArgument) continue;
+          final argument = _lowerFirstExpression(childrenOf(child), dialect);
+          if (argument == null) return null;
+          arguments.add(argument);
+        }
+        return SqlPartitionTransform(name, arguments);
+      }
       final nameNode = firstOfKind(childrenOf(node), SqlSyn.qualifiedName);
       final name = nameNode == null ? null : _lowerName(nameNode);
       return name == null ? null : SqlPartitionTransform(name.joined);
@@ -1910,17 +2263,30 @@ SqlAlterColumnAction? _lowerAlterColumnAction(
   final typeNode = firstOfKind(valueChildren, SqlSyn.typeName);
   final commentNode = firstOfKind(valueChildren, SqlSyn.commentSpec);
   final positionNode = firstOfKind(valueChildren, SqlSyn.columnPosition);
+  final hasNull = hasKeyword(valueChildren, 'null');
+  final defaultNode = firstOfKind(valueChildren, SqlSyn.columnDefault);
+  final hasDefault =
+      defaultNode != null || hasKeyword(valueChildren, 'default');
+  final defaultExpression =
+      defaultNode == null
+          ? null
+          : _lowerFirstExpression(childrenOf(defaultNode), dialect);
   return SqlAlterColumnAction(
     name,
     type: typeNode == null ? null : _lowerType(typeNode),
     comment: commentNode == null ? null : _lowerAlterComment(commentNode),
     position: positionNode == null ? null : _lowerColumnPosition(positionNode),
     nullAction:
-        hasKeyword(valueChildren, 'set')
-            ? SqlAlterNullAction.setNotNull
-            : hasKeyword(valueChildren, 'drop')
-            ? SqlAlterNullAction.dropNotNull
+        hasNull
+            ? hasKeyword(valueChildren, 'set')
+                ? SqlAlterNullAction.setNotNull
+                : SqlAlterNullAction.dropNotNull
             : null,
+    defaultExpression:
+        hasDefault && hasKeyword(valueChildren, 'set')
+            ? defaultExpression
+            : null,
+    dropDefault: hasDefault && hasKeyword(valueChildren, 'drop'),
   );
 }
 
@@ -2334,12 +2700,69 @@ SqlColumnDefinition? _lowerTableColumn(SqlGreen node, [SqlDialect? dialect]) {
           ? null
           : _lowerFirstExpression(childrenOf(defaultNode), dialect);
   if (defaultNode != null && defaultExpression == null) return null;
+  final generatedNode = firstOfKind(childrenOf(node), SqlSyn.generatedColumn);
+  final identityNode = firstOfKind(childrenOf(node), SqlSyn.identityColumn);
+  final generation =
+      generatedNode != null
+          ? _lowerGeneratedColumn(generatedNode, dialect)
+          : identityNode != null
+          ? _lowerIdentityColumn(identityNode)
+          : null;
+  if ((generatedNode != null || identityNode != null) && generation == null) {
+    return null;
+  }
+  final constraints = <SqlConstraint>[];
+  for (final child in childrenOf(node)) {
+    if (syntaxKindOf(child) != SqlSyn.columnConstraintDefinition) continue;
+    final constraint =
+        dialect == null ? null : _lowerConstraint(child, dialect);
+    if (constraint == null) return null;
+    constraints.add(constraint);
+  }
   return SqlColumnDefinition(
     column.name,
     column.type,
     notNull: column.notNull,
     comment: column.comment,
     defaultExpression: defaultExpression,
+    generation: generation,
+    constraints: constraints,
+  );
+}
+
+SqlGeneration? _lowerGeneratedColumn(SqlGreen node, SqlDialect? dialect) {
+  if (dialect == null) return null;
+  final expression = _lowerFirstExpression(childrenOf(node), dialect);
+  return expression == null ? null : SqlGeneratedColumn(expression);
+}
+
+SqlGeneration? _lowerIdentityColumn(SqlGreen node) {
+  final children = childrenOf(node);
+  final spec = firstOfKind(children, SqlSyn.identityColSpec);
+  final options = <SqlSequenceOption>[];
+  if (spec != null) {
+    for (final child in childrenOf(spec)) {
+      if (syntaxKindOf(child) != SqlSyn.sequenceGeneratorOption) continue;
+      final optionChildren = childrenOf(child);
+      final valueNode = firstOfKind(
+        optionChildren,
+        SqlSyn.sequenceGeneratorStartOrStep,
+      );
+      if (valueNode == null) return null;
+      options.add(
+        SqlSequenceOption(
+          hasKeyword(optionChildren, 'start')
+              ? SqlSequenceOptionKind.startWith
+              : SqlSequenceOptionKind.incrementBy,
+          GreenNodeOps.toSource(valueNode).trim(),
+        ),
+      );
+    }
+  }
+  return SqlIdentityColumn(
+    always: hasKeyword(children, 'always'),
+    byDefault: hasKeyword(children, 'default'),
+    options: options,
   );
 }
 

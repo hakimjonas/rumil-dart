@@ -125,7 +125,7 @@ final class SqlDmlGrammar {
         singlePart(_keyword('directory')),
         singlePart(stringToken()),
         optionalPart(grammar.rowFormat),
-        optionalPart(_createFileFormat),
+        optionalPart(grammar.ddl.createFileFormat),
         singlePart(grammar.query),
       ]);
 
@@ -156,43 +156,6 @@ final class SqlDmlGrammar {
   late final SqlGreenParser _optionsValues = sqlNode(SqlSyn.optionsValues, [
     singlePart(_keyword('options')),
     singlePart(grammar.propertyListParser),
-  ]);
-
-  /// `STORED AS fileFormat` or `STORED BY storageHandler`.
-  late final SqlGreenParser _createFileFormat =
-      sqlNode(SqlSyn.createFileFormat, [
-        singlePart(_keyword('stored')),
-        singlePart(_keyword('as')),
-        singlePart(_fileFormat),
-      ]) |
-      sqlNode(SqlSyn.createFileFormat, [
-        singlePart(_keyword('stored')),
-        singlePart(_keyword('by')),
-        singlePart(_storageHandler),
-      ]);
-
-  /// `INPUTFORMAT '...' OUTPUTFORMAT '...'` or a generic format name.
-  late final SqlGreenParser _fileFormat =
-      sqlNode(SqlSyn.fileFormat, [
-        singlePart(_keyword('inputformat')),
-        singlePart(stringToken()),
-        singlePart(_keyword('outputformat')),
-        singlePart(stringToken()),
-      ]) |
-      sqlNode(SqlSyn.fileFormat, [
-        singlePart(expressions.simpleIdentifierParser),
-      ]);
-
-  /// `'handler' [WITH SERDEPROPERTIES (...)]`.
-  late final SqlGreenParser _storageHandler = sqlNode(SqlSyn.storageHandler, [
-    singlePart(stringToken()),
-    optionalListPart(
-      greenSeq([
-        singlePart(_keyword('with')),
-        singlePart(_keyword('serdeproperties')),
-        singlePart(grammar.propertyListParser),
-      ]),
-    ),
   ]);
 
   /// `DELETE FROM name [WHERE expression]`.

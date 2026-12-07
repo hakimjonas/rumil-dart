@@ -45,13 +45,13 @@ void main() {
       expect(table.location, '/x');
     });
 
-    test('the reverse LOCATION then COMMENT order does not parse', () {
-      expect(
-        parseSql(
-          'CREATE TABLE t (a INT) USING parquet LOCATION \'/x\' COMMENT \'c\'',
-        ),
-        isNot(isA<Success<ParseError, SqlParsed>>()),
+    test('the reverse LOCATION then COMMENT order parses', () {
+      final parsed = parseOk(
+        'CREATE TABLE t (a INT) USING parquet LOCATION \'/x\' COMMENT \'c\'',
       );
+      final table = parsed.ddl as SqlCreateTable;
+      expect(table.location, '/x');
+      expect(table.comment, 'c');
     });
 
     test('COMMENT, LOCATION, and TBLPROPERTIES', () {

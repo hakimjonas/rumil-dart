@@ -711,11 +711,25 @@ final class SqlGrammar {
   /// The `(key=value, ...)` property list, shared with the DDL TBLPROPERTIES.
   SqlGreenParser get propertyListParser => _propertyList;
 
+  /// The same list with a required close paren.
+  ///
+  /// The recovering [propertyListParser] succeeds with a missing `)` at the
+  /// first token it cannot place, which would hide a following expression
+  /// (for example an `OPTIONS (k = 1 + 2)` value) from a later alternative.
+  SqlGreenParser get strictPropertyListParser => _strictPropertyList;
+
   late final SqlGreenParser _propertyList = sqlNode(SqlSyn.propertyList, [
     singlePart(symbolToken('(')),
     singlePart(_property),
     manyParts(pairParts(symbolToken(','), _property)),
     singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+  ]);
+
+  late final SqlGreenParser _strictPropertyList = sqlNode(SqlSyn.propertyList, [
+    singlePart(symbolToken('(')),
+    singlePart(_property),
+    manyParts(pairParts(symbolToken(','), _property)),
+    singlePart(symbolToken(')')),
   ]);
 
   /// `key = value` or `key value?`.

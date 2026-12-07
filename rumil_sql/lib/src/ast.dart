@@ -2989,6 +2989,12 @@ final class SqlAlterColumnAction {
   /// The `SET NOT NULL`/`DROP NOT NULL` action, or null.
   final SqlAlterNullAction? nullAction;
 
+  /// The `SET DEFAULT expression` action, or null.
+  final SqlExpression? defaultExpression;
+
+  /// Whether `DROP DEFAULT` was written.
+  final bool dropDefault;
+
   /// Creates a column action.
   const SqlAlterColumnAction(
     this.name, {
@@ -2996,12 +3002,16 @@ final class SqlAlterColumnAction {
     this.comment,
     this.position,
     this.nullAction,
+    this.defaultExpression,
+    this.dropDefault = false,
   });
 
   @override
   String toString() =>
       'SqlAlterColumnAction(${name.joined}, type: $type, comment: $comment, '
-      'position: $position, nullAction: $nullAction)';
+      'position: $position, nullAction: $nullAction'
+      '${defaultExpression == null ? '' : ', default: $defaultExpression'}'
+      '${dropDefault ? ', dropDefault: true' : ''})';
 }
 
 /// The `SET NOT NULL` or `DROP NOT NULL` choice.
@@ -3356,6 +3366,30 @@ final class SqlCreateTable extends SqlDdl {
   /// The `AS query` body, or null.
   final SqlQuery? query;
 
+  /// Whether `CREATE TEMPORARY TABLE` was written.
+  final bool temporary;
+
+  /// Whether `CREATE EXTERNAL TABLE` was written.
+  final bool external;
+
+  /// The `tableElementList` constraints, in source order.
+  final List<SqlConstraint> constraints;
+
+  /// The `SKEWED BY` specification, or null.
+  final SqlSkewSpec? skew;
+
+  /// The `CLUSTER BY (...)` columns, in source order.
+  final List<SqlName> clusterBy;
+
+  /// The `ROW FORMAT` clause, or null.
+  final SqlRowFormat? rowFormat;
+
+  /// The `STORED AS|BY` clause, or null.
+  final SqlCreateFileFormat? fileFormat;
+
+  /// The `OPTIONS (key = expression, ...)` entries, in source order.
+  final List<SqlExpressionProperty> expressionOptions;
+
   /// Creates a `CREATE TABLE` statement.
   const SqlCreateTable(
     this.name, {
@@ -3371,17 +3405,89 @@ final class SqlCreateTable extends SqlDdl {
     this.partitionBy = const [],
     this.bucketSpec,
     this.query,
+    this.temporary = false,
+    this.external = false,
+    this.constraints = const [],
+    this.skew,
+    this.clusterBy = const [],
+    this.rowFormat,
+    this.fileFormat,
+    this.expressionOptions = const [],
+  });
+
+  @override
+  String toString() {
+    final extras = <String>[
+      if (temporary) 'temporary: true',
+      if (external) 'external: true',
+      if (constraints.isNotEmpty) 'constraints: $constraints',
+      if (skew != null) 'skew: $skew',
+      if (clusterBy.isNotEmpty) 'clusterBy: $clusterBy',
+      if (rowFormat != null) 'rowFormat: $rowFormat',
+      if (fileFormat != null) 'fileFormat: $fileFormat',
+      if (expressionOptions.isNotEmpty) 'expressionOptions: $expressionOptions',
+    ];
+    return 'SqlCreateTable(${name.joined}, columns: $columns, '
+        'provider: ${provider?.joined}, comment: $comment, '
+        'location: $location, properties: $properties, options: $options, '
+        'partitionBy: $partitionBy, bucketSpec: $bucketSpec, query: $query, '
+        'ifNotExists: $ifNotExists'
+        '${collation == null ? '' : ', collation: $collation'}'
+        '${replace ? ', replace: true' : ''}'
+        '${extras.isEmpty ? '' : ', ${extras.join(', ')}'})';
+  }
+}
+
+/// `CREATE INDEX [IF NOT EXISTS] name ON [TABLE] table [USING type]`
+/// `(column [OPTIONS (...)], ...) [OPTIONS (...)]`.
+final class SqlCreateIndex extends SqlDdl {
+  /// Whether `IF NOT EXISTS` was written.
+  final bool ifNotExists;
+
+  /// The decoded index name.
+  final String name;
+
+  /// The indexed table name.
+  final SqlName table;
+
+  /// The `USING` index type, or null.
+  final String? using;
+
+  /// The indexed columns, in source order.
+  final List<SqlIndexColumn> columns;
+
+  /// The trailing `OPTIONS (...)`, in source order.
+  final List<SqlSerdeProperty> options;
+
+  /// Creates a `CREATE INDEX` statement.
+  const SqlCreateIndex(
+    this.name,
+    this.table, {
+    this.ifNotExists = false,
+    this.using,
+    this.columns = const [],
+    this.options = const [],
   });
 
   @override
   String toString() =>
-      'SqlCreateTable(${name.joined}, columns: $columns, '
-      'provider: ${provider?.joined}, comment: $comment, '
-      'location: $location, properties: $properties, options: $options, '
-      'partitionBy: $partitionBy, bucketSpec: $bucketSpec, query: $query, '
-      'ifNotExists: $ifNotExists'
-      '${collation == null ? '' : ', collation: $collation'}'
-      '${replace ? ', replace: true' : ''})';
+      'SqlCreateIndex($name, ${table.joined}, ifNotExists: $ifNotExists, '
+      'using: $using, columns: $columns, options: $options)';
+}
+
+/// One `multipartIdentifier [OPTIONS (...)]` in a `CREATE INDEX` column list.
+final class SqlIndexColumn {
+  /// The decoded column name.
+  final SqlName name;
+
+  /// The column-level `OPTIONS`, in source order.
+  final List<SqlSerdeProperty> options;
+
+  /// Creates an index column.
+  const SqlIndexColumn(this.name, {this.options = const []});
+
+  @override
+  String toString() => 'SqlIndexColumn(${name.joined}, options: $options)';
 }
 
 /// `CREATE TABLE [IF NOT EXISTS] name LIKE source [USING provider]`
@@ -3525,6 +3631,12 @@ final class SqlColumnDefinition {
   /// The `DEFAULT expression`, or null.
   final SqlExpression? defaultExpression;
 
+  /// The `GENERATED ...` clause, or null.
+  final SqlGeneration? generation;
+
+  /// The column constraints, in source order.
+  final List<SqlConstraint> constraints;
+
   /// Creates a table column.
   const SqlColumnDefinition(
     this.name,
@@ -3532,13 +3644,191 @@ final class SqlColumnDefinition {
     this.notNull = false,
     this.comment,
     this.defaultExpression,
+    this.generation,
+    this.constraints = const [],
   });
 
   @override
   String toString() =>
       'SqlColumnDefinition($name, $type, notNull: $notNull, '
       'comment: $comment'
-      '${defaultExpression == null ? '' : ', default: $defaultExpression'})';
+      '${defaultExpression == null ? '' : ', default: $defaultExpression'}'
+      '${generation == null ? '' : ', generation: $generation'}'
+      '${constraints.isEmpty ? '' : ', constraints: $constraints'})';
+}
+
+/// The kind of a column or table constraint.
+enum SqlConstraintKind {
+  /// `PRIMARY KEY`.
+  primaryKey,
+
+  /// `UNIQUE`.
+  unique,
+
+  /// `CHECK (...)`.
+  check,
+
+  /// `REFERENCES table [(columns)]` on a column.
+  references,
+
+  /// `FOREIGN KEY (...) REFERENCES ...`.
+  foreignKey,
+}
+
+/// One column or table constraint.
+final class SqlConstraint {
+  /// The `CONSTRAINT name`, or null.
+  final String? name;
+
+  /// The constraint kind.
+  final SqlConstraintKind kind;
+
+  /// The constrained columns, in source order.
+  final List<SqlName> columns;
+
+  /// The `CHECK (...)` expression, or null.
+  final SqlExpression? check;
+
+  /// The referenced table, or null.
+  final SqlName? referencedTable;
+
+  /// The referenced columns, in source order.
+  final List<SqlName> referencedColumns;
+
+  /// The constraint characteristics, uppercased: `ENFORCED`, `NOT ENFORCED`,
+  /// `RELY`, or `NORELY`.
+  final List<String> characteristics;
+
+  /// Creates a constraint.
+  const SqlConstraint({
+    this.name,
+    required this.kind,
+    this.columns = const [],
+    this.check,
+    this.referencedTable,
+    this.referencedColumns = const [],
+    this.characteristics = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlConstraint(${kind.name}, name: $name, columns: $columns, '
+      'check: $check, referencedTable: ${referencedTable?.joined}, '
+      'referencedColumns: $referencedColumns, '
+      'characteristics: $characteristics)';
+}
+
+/// A `GENERATED ...` column clause.
+sealed class SqlGeneration {
+  /// Creates a generation clause.
+  const SqlGeneration();
+}
+
+/// `GENERATED ALWAYS AS (expression)`.
+final class SqlGeneratedColumn extends SqlGeneration {
+  /// The generation expression.
+  final SqlExpression expression;
+
+  /// Creates a generated-column clause.
+  const SqlGeneratedColumn(this.expression);
+
+  @override
+  String toString() => 'SqlGeneratedColumn($expression)';
+}
+
+/// `GENERATED (ALWAYS|BY DEFAULT) AS IDENTITY [(options)]`.
+final class SqlIdentityColumn extends SqlGeneration {
+  /// Whether `ALWAYS` was written.
+  final bool always;
+
+  /// Whether `BY DEFAULT` was written.
+  final bool byDefault;
+
+  /// The sequence generator options, in source order.
+  final List<SqlSequenceOption> options;
+
+  /// Creates an identity-column clause.
+  const SqlIdentityColumn({
+    this.always = false,
+    this.byDefault = false,
+    this.options = const [],
+  });
+
+  @override
+  String toString() =>
+      'SqlIdentityColumn(always: $always, byDefault: $byDefault, '
+      'options: $options)';
+}
+
+/// One `START WITH` or `INCREMENT BY` sequence generator option.
+final class SqlSequenceOption {
+  /// The option kind.
+  final SqlSequenceOptionKind kind;
+
+  /// The value as written, including a leading `-`.
+  final String value;
+
+  /// Creates a sequence option.
+  const SqlSequenceOption(this.kind, this.value);
+
+  @override
+  String toString() => 'SqlSequenceOption(${kind.name}, $value)';
+}
+
+/// The sequence generator option kind.
+enum SqlSequenceOptionKind {
+  /// `START WITH`.
+  startWith,
+
+  /// `INCREMENT BY`.
+  incrementBy,
+}
+
+/// `SKEWED BY (columns) ON (values) [STORED AS DIRECTORIES]`.
+final class SqlSkewSpec {
+  /// The skewed columns, in source order.
+  final List<SqlName> columns;
+
+  /// The skewed values, in source order.
+  final List<SqlExpression> values;
+
+  /// Whether the values were a nested constant list.
+  final bool nested;
+
+  /// Whether `STORED AS DIRECTORIES` was written.
+  final bool storedAsDirectories;
+
+  /// Creates a skew specification.
+  const SqlSkewSpec(
+    this.columns,
+    this.values, {
+    this.nested = false,
+    this.storedAsDirectories = false,
+  });
+
+  @override
+  String toString() =>
+      'SqlSkewSpec($columns, $values, nested: $nested, '
+      'storedAsDirectories: $storedAsDirectories)';
+}
+
+/// One `key = expression` or `key expression` in an expression property list.
+final class SqlExpressionProperty {
+  /// The decoded key.
+  final String key;
+
+  /// The expression value, or null for the key-only form.
+  final SqlExpression? value;
+
+  /// Whether `=` separated the key and the value.
+  final bool hasEquals;
+
+  /// Creates an expression property.
+  const SqlExpressionProperty(this.key, {this.value, this.hasEquals = false});
+
+  @override
+  String toString() =>
+      'SqlExpressionProperty($key, value: $value, hasEquals: $hasEquals)';
 }
 
 /// The `WITH SCHEMA` mode of a view.
