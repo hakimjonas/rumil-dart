@@ -672,12 +672,9 @@ SqlSet? _lowerSetTimeZone(SqlGreen node, SqlDialect dialect) {
           timeZoneIsInterval: true,
         );
       case SqlSyn.stringLiteral:
-        final raw = firstTextOfKind(childrenOf(child), SqlTok.string);
-        if (raw == null) return null;
-        return SqlSet(
-          kind: SqlSetKind.timeZone,
-          timeZone: decodeStringLiteral(raw),
-        );
+        final lowered = _lowerStringLiteral(childrenOf(child));
+        if (lowered is! SqlString) return null;
+        return SqlSet(kind: SqlSetKind.timeZone, timeZone: lowered.value);
       default:
         continue;
     }
@@ -2831,6 +2828,27 @@ SqlSerdeProperty? _lowerProperty(SqlGreen node) {
       continue;
     }
     final kind = syntaxKindOf(child);
+    if (keySeen && kind == SqlSyn.stringLiteral) {
+      final lowered = _lowerStringLiteral(childrenOf(child));
+      if (lowered is SqlString) {
+        value = lowered.value;
+      } else if (lowered is SqlStringLit) {
+        final strings = <String>[];
+        for (final part in lowered.parts) {
+          if (part is SqlString) {
+            strings.add(part.value);
+          } else if (part is SqlParameterMarker) {
+            valueParameter ??= part;
+          }
+        }
+        if (strings.isNotEmpty) value = strings.join();
+      } else if (lowered is SqlParameterMarker) {
+        valueParameter = lowered;
+      } else {
+        return null;
+      }
+      continue;
+    }
     if (keySeen &&
         (kind == SqlSyn.parameterMarker ||
             kind == SqlSyn.namedParameterMarker)) {
@@ -4119,13 +4137,7 @@ SqlExpression? lowerExpression(SqlGreen green, SqlDialect dialect) {
       final text = firstTextOfKind(children, SqlTok.number);
       return text == null ? null : SqlNumber(text);
     case SqlSyn.stringLiteral:
-      final raws = <String>[];
-      for (final child in children) {
-        final token = significantToken(child);
-        if (token != null && token.kind == SqlTok.string) raws.add(token.text);
-      }
-      if (raws.isEmpty) return null;
-      return SqlString(raws.join(), raws.map(decodeStringLiteral).join());
+      return _lowerStringLiteral(children);
     case SqlSyn.nullLiteral:
       return const SqlNull();
     case SqlSyn.parameterMarker:
@@ -4487,13 +4499,65 @@ SqlParameterMarker? _lowerNamedParameterMarker(SqlGreen node) {
   return name == null ? null : SqlParameterMarker.named(name);
 }
 
+SqlExpression? _lowerStringLiteral(List<SqlGreen> children) {
+  final parts = <Object>[];
+  void walk(SqlGreen green) {
+    final kind = syntaxKindOf(green);
+    if (kind == SqlSyn.parameterMarker) {
+      parts.add(const SqlParameterMarker.positional());
+      return;
+    }
+    if (kind == SqlSyn.namedParameterMarker) {
+      final marker = _lowerNamedParameterMarker(green);
+      if (marker != null) parts.add(marker);
+      return;
+    }
+    final token = significantToken(green);
+    if (token != null && token.kind == SqlTok.string) {
+      parts.add(token.text);
+      return;
+    }
+    if (green is GreenTree<SqlTok, SqlSyn>) {
+      for (final child in green.children) {
+        walk(child);
+      }
+    }
+  }
+
+  for (final child in children) {
+    walk(child);
+  }
+  if (!parts.any((part) => part is SqlParameterMarker)) {
+    final raws = parts.whereType<String>().toList();
+    if (raws.isEmpty) return null;
+    return SqlString(raws.join(), raws.map(decodeStringLiteral).join());
+  }
+  final result = <SqlExpression>[];
+  final buffer = <String>[];
+  void flush() {
+    if (buffer.isEmpty) return;
+    result.add(
+      SqlString(buffer.join(), buffer.map(decodeStringLiteral).join()),
+    );
+    buffer.clear();
+  }
+
+  for (final part in parts) {
+    if (part is String) {
+      buffer.add(part);
+    } else if (part is SqlParameterMarker) {
+      flush();
+      result.add(part);
+    }
+  }
+  flush();
+  return result.isEmpty ? null : SqlStringLit(result);
+}
+
 SqlExpression? _lowerTypedLiteral(SqlGreen node) {
   final children = childrenOf(node);
   final keyword = firstTextOfKind(children, SqlTok.keyword);
   if (keyword == null) return null;
-  final parameterNode =
-      _firstOfKindDeep(children, SqlSyn.parameterMarker) ??
-      _firstOfKindDeep(children, SqlSyn.namedParameterMarker);
   final kind = switch (keyword.toLowerCase()) {
     'date' => SqlTypedLiteralKind.date,
     'time' => SqlTypedLiteralKind.time,
@@ -4503,17 +4567,6 @@ SqlExpression? _lowerTypedLiteral(SqlGreen node) {
     'interval' => SqlTypedLiteralKind.interval,
     _ => null,
   };
-  if (parameterNode != null) {
-    final parameter = lowerExpression(parameterNode, SqlDialect.spark);
-    if (parameter is! SqlParameterMarker) return null;
-    if (kind == null) return null;
-    return SqlTypedLiteral(
-      kind,
-      GreenNodeOps.toSource(node).trimLeft(),
-      '',
-      parameter: parameter,
-    );
-  }
   final string = _firstStringDeep(node);
   if (string == null) return null;
   final value = decodeStringLiteral(string);
@@ -4581,35 +4634,30 @@ SqlExpression? _lowerInterval(SqlGreen node) {
 }
 
 (String?, SqlParameterMarker?) _intervalValueParts(SqlGreen node) {
-  final parameterNode =
-      _firstOfKindDeep(childrenOf(node), SqlSyn.parameterMarker) ??
-      _firstOfKindDeep(childrenOf(node), SqlSyn.namedParameterMarker);
-  if (parameterNode != null) {
-    final parameter = lowerExpression(parameterNode, SqlDialect.spark);
-    return (null, parameter is SqlParameterMarker ? parameter : null);
-  }
-  final texts = <String>[];
+  final buffer = StringBuffer();
+  SqlParameterMarker? parameter;
   for (final child in childrenOf(node)) {
-    final text = significantText(child);
-    if (text != null) {
-      texts.add(text);
+    if (syntaxKindOf(child) == SqlSyn.stringLiteral) {
+      final lowered = _lowerStringLiteral(childrenOf(child));
+      if (lowered is SqlString) {
+        buffer.write(lowered.raw);
+      } else if (lowered is SqlStringLit) {
+        for (final part in lowered.parts) {
+          if (part is SqlString) {
+            buffer.write(part.raw);
+          } else if (part is SqlParameterMarker) {
+            parameter ??= part;
+          }
+        }
+      } else if (lowered is SqlParameterMarker) {
+        parameter ??= lowered;
+      }
       continue;
     }
-    final nested = _firstStringDeep(child);
-    if (nested != null) texts.add(nested);
+    final text = significantText(child);
+    if (text != null) buffer.write(text);
   }
-  return (texts.isEmpty ? null : texts.join(), null);
-}
-
-SqlGreen? _firstOfKindDeep(List<SqlGreen> nodes, SqlSyn kind) {
-  for (final node in nodes) {
-    if (syntaxKindOf(node) == kind) return node;
-    if (node is GreenTree<SqlTok, SqlSyn>) {
-      final found = _firstOfKindDeep(node.children, kind);
-      if (found != null) return found;
-    }
-  }
-  return null;
+  return (buffer.isEmpty ? null : buffer.toString(), parameter);
 }
 
 String? _firstStringDeep(SqlGreen node) {

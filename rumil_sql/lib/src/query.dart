@@ -707,8 +707,7 @@ final class SqlGrammar {
   late final SqlGreenParser _propertyValue =
       numberToken() |
       (_keyword('true') | _keyword('false')) |
-      stringToken() |
-      expressions.parameterMarker;
+      expressions.stringLitParser;
 
   late final SqlGreenParser _rowFormatDelimited =
       sqlNode(SqlSyn.rowFormatDelimited, [
@@ -1275,7 +1274,7 @@ final class SqlGrammar {
   ///
   /// A name followed by `(` is a table function call, so it is left to the
   /// later relation alternatives.
-  late final SqlGreenParser _tableName = expressions.qualifiedNameParser
+  late final SqlGreenParser _tableName = expressions.strictQualifiedNameParser
       .flatMap(
         (name) => symbolToken(
           '(',
@@ -1303,7 +1302,7 @@ final class SqlGrammar {
 
   late final SqlGreenParser _changelogRelation =
       sqlNode(SqlSyn.changelogRelation, [
-        singlePart(expressions.qualifiedNameParser),
+        singlePart(expressions.strictQualifiedNameParser),
         singlePart(relationClauses.changesClause),
         optionalPart(relationClauses.optionsClause),
         optionalPart(tableAliasParser),
@@ -2159,7 +2158,7 @@ String? _walkInlineCast(SqlGreen node) {
       final type = firstOfKind(node.children, SqlSyn.typeName);
       if (string != null && type != null) {
         final typeName = GreenNodeOps.toSource(type).trim().toLowerCase();
-        final raw = firstTextOfKind(childrenOf(string), SqlTok.string);
+        final raw = _firstStringText(string);
         if (_integerTypes.contains(typeName) &&
             raw != null &&
             int.tryParse(decodeStringLiteral(raw)) == null) {
@@ -2364,6 +2363,18 @@ List<GreenNode<SqlTok, SqlSyn>> _greenChildren(SqlGreen green) =>
     green is GreenTree<SqlTok, SqlSyn>
         ? green.children
         : const <GreenNode<SqlTok, SqlSyn>>[];
+
+String? _firstStringText(SqlGreen green) {
+  final token = significantToken(green);
+  if (token != null && token.kind == SqlTok.string) return token.text;
+  if (green is GreenTree<SqlTok, SqlSyn>) {
+    for (final child in green.children) {
+      final text = _firstStringText(child);
+      if (text != null) return text;
+    }
+  }
+  return null;
+}
 
 SqlGreen? _firstGreenOfKind(
   List<GreenNode<SqlTok, SqlSyn>> nodes,

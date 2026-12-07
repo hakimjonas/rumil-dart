@@ -340,17 +340,11 @@ final class SqlTypedLiteral extends SqlExpression {
   /// The decoded string value.
   final String value;
 
-  /// The parameter marker, when the value is a `?` or `:name`.
-  final SqlParameterMarker? parameter;
-
   /// Creates a typed literal.
-  const SqlTypedLiteral(this.kind, this.raw, this.value, {this.parameter});
+  const SqlTypedLiteral(this.kind, this.raw, this.value);
 
   @override
-  String toString() =>
-      parameter == null
-          ? 'SqlTypedLiteral(${kind.name}, $value)'
-          : 'SqlTypedLiteral(${kind.name}, $parameter)';
+  String toString() => 'SqlTypedLiteral(${kind.name}, $value)';
 }
 
 /// An `X'...'` binary literal.
@@ -463,6 +457,21 @@ final class SqlString extends SqlExpression {
 
   @override
   String toString() => 'SqlString($value)';
+}
+
+/// A `stringLit` that mixes string literals and parameter markers.
+///
+/// A string literal with no marker stays a [SqlString]; this node preserves
+/// the order of adjacent strings and markers when both occur.
+final class SqlStringLit extends SqlExpression {
+  /// The parts, in source order: [SqlString] and [SqlParameterMarker].
+  final List<SqlExpression> parts;
+
+  /// Creates a mixed string literal.
+  const SqlStringLit(this.parts);
+
+  @override
+  String toString() => 'SqlStringLit($parts)';
 }
 
 /// Whether a parameter marker is positional or named.

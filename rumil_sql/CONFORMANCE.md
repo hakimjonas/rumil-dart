@@ -1722,9 +1722,13 @@ form.
 
 The flags are parser configuration, not SQL settings, and have the pinned
 defaults: `parameter_substitution_enabled` true, `double_quoted_identifiers`
-false, `SQL_standard_keyword_behavior` false, and
-`legacy_identifier_clause_only` false. With substitution off, the constant
-forms still parse; the gated `parameterMarker` uses reject:
+false, and `legacy_identifier_clause_only` false. They are public through
+`parseSql(source, flags: const SqlParserFlags(...))`; `SqlParserFlags` has
+value equality for the grammar cache. `SQL_standard_keyword_behavior` is not
+exposed: the ANSI non-reserved list is the 345-alternative `ansiNonReserved`
+rule, which the matrix keeps out of scope, and the parser has no keyword table
+to model it. With substitution off, the constant forms still parse; the gated
+`parameterMarker` uses reject:
 
 | Context | Rule | Marker |
 |---|---|---|
@@ -1732,12 +1736,20 @@ forms still parse; the gated `parameterMarker` uses reject:
 | `TABLESAMPLE (BUCKET ? OUT OF ?)` | `integerValue` | `SqlSampleBucket.numeratorParameter` / `denominatorParameter` |
 | `TABLESAMPLE (...) REPEATABLE (?)` | `integerValue` | `SqlSample.seedParameter` |
 | `VERSION AS OF ?` / `:v` | version `stringLit` | `SqlVersion.parameter` |
-| `WITH (k = ?)` | property value | `SqlSerdeProperty.valueParameter` |
-| `DATE ?`, `TIMESTAMP ?` | typed literal `singleStringLit` | `SqlTypedLiteral.parameter` |
-| `INTERVAL ? DAY` | interval `singleStringLit` | `SqlIntervalPart.valueParameter` |
+| `WITH (k = ?)` | property `stringLit` | `SqlSerdeProperty.valueParameter` |
+| `INTERVAL ? DAY` | interval `stringLit` | `SqlIntervalPart.valueParameter` |
 
-The parameter-free fields keep their old values and `toString`; each int or
-String field above gained a sibling marker field rather than a silent drop.
+The constant, interval, and property string positions use the pinned
+`stringLitParser` (`singleStringLit+`), so adjacent literals coalesce and a
+marker is represented rather than dropped: `SELECT 'a' ?` and `SELECT ? 'a'`
+lower to `SqlStringLit` with the parts in order, `INTERVAL '1' '2' DAY` keeps
+the joined value, and `WITH (k = 'a' 'b')` stores `ab`. A lone `?` stays the
+constant marker alternative; `SELECT ?` is `SqlParameterMarker`.
+
+Typed literals use `singleStringLitWithoutMarker`, so `DATE ?`, `TIMESTAMP ?`,
+and `DECIMAL ?` reject while `DATE 'x'` still parses. The parameter-free fields
+keep their old values and `toString`; each int or String field above gained a
+sibling marker field rather than a silent drop.
 `VERSION AS OF 'a' 'b'` still coalesces to `SqlVersion('ab')` and
 `VERSION AS OF '1'` stays a string version; `1.5` and `-1` still reject.
 The parameter marker is a `SqlExpression`, so `expressionKinds`/`lowerExpression`
@@ -1753,16 +1765,29 @@ quotedIdentifier : BACKQUOTED_IDENTIFIER
                  | {double_quoted_identifiers}? DOUBLEQUOTED_STRING
 ```
 
-The backticked form is accepted in the strict and simple-strict identifier
-contexts, including an implicit table alias. `AS "x"` and `FROM t "x"` reject
-by default and accept with the flag; `USE SCHEMA "not_exist"` likewise rejects
-by default. The decoded name is the current `SqlName`/identifier value, so no
-AST changes.
+The double-quoted gate applies to both sides of the token. With the flag on,
+`SELECT "x"` is the quoted identifier (a column), `DATE "x"` rejects, and
+`AS "x"`, `FROM t "x"`, and `USE SCHEMA "not_exist"` accept and decode to `x`.
+With the flag off, `SELECT "x"` is a string and the identifier positions
+reject. The decoded name is the current `SqlName`/identifier value, so no AST
+changes.
 
 `strictIdentifier` is `IDENTIFIER`, `quotedIdentifier`, the gated
 `IDENTIFIER('...')` literal, `ansiNonReserved`, and `nonReserved`;
 `simpleStrictIdentifier` is the same without the literal. Increment 75 credited
 `strictIdentifier` 5/5 and `simpleStrictIdentifier` 4/4 after that audit.
+With `legacy_identifier_clause_only` true, `IDENTIFIER('...')` rejects in the
+alias, identifier-name, and qualified-name positions; the expression's
+`IDENTIFIER('...')(args)` function form keeps its own behavior.
+
+Relation table, changelog, and stream names use the strict multipart parts, so
+`FROM a.join` and `STREAM a.join` reject while `a.b` and a backticked `join`
+part parse. The expression `qualifiedName` stays permissive
+because Spark's `identifier` admits the sixteen strict-non-reserved words:
+that is what keeps `left(...)`, `right(...)`, and a pipe `drop
+outer.middle.inner` on their existing ASTs. The 16,928-statement probe is
+unchanged.
+
 `query : ctes? queryTerm queryOrganization` was audited 1/1: the CTE prefix
 (including `RECURSIVE` and `MAX RECURSION LEVEL`), the body, and the
 organization are implemented; `queryTerm` stays its own rule and is not
@@ -2697,19 +2722,21 @@ alternatives are handled, or a single alternative is handled only in part
 is reachable only under a configuration this parser does not model.
 
 `ansiNonReserved` is out of scope: it is reachable only under
-`SQL_standard_keyword_behavior=true`, a documented config variant. It is listed
-in the per-rule table and excluded from the default-configuration coverage.
-`nonReserved` is the default keyword list; all 410 alternatives are accepted as
-identifiers, so it counts as implemented and tested.
+`SQL_standard_keyword_behavior=true`, which this parser does not expose because
+the 345-alternative ANSI list needs the keyword table the subset does not have.
+It is listed in the per-rule table and excluded from the
+default-configuration coverage. `nonReserved` is the default keyword list; all
+410 alternatives are accepted as identifiers, so it counts as implemented and
+tested.
 
 | Parser | Count |
 |---|---:|
 | Rules | 285 |
 | Alternatives (top-level split) | 1,552 |
-| Tested | 182 |
+| Tested | 183 |
 | Implemented, untested | 2 |
 | Partial | 14 |
-| Missing | 86 |
+| Missing | 85 |
 | Out of scope | 1 |
 
 | Class | Rules | Tested | Implemented | Partial | Missing | Coverage |
@@ -2720,12 +2747,12 @@ identifiers, so it counts as implemented and tested.
 | dml | 164 | 138 | 1 | 8 | 17 | 84.76% |
 | set | 146 | 126 | 1 | 7 | 12 | 86.99% |
 | describe | 150 | 129 | 1 | 7 | 13 | 86.67% |
-| other | 250 | 174 | 2 | 14 | 60 | 70.40% |
+| other | 250 | 175 | 2 | 14 | 59 | 70.80% |
 Coverage counts `tested` and `implemented` as covered; `partial`, `missing`, and
 `out-of-scope` are not. A rule can belong to several classes, so the class rows
 overlap. The select row has 12 missing rules, mostly hints and the expression
 forms listed under the false rejects. The DDL row has 38 missing rules; DML 17;
-other 60.
+other 59.
 
 Increment 18 implemented the complex type grammar: `dataType` (4 of 4),
 `nonTrivialPrimitiveType` (9 of 9), `trivialPrimitiveType` (18 of 18),
@@ -2793,7 +2820,8 @@ to 7 of 7 and moved `streamRelationPrimary` (4 of 4), `temporalClause` (2 of
 `query` (1 of 1), `constant` (8 of 8), `strictIdentifier` (5 of 5),
 `simpleStrictIdentifier` (4 of 4), `namedParameterMarker` (1 of 1),
 `parameterMarker` (2 of 2), `quotedIdentifier` (2 of 2), `integerValue` (2 of
-2), and `singleStringLit` (2 of 2).
+2), and `singleStringLit` (2 of 2); increment 76 credited
+`backQuotedIdentifier` (1 of 1).
 `FORMATTED` moved to tested in the lexer at increment 57; the `DESCRIBE` and
 `SHOW` keyword rules were already tested; increments 58 through 64 moved
 `CATALOG`, `DEFAULT_PATH`, `SHORT`, `SYSTEM_PATH`, `CURRENT_DATABASE`, `CURSOR`,
@@ -3082,7 +3110,7 @@ instead of tested.
 | `strictIdentifier` | 5 | 5 | tested | ddl, describe, dml, other, select, set, with |
 | `simpleStrictIdentifier` | 4 | 4 | tested | ddl, describe, dml, other, select, set, with |
 | `quotedIdentifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
-| `backQuotedIdentifier` | 1 | 0 | missing | other |
+| `backQuotedIdentifier` | 1 | 1 | tested | other |
 | `number` | 10 | 10 | implemented | ddl, describe, dml, other, select, set |
 | `integerValue` | 2 | 2 | tested | ddl, describe, dml, other, select, set, with |
 | `columnConstraintDefinition` | 1 | 0 | missing | ddl, other |
@@ -3265,7 +3293,7 @@ check passes.
 | Grammar coverage, dml | 100% of 164 rules | 84.76% | FAIL |
 | Grammar coverage, set | 100% of 146 rules | 86.99% | FAIL |
 | Grammar coverage, describe | 100% of 150 rules | 86.67% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 70.40% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 70.80% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3414,7 +3442,9 @@ Not implemented:
   implicit table aliases, and `SELECT` as a bare select alias, because they
   start a FROM-statement body; an explicit `AS` alias still parses.
 - Interval arithmetic semantics and timezone conversion.
-- `SQL_standard_keyword_behavior=true`. The parser models the default `false`.
+- `SQL_standard_keyword_behavior=true`. The parser does not expose the flag: the
+  345-alternative `ansiNonReserved` list is out of scope and needs a keyword
+  table the subset does not have.
 - Eager inline-table evaluation is emulated only for a string literal cast to an
   integer type. The emulation diverges in both directions. It uses Dart's
   `int.tryParse`, which trims whitespace (as Spark does) but also accepts the
@@ -4766,6 +4796,35 @@ accepted statements found 0 differences, 0 removals, and 0 additions. The l0
 query class, by-class counts, and structural checks are unchanged; the partial
 cause distribution moved inline table 9 -> 10 and `symbol :` 5 -> 4. The suite
 has 2318 passing tests and 5 skips.
+
+Increment 76 tightened the parameter and quoted-identifier surfaces. Typed
+literals use `singleStringLitWithoutMarker`, so `DATE ?`, `TIMESTAMP ?`, and
+`DECIMAL ?` reject while `DATE 'x'` parses. The constant, interval, and
+property string positions use the coalescing `stringLitParser`, so
+`SELECT 'a' ?`, `SELECT ? 'a'`, `INTERVAL '1' '2' DAY`, and
+`WITH (k = 'a' 'b')` parse; the mixed constant is `SqlStringLit`, and the
+interval/property nodes keep the joined string and any marker. The
+double-quoted token is gated by `double_quoted_identifiers` on both sides:
+with the flag on, `SELECT "x"` is a column and `DATE "x"` rejects; with it off,
+`SELECT "x"` is a string and the identifier positions reject. The legacy flag
+disables `IDENTIFIER('...')` in the alias, identifier-name, and qualified-name
+positions while the expression `IDENTIFIER(...)(args)` form keeps its behavior.
+`sqlStandardKeywordBehavior` was removed because the 345-alternative ANSI list
+is out of scope and the parser has no keyword table; the default `nonReserved`
+behavior is documented. Relation table, changelog, and stream names use strict
+multipart parts, so `FROM a.join` and `STREAM a.join` reject; the expression
+`qualifiedName` stays permissive because Spark's `identifier` admits the
+strict-non-reserved words, which preserves `left(...)`, `right(...)`, and pipe
+`drop outer.middle.inner`. The flags are public through
+`parseSql(..., flags: ...)`, `SqlParserFlags` has value equality, and the
+grammar cache is keyed by dialect and flags. The matrix is 183 tested / 2
+implemented / 14 partial / 85 missing / 1 out-of-scope; the other row is
+175 tested / 2 implemented / 14 partial / 59 missing = 70.80%, and
+`backQuotedIdentifier` is credited 1 of 1. The lexer is unchanged at 378
+tested / 102 implemented / 2 partial / 0 missing. The gate is 6 FAIL / 29 PASS;
+the labelled parity, the statement SHA-256, the corpus, the l0 section, and the
+accepted ASTs are unchanged (0 differences, 0 removals, 0 additions over
+16,928). The suite has 2325 passing tests and 5 skips.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

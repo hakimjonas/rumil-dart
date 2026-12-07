@@ -5,6 +5,7 @@ import 'package:rumil/rumil.dart';
 
 import 'ast.dart';
 import 'lower.dart';
+import 'params.dart';
 import 'query.dart';
 import 'tokens.dart';
 import 'validation.dart';
@@ -80,6 +81,7 @@ final class SqlParsed {
 Result<ParseError, SqlParsed> parseSql(
   String source, {
   SqlDialect dialect = SqlDialect.spark,
+  SqlParserFlags flags = const SqlParserFlags(),
 }) {
   final unclosed = unclosedBlockCommentOffset(source);
   if (unclosed != null) {
@@ -97,7 +99,7 @@ Result<ParseError, SqlParsed> parseSql(
       location,
     );
   }
-  final result = _grammarFor(dialect).document.run(source);
+  final result = _grammarFor(dialect, flags).document.run(source);
   switch (result) {
     case Success<ParseError, SqlGreen>(:final value, :final consumed):
       return Success<ParseError, SqlParsed>(
@@ -127,7 +129,7 @@ Result<ParseError, SqlParsed> parseSql(
   }
 }
 
-final Map<SqlDialect, SqlGrammar> _grammars = {};
+final Map<(SqlDialect, SqlParserFlags), SqlGrammar> _grammars = {};
 
-SqlGrammar _grammarFor(SqlDialect dialect) =>
-    _grammars.putIfAbsent(dialect, () => SqlGrammar(dialect));
+SqlGrammar _grammarFor(SqlDialect dialect, SqlParserFlags flags) => _grammars
+    .putIfAbsent((dialect, flags), () => SqlGrammar(dialect, flags: flags));

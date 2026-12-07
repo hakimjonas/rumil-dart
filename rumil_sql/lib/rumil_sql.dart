@@ -20,6 +20,7 @@ library;
 
 export 'src/ast.dart';
 export 'src/lexer.dart' show SqlToken, operatorPipeStartWords, tokenizeSql;
+export 'src/params.dart' show SqlParserFlags;
 export 'src/parse.dart' show SqlParsed, parseSql;
 export 'src/split.dart'
     show SqlStatement, SqlStatementClass, classifyStatement, splitSqlStatements;

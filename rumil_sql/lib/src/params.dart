@@ -15,10 +15,10 @@ final class SqlParserFlags {
   final bool parameterSubstitutionEnabled;
 
   /// Whether a double-quoted token is a quoted identifier.
+  ///
+  /// When true, the double-quoted token is not a string literal, so
+  /// `SELECT "x"` is a column and `DATE "x"` rejects.
   final bool doubleQuotedIdentifiers;
-
-  /// Whether the ANSI non-reserved keyword list replaces Spark's list.
-  final bool sqlStandardKeywordBehavior;
 
   /// Whether `IDENTIFIER('...')` is left as a legacy function call.
   final bool legacyIdentifierClauseOnly;
@@ -27,15 +27,28 @@ final class SqlParserFlags {
   const SqlParserFlags({
     this.parameterSubstitutionEnabled = true,
     this.doubleQuotedIdentifiers = false,
-    this.sqlStandardKeywordBehavior = false,
     this.legacyIdentifierClauseOnly = false,
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SqlParserFlags &&
+          parameterSubstitutionEnabled == other.parameterSubstitutionEnabled &&
+          doubleQuotedIdentifiers == other.doubleQuotedIdentifiers &&
+          legacyIdentifierClauseOnly == other.legacyIdentifierClauseOnly;
+
+  @override
+  int get hashCode => Object.hash(
+    parameterSubstitutionEnabled,
+    doubleQuotedIdentifiers,
+    legacyIdentifierClauseOnly,
+  );
 
   @override
   String toString() =>
       'SqlParserFlags(parameterSubstitutionEnabled: '
       '$parameterSubstitutionEnabled, doubleQuotedIdentifiers: '
-      '$doubleQuotedIdentifiers, sqlStandardKeywordBehavior: '
-      '$sqlStandardKeywordBehavior, legacyIdentifierClauseOnly: '
+      '$doubleQuotedIdentifiers, legacyIdentifierClauseOnly: '
       '$legacyIdentifierClauseOnly)';
 }

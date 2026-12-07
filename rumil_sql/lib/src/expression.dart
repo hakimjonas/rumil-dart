@@ -927,15 +927,18 @@ final class SqlExpressions {
     return _validated(green, reason);
   });
 
-  /// One or more adjacent string literals, concatenated by `stringLit`.
-  ///
-  /// Each `stringToken` carries its own leading trivia, so whitespace and
-  /// comments between two literals are skipped and the literals stay
-  /// adjacent. A comma, an operator, or a clause word stops the sequence.
-  late final SqlGreenParser _stringLiteral = sqlNode(SqlSyn.stringLiteral, [
-    singlePart(stringToken()),
-    manyParts(singlePart(stringToken())),
-  ]);
+  /// One string token without coalescing. A double-quoted token is a string
+  /// only while `doubleQuotedIdentifiers` is false.
+  late final SqlGreenParser singleStringLitWithoutMarker = stringToken()
+      .flatMap((green) {
+        final raw = significantText(green) ?? '';
+        final doubleQuoted = raw.startsWith('"') || raw.startsWith('R"');
+        return doubleQuoted && flags.doubleQuotedIdentifiers
+            ? failure<ParseError, SqlGreen>(
+              CustomError('double-quoted string', Location.zero),
+            ).expect('double-quoted string')
+            : succeed<ParseError, SqlGreen>(green);
+      });
 
   late final SqlGreenParser _nullLiteral = sqlNode(SqlSyn.nullLiteral, [
     singlePart(_keyword('null')),
@@ -947,26 +950,10 @@ final class SqlExpressions {
 
   late final SqlGreenParser _typedLiteral = sqlNode(SqlSyn.typedLiteral, [
     singlePart(_literalTypeKeyword),
-    singlePart(singleStringLit),
+    singlePart(singleStringLitWithoutMarker),
   ]).flatMap((green) {
     final type = significantText(_childrenOf(green).first)?.toLowerCase() ?? '';
-    if (_containsParameterMarker(green)) {
-      return type == 'x'
-          ? failure<ParseError, SqlGreen>(
-            CustomError('binary literal parameter', Location.zero),
-          ).expect('binary literal parameter')
-          : succeed<ParseError, SqlGreen>(green);
-    }
-    final last = _childrenOf(green).last;
-    final raw =
-        last is GreenTree<SqlTok, SqlSyn>
-            ? _firstTokenText(last, SqlTok.string)
-            : significantText(last);
-    if (raw == null) {
-      return failure<ParseError, SqlGreen>(
-        CustomError('typed literal string', Location.zero),
-      ).expect('typed literal string');
-    }
+    final raw = significantText(_childrenOf(green).last) ?? '';
     final value = sqlStringValue(raw);
     final reason = switch (type) {
       'date' => validateDateLiteral(value),
@@ -1000,7 +987,7 @@ final class SqlExpressions {
     singlePart(_intervalBody),
   ]).flatMap(
     (green) =>
-        _containsParameterMarker(green)
+        _containsParameterMarker(green) || _hasAdjacentStringLiteral(green)
             ? succeed<ParseError, SqlGreen>(green)
             : _validated(
               green,
@@ -1029,7 +1016,7 @@ final class SqlExpressions {
 
   late final SqlGreenParser _intervalValue = sqlNode(SqlSyn.intervalValue, [
     optionalPart(symbolToken('+') | symbolToken('-')),
-    singlePart(numberToken() | singleStringLit),
+    singlePart(numberToken() | stringLitParser),
   ]);
 
   late final SqlGreenParser _intervalUnitInRange = _unitChoice(const [
@@ -1172,11 +1159,26 @@ final class SqlExpressions {
     singlePart(quotedIdentifier),
   ]);
 
+  /// The gated `IDENTIFIER('...')` identifier clause.
+  late final SqlGreenParser _identifierClauseParser =
+      flags.legacyIdentifierClauseOnly
+          ? failure<ParseError, SqlGreen>(
+            CustomError('identifier literal', Location.zero),
+          ).expect('identifier literal')
+          : _identifierLiteralName;
+
+  late final SqlGreenParser _identifierClausePart =
+      flags.legacyIdentifierClauseOnly
+          ? failure<ParseError, SqlGreen>(
+            CustomError('identifier literal', Location.zero),
+          ).expect('identifier literal')
+          : _identifierLiteralNameWith(symbolToken(')'));
+
   /// An identifier in an identifier-lite position: a lambda parameter or a
   /// named-argument key. The `IDENTIFIER('...')` form must resolve to one
-  /// part.
+  /// part and is gated by [SqlParserFlags.legacyIdentifierClauseOnly].
   late final SqlGreenParser identifierNameParser =
-      _identifierLiteralName |
+      _identifierClauseParser |
       sqlNode(SqlSyn.identifierName, [singlePart(identifierToken())]) |
       _quotedName;
 
@@ -1189,13 +1191,7 @@ final class SqlExpressions {
   /// The pinned `strictIdentifier`, including the gated `IDENTIFIER('...')`
   /// alternative.
   late final SqlGreenParser strictIdentifierParser =
-      strictIdentifierToken() |
-      _quotedName |
-      (flags.legacyIdentifierClauseOnly
-          ? failure<ParseError, SqlGreen>(
-            CustomError('identifier literal', Location.zero),
-          ).expect('identifier literal')
-          : _identifierLiteralName);
+      strictIdentifierToken() | _quotedName | _identifierClauseParser;
 
   /// The pinned `simpleStrictIdentifier`, without `IDENTIFIER('...')`.
   late final SqlGreenParser simpleStrictIdentifierParser =
@@ -1228,7 +1224,7 @@ final class SqlExpressions {
 
   /// One string literal or parameter marker, without coalescing.
   late final SqlGreenParser singleStringLit = sqlNode(SqlSyn.singleStringLit, [
-    singlePart(stringToken() | parameterMarker),
+    singlePart(singleStringLitWithoutMarker | parameterMarker),
   ]);
 
   /// The pinned `stringLit`: one or more `singleStringLit`.
@@ -1236,6 +1232,28 @@ final class SqlExpressions {
     singlePart(singleStringLit),
     manyParts(singlePart(singleStringLit)),
   ]);
+
+  /// The constant's string literal. A lone marker is the constant marker
+  /// alternative; a string, or a marker adjacent to a string, is a string
+  /// literal.
+  late final SqlGreenParser _constantStringLiteral = stringLitParser.flatMap((
+    green,
+  ) {
+    final hasString = _containsStringToken(green);
+    final parts =
+        _childrenOf(green)
+            .where(
+              (child) =>
+                  child is GreenTree<SqlTok, SqlSyn> &&
+                  child.kind == SqlSyn.singleStringLit,
+            )
+            .length;
+    return !hasString && parts < 2
+        ? failure<ParseError, SqlGreen>(
+          CustomError('constant string literal', Location.zero),
+        ).expect('constant string literal')
+        : succeed<ParseError, SqlGreen>(green);
+  });
 
   /// `INTEGER_VALUE | parameterMarker`.
   late final SqlGreenParser integerValue = sqlNode(SqlSyn.integerValue, [
@@ -1255,13 +1273,13 @@ final class SqlExpressions {
 
   /// The pinned `constant` forms.
   late final SqlGreenParser constantParser =
+      _constantStringLiteral |
       constantParameterMarker |
       _nullLiteral |
       _booleanLiteral |
       _intervalLiteral |
       _typedLiteral |
-      _numberLiteral |
-      _stringLiteral;
+      _numberLiteral;
 
   SqlGreenParser _identifierLiteralNameWith(
     Parser<ParseError, GreenNode<SqlTok, SqlSyn>> close,
@@ -1284,11 +1302,19 @@ final class SqlExpressions {
     expectToken(SqlTok.rparen, symbolToken(')')),
   );
 
-  /// One part of a multipart name. The literal's close paren must be real:
-  /// `IDENTIFIER('A' || 'BC')` is a table function, not a one-part name.
+  /// One part of a multipart name. The ordinary expression name allows the
+  /// strict-non-reserved words (`left`, `right`, `inner`, ...), which Spark's
+  /// `identifier` rule also admits.
   late final SqlGreenParser _qualifiedNamePart =
-      _identifierLiteralNameWith(symbolToken(')')) |
+      _identifierClausePart |
       sqlNode(SqlSyn.identifierName, [singlePart(identifierToken())]) |
+      _quotedName;
+
+  /// One part of a relation name. Relation names are strict: the sixteen
+  /// strict-non-reserved words are excluded.
+  late final SqlGreenParser _strictQualifiedNamePart =
+      _identifierClausePart |
+      sqlNode(SqlSyn.identifierName, [singlePart(strictIdentifierToken())]) |
       _quotedName;
 
   /// `name => value`.
@@ -1595,6 +1621,13 @@ final class SqlExpressions {
       sqlNode(SqlSyn.qualifiedName, [
         singlePart(_qualifiedNamePart),
         manyParts(pairParts(symbolToken('.'), _qualifiedNamePart)),
+      ]);
+
+  /// A relation name: a strict multipart identifier.
+  late final SqlGreenParser strictQualifiedNameParser =
+      sqlNode(SqlSyn.qualifiedName, [
+        singlePart(_strictQualifiedNamePart),
+        manyParts(pairParts(symbolToken('.'), _strictQualifiedNamePart)),
       ]);
 
   SqlGreenParser _callWith(SqlGreen name) => sqlNode(SqlSyn.functionCall, [
@@ -1996,6 +2029,40 @@ bool _containsParameterMarker(SqlGreen green) {
   return false;
 }
 
+bool _containsStringToken(SqlGreen green) {
+  final token = significantToken(green);
+  if (token != null && token.kind == SqlTok.string) return true;
+  if (green is GreenTree<SqlTok, SqlSyn>) {
+    return green.children.any(_containsStringToken);
+  }
+  return false;
+}
+
+bool _hasAdjacentStringLiteral(SqlGreen green) {
+  if (green is GreenTree<SqlTok, SqlSyn>) {
+    if (green.kind == SqlSyn.stringLiteral) {
+      var count = 0;
+      void countStrings(SqlGreen node) {
+        final token = significantToken(node);
+        if (token != null && token.kind == SqlTok.string) {
+          count++;
+          return;
+        }
+        if (node is GreenTree<SqlTok, SqlSyn>) {
+          for (final child in node.children) {
+            countStrings(child);
+          }
+        }
+      }
+
+      countStrings(green);
+      if (count > 1) return true;
+    }
+    return green.children.any(_hasAdjacentStringLiteral);
+  }
+  return false;
+}
+
 /// Wraps [green] in a located failure when [reason] is not null.
 Parser<ParseError, SqlGreen> _validated(SqlGreen green, Reason reason) {
   if (reason == null) return succeed<ParseError, SqlGreen>(green);
@@ -2250,11 +2317,22 @@ String? _stringLiteralText(SqlGreen node) {
   if (node is! GreenTree<SqlTok, SqlSyn> || node.kind != SqlSyn.stringLiteral) {
     return null;
   }
-  for (final child in node.children) {
-    final text = significantText(child);
-    if (text != null) return text;
+  final raws = <String>[];
+  void walk(SqlGreen green) {
+    final token = significantToken(green);
+    if (token != null && token.kind == SqlTok.string) {
+      raws.add(token.text);
+      return;
+    }
+    if (green is GreenTree<SqlTok, SqlSyn>) {
+      for (final child in green.children) {
+        walk(child);
+      }
+    }
   }
-  return null;
+
+  walk(node);
+  return raws.isEmpty ? null : raws.join();
 }
 
 /// Strips the `UTC` or `GMT` label from a numeric zone offset so the shared

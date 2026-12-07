@@ -52,6 +52,20 @@ switch (result) {
 comments and all. The AST is a second pass over the same tree
 (`lib/src/lower.dart`), not a second grammar.
 
+The parser flags are configuration, not SQL settings. `parseSql` takes them
+directly; `SqlParserFlags` has value equality and the grammar cache is keyed by
+dialect and flags:
+
+```dart
+final quoted = parseSql(
+  'SELECT "x"',
+  flags: const SqlParserFlags(doubleQuotedIdentifiers: true),
+);
+```
+
+`parameter_substitution_enabled` defaults true, `double_quoted_identifiers`
+false, and `legacy_identifier_clause_only` false.
+
 ## Supported subset
 
 One statement per input, optional trailing `;`.
@@ -87,8 +101,8 @@ One statement per input, optional trailing `;`.
 | Relation clauses | `STREAM name [CHANGES ...] [WITH (...)] [IDENTIFIED BY name] [WATERMARK namedExpression DELAY OF interval] [alias]`; `STREAM (name) ...`; `STREAM tableFunction`; `STREAM (tableFunction) ...`; `name [FOR] (SYSTEM_VERSION \| VERSION) AS OF version` or `name [FOR] (SYSTEM_TIME \| TIMESTAMP) AS OF value`; `name CHANGES FROM ... [TO ...]`; `WITH (...)`, `WATERMARK ... DELAY OF interval`, and `IDENTIFIED BY name` on the relation forms that take them |
 | Lateral view | `LATERAL VIEW [OUTER] generator(arg, ...) tableAlias [AS column, ...]` after the FROM relations and before WHERE; the generator is a qualified function call, the table alias is required, and the column aliases are optional |
 | Expression | literals, column references, function calls with one or more positional arguments (each optionally `*` or `qualifier.*`) or `name => value` arguments and `[WITHIN GROUP (ORDER BY ...)] [FILTER (WHERE ...)] [IGNORE \| RESPECT NULLS] [OVER windowSpec]`, lambdas (`x -> expr`, `(x, y, ...) -> expr`), row constructors (`(a, b, ...)`), subscripts (`base[index]`), field dereference (`base.field`, merged into the column name for a name base), semi-structured extraction (`base:path` with a JSON-like path), parentheses, scalar subqueries, `EXISTS (query)`, `[NOT] IN (query)`, unary and binary operators, `IS [NOT] NULL`, `IS [NOT] TRUE \| FALSE \| UNKNOWN`, `IS [NOT] DISTINCT FROM expr`, `[NOT] BETWEEN ... AND ...`, `[NOT] IN (...)` (including the `IN (*)` wildcard list), `[NOT] LIKE \| ILIKE` with an optional `ESCAPE` or `ANY \| SOME \| ALL (...)` quantifier, `[NOT] RLIKE`, the prefix `!`, `EXTRACT(field FROM source)`, an identifier-lite name as any part of a dotted name (`IDENTIFIER('s').tab`) or as a function name `IDENTIFIER(expr)(args)`, `TRIM([BOTH \| LEADING \| TRAILING] [trimStr] FROM src)`, `SUBSTRING \| SUBSTR(str FROM pos [FOR len])`, `OVERLAY(input PLACING replace FROM pos [FOR len])`, `POSITION(substr IN str)`, `STRUCT([expr [AS name] \| * \| qualifier.*], ...)`, `CASE [value] WHEN ... THEN ... [ELSE ...] END` (simple and searched), `CAST(expr AS type)`, `TRY_CAST(expr AS type)`, `expr::type`, `expr COLLATE name` |
-| Parameters | `?` and `:name` as constants in expressions, predicates, `LIMIT`, and the other ungated expression positions; the gated forms in `CLUSTERED BY ... INTO ? BUCKETS`, `TABLESAMPLE (BUCKET ? OUT OF ?)`, `TABLESAMPLE (...) REPEATABLE (?)`, `VERSION AS OF ?/:name`, `WITH (k = ?)`, `DATE ?`/`TIMESTAMP ?`, and `INTERVAL ? DAY`. Parser flags default to `parameter_substitution_enabled` true and `double_quoted_identifiers` false |
-| Identifiers | unquoted names; backticked names; double-quoted names only with `double_quoted_identifiers` true; `IDENTIFIER('...')` in the strict identifier positions (gated by `legacy_identifier_clause_only`) |
+| Parameters | `?` and `:name` as constants in expressions, predicates, `LIMIT`, and the other ungated expression positions; the gated forms in `CLUSTERED BY ... INTO ? BUCKETS`, `TABLESAMPLE (BUCKET ? OUT OF ?)`, `TABLESAMPLE (...) REPEATABLE (?)`, `VERSION AS OF ?/:name`, `WITH (k = ?)`, and `INTERVAL ? DAY`; mixed and adjacent strings in the constant, interval, and property positions. Typed literals take no marker (`DATE ?` rejects). Parser flags default to `parameter_substitution_enabled` true, `double_quoted_identifiers` false, and `legacy_identifier_clause_only` false; `parseSql(source, flags: ...)` is the public entry point |
+| Identifiers | unquoted names; backticked names; double-quoted names only with `double_quoted_identifiers` true; `IDENTIFIER('...')` in the strict identifier positions (disabled by `legacy_identifier_clause_only`). Relation table, changelog, and stream names use strict multipart parts; expression names admit the strict-non-reserved words so `left(...)` and `right(...)` stay callable |
 | Window | a call suffix `IGNORE NULLS` or `RESPECT NULLS`; `OVER name`, `OVER (name)`, `OVER IDENTIFIER('name')`, or `OVER ([PARTITION \| DISTRIBUTE] BY expr, ... [ORDER \| SORT] BY sortItem, ... [ROWS \| RANGE bound [BETWEEN bound AND bound]])`; `CLUSTER BY` fills the partition list; `WINDOW name AS windowSpec, ...` in SELECT and pipe SELECT; the pipe SELECT right side accepts repeated `WINDOW` clauses |
 | Literals | numbers (integer, decimal, exponent, and the suffixes `L`, `S`, `Y`, `F`, `D`, `BD`, with the lowercase floating forms `d` and `f`), strings (single-quoted, adjacent literals concatenated as in `stringLit : singleStringLit+`, `R'...'`), binary `X'...'`/`x'...'` literals decoded with Spark's odd-length rule, `NULL`, `TRUE`, `FALSE`, typed `DATE`/`TIME`/`TIMESTAMP`/`TIMESTAMP_NTZ`/`TIMESTAMP_LTZ` literals, including a named zone or a `UTC`/`GMT` numeric offset, `INTERVAL` values with units or a `TO` range, and the single-string form `INTERVAL '...'` |
 | Types | `DATE`, `TIME[(p)] [WITHOUT TIME ZONE]`, `TIMESTAMP [WITH LOCAL TIME ZONE \| WITHOUT TIME ZONE]`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `INTERVAL [unit [TO unit]]`, `DECIMAL(p[, s])`, `STRING`/`CHAR`/`VARCHAR` with an optional `COLLATE name`, `ARRAY<t>`, `MAP<k, v>`, `STRUCT<>`/`STRUCT<name: t [NOT NULL \| ! NULL] [COMMENT '...'], ...>`, `GEOGRAPHY(ANY \| srid)`, `GEOMETRY(ANY \| srid)`, `VARIANT`, and other identifiers with optional numeric parameters. Bare `ARRAY`/`MAP`/`STRUCT` and nameless struct fields reject |

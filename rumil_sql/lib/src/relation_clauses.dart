@@ -303,7 +303,8 @@ final class SqlRelationClausesGrammar {
   /// `JOIN`, `UNION`, and the other join/set keywords are relation follows,
   /// not stream names, so the stream branch fails and the table alternative
   /// runs.
-  late final SqlGreenParser _streamSourceName = expressions.qualifiedNameParser
+  late final SqlGreenParser _streamSourceName = expressions
+      .strictQualifiedNameParser
       .flatMap((name) {
         final parts =
             childrenOf(name)

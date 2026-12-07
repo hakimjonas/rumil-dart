@@ -776,10 +776,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 182,
+        "tested": 183,
         "implemented": 2,
         "partial": 14,
-        "missing": 86,
+        "missing": 85,
         "out-of-scope": 1
       },
       "byClass": {
@@ -827,10 +827,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 174,
+          "tested": 175,
           "implemented": 2,
           "partial": 14,
-          "missing": 60
+          "missing": 59
         }
       }
     },

@@ -1,14 +1,11 @@
 import 'package:rumil/rumil.dart';
 import 'package:rumil_sql/rumil_sql.dart';
-import 'package:rumil_sql/src/params.dart';
-import 'package:rumil_sql/src/query.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';
 
 bool parsesWith(SqlParserFlags flags, String source) =>
-    SqlGrammar(SqlDialect.spark, flags: flags).document.run(source)
-        is Success<ParseError, SqlGreen>;
+    parseSql(source, flags: flags) is Success<ParseError, SqlParsed>;
 
 SqlExpression onlyExpressionOf(String source) {
   final select = selectOf(parseOk(source));
@@ -114,16 +111,69 @@ void main() {
       expect(property.value, isNull);
     });
 
-    test('typed and interval literals carry the marker', () {
-      final typed = onlyExpressionOf('SELECT DATE ?');
-      expect(typed, isA<SqlTypedLiteral>());
-      expect((typed as SqlTypedLiteral).parameter, isA<SqlParameterMarker>());
+    test('constant string literals mix strings and markers', () {
+      final after = onlyExpressionOf("SELECT 'a' ?");
+      expect(after, isA<SqlStringLit>());
+      expect((after as SqlStringLit).parts, hasLength(2));
+      expect(after.parts[0], isA<SqlString>());
+      expect(after.parts[1], isA<SqlParameterMarker>());
+      expect(
+        after.toString(),
+        'SqlStringLit([SqlString(a), SqlParameterMarker(positional)])',
+      );
 
-      final interval = onlyExpressionOf('SELECT INTERVAL ? DAY');
+      final before = onlyExpressionOf("SELECT ? 'a'");
+      expect(before, isA<SqlStringLit>());
+      expect((before as SqlStringLit).parts[0], isA<SqlParameterMarker>());
+      expect(before.parts[1], isA<SqlString>());
+    });
+
+    test('adjacent interval strings coalesce', () {
+      final interval = onlyExpressionOf("SELECT INTERVAL '1' '2' DAY");
       expect(interval, isA<SqlIntervalMulti>());
       final part = (interval as SqlIntervalMulti).parts.single;
-      expect(part.valueParameter, isA<SqlParameterMarker>());
-      expect(part.value, '');
+      expect(part.value, "'1''2'");
+      expect(part.valueParameter, isNull);
+    });
+
+    test('interval and property values carry their markers', () {
+      final interval = onlyExpressionOf('SELECT INTERVAL ? DAY');
+      expect(interval, isA<SqlIntervalMulti>());
+      expect(
+        (interval as SqlIntervalMulti).parts.single.valueParameter,
+        isA<SqlParameterMarker>(),
+      );
+
+      final table = tableOf('SELECT * FROM t WITH (k = ?)');
+      expect(
+        table.options!.properties.single.valueParameter,
+        isA<SqlParameterMarker>(),
+      );
+    });
+
+    test('adjacent property strings coalesce', () {
+      final table = tableOf("SELECT * FROM t WITH (k = 'a' 'b')");
+      final property = table.options!.properties.single;
+      expect(property.value, 'ab');
+      expect(property.valueParameter, isNull);
+    });
+
+    test('typed literals reject a parameter value', () {
+      for (final source in [
+        'SELECT DATE ?',
+        'SELECT TIMESTAMP ?',
+        'SELECT DECIMAL ?',
+      ]) {
+        expect(
+          parsesWith(const SqlParserFlags(), source),
+          isFalse,
+          reason: source,
+        );
+      }
+      expect(
+        parsesWith(const SqlParserFlags(), "SELECT DATE '2020-01-01'"),
+        isTrue,
+      );
     });
 
     test('the gated positions reject when substitution is off', () {
@@ -133,8 +183,9 @@ void main() {
         'CREATE TABLE t (a INT) CLUSTERED BY (a) INTO ? BUCKETS',
         'SELECT * FROM t TABLESAMPLE (BUCKET ? OUT OF ?)',
         'SELECT * FROM t WITH (k = ?)',
-        'SELECT DATE ?',
         'SELECT INTERVAL ? DAY',
+        "SELECT 'a' ?",
+        "SELECT ? 'a'",
       ]) {
         expect(parsesWith(off, source), isFalse, reason: source);
       }
