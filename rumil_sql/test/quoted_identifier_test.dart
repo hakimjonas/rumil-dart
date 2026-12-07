@@ -67,15 +67,11 @@ void main() {
       expect(accepts(legacy, "SELECT * FROM IDENTIFIER('x')(a)"), isTrue);
     });
 
-    test('a strict-non-reserved multipart part rejects', () {
+    test('relation names admit the strict-non-reserved words', () {
+      expect(accepts(const SqlParserFlags(), 'SELECT * FROM a.join'), isTrue);
       expect(
-        parseSql('SELECT * FROM a.join') is Success<ParseError, SqlParsed>,
-        isFalse,
-      );
-      expect(
-        parseSql('SELECT * FROM stream a.join')
-            is Success<ParseError, SqlParsed>,
-        isFalse,
+        accepts(const SqlParserFlags(), 'SELECT * FROM stream a.join'),
+        isTrue,
       );
       expect(accepts(const SqlParserFlags(), 'SELECT * FROM a.b'), isTrue);
       expect(accepts(const SqlParserFlags(), 'SELECT * FROM a.`join`'), isTrue);

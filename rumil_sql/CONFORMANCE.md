@@ -1780,13 +1780,15 @@ With `legacy_identifier_clause_only` true, `IDENTIFIER('...')` rejects in the
 alias, identifier-name, and qualified-name positions; the expression's
 `IDENTIFIER('...')(args)` function form keeps its own behavior.
 
-Relation table, changelog, and stream names use the strict multipart parts, so
-`FROM a.join` and `STREAM a.join` reject while `a.b` and a backticked `join`
-part parse. The expression `qualifiedName` stays permissive
-because Spark's `identifier` admits the sixteen strict-non-reserved words:
-that is what keeps `left(...)`, `right(...)`, and a pipe `drop
-outer.middle.inner` on their existing ASTs. The 16,928-statement probe is
-unchanged.
+Relation table, changelog, and stream names use the same permissive
+`qualifiedNameParser`/`identifier` as the expressions and the DDL/USE names:
+the strict-non-reserved words are valid parts, and the quoted and
+`IDENTIFIER('...')` forms stay valid. `FROM a.join`, `FROM left`, `FROM join`,
+and `STREAM a.join` parse. The aliases are the exception: `tableAlias` uses the
+strict identifier, so `AS join` and `AS left` reject. The stream/table
+continuation is decided by a lookahead: `FROM stream JOIN t ON true` is the
+table `stream` joined to `t`, while `FROM STREAM JOIN` is the stream of `JOIN`.
+The 16,928-statement probe is unchanged.
 
 `query : ctes? queryTerm queryOrganization` was audited 1/1: the CTE prefix
 (including `RECURSIVE` and `MAX RECURSION LEVEL`), the body, and the
@@ -4811,9 +4813,11 @@ disables `IDENTIFIER('...')` in the alias, identifier-name, and qualified-name
 positions while the expression `IDENTIFIER(...)(args)` form keeps its behavior.
 `sqlStandardKeywordBehavior` was removed because the 345-alternative ANSI list
 is out of scope and the parser has no keyword table; the default `nonReserved`
-behavior is documented. Relation table, changelog, and stream names use strict
-multipart parts, so `FROM a.join` and `STREAM a.join` reject; the expression
-`qualifiedName` stays permissive because Spark's `identifier` admits the
+behavior is documented. The 76 change initially made relation table,
+changelog, and stream names strict and rejected `FROM a.join`; increment 77
+corrected that: relation names use the pinned permissive identifier, the
+aliases stay strict, and `FROM a.join` parses. The expression `qualifiedName`
+was already permissive because Spark's `identifier` admits the
 strict-non-reserved words, which preserves `left(...)`, `right(...)`, and pipe
 `drop outer.middle.inner`. The flags are public through
 `parseSql(..., flags: ...)`, `SqlParserFlags` has value equality, and the
@@ -4825,6 +4829,26 @@ tested / 102 implemented / 2 partial / 0 missing. The gate is 6 FAIL / 29 PASS;
 the labelled parity, the statement SHA-256, the corpus, the l0 section, and the
 accepted ASTs are unchanged (0 differences, 0 removals, 0 additions over
 16,928). The suite has 2325 passing tests and 5 skips.
+
+Increment 77 corrected the relation-name reading. The table, changelog, and
+stream multipart names use the pinned permissive `identifier` again, so
+`FROM a.join`, `FROM left`, `FROM join`, `FROM a.left`, `FROM a.on`,
+`FROM a.using`, `FROM a.inner`, `STREAM a.join`, `STREAM JOIN`, and
+`STREAM left` parse; a backticked `join` part and `a.IDENTIFIER('join')` keep
+parsing. The alias stays strict: `AS join`, `AS left`, and the implicit
+`t join` reject.
+The stream/table continuation is resolved by a lookahead, not a second parse:
+`FROM stream JOIN t ON true` is the table `stream` joined to `t`, while
+`FROM STREAM JOIN` is the stream of `JOIN`; the four STREAM shapes,
+`FROM stream AS s`, `FROM stream t`, and the 73/74 cases keep their ASTs. The
+DDL, DML, USE, and expression names are unchanged, including the fourteen
+`left(...)`/`right(...)`/pipe cases from the 76 probe. The AST probe over the
+16,928 accepted statements found 0 differences, 0 removals, and 0 additions;
+the reproducers are out of the split, so the l0 section is unchanged. The
+labelled parity is 16,530 / 16,271 / 259 / 0 / 0, the statement SHA-256 and the
+697/146 corpus are unchanged, and the parser/lexer/gate values are unchanged
+(183/2/14/85/1, 378/102/2/0, 6 FAIL / 29 PASS). The suite has 2334 passing
+tests and 5 skips.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

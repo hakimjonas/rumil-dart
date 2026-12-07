@@ -1274,7 +1274,7 @@ final class SqlGrammar {
   ///
   /// A name followed by `(` is a table function call, so it is left to the
   /// later relation alternatives.
-  late final SqlGreenParser _tableName = expressions.strictQualifiedNameParser
+  late final SqlGreenParser _tableName = expressions.qualifiedNameParser
       .flatMap(
         (name) => symbolToken(
           '(',
@@ -1302,7 +1302,7 @@ final class SqlGrammar {
 
   late final SqlGreenParser _changelogRelation =
       sqlNode(SqlSyn.changelogRelation, [
-        singlePart(expressions.strictQualifiedNameParser),
+        singlePart(expressions.qualifiedNameParser),
         singlePart(relationClauses.changesClause),
         optionalPart(relationClauses.optionsClause),
         optionalPart(tableAliasParser),
