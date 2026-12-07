@@ -836,6 +836,9 @@ enum SqlSyn {
   /// A dotted name: identifiers separated by `.`.
   qualifiedName,
 
+  /// A comma-separated list of multipart identifiers.
+  multipartIdentifierList,
+
   /// An alias: `AS name` or a bare name.
   alias,
 

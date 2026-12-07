@@ -2392,7 +2392,9 @@ SqlPipeOperator? _lowerPipeOperator(SqlGreen node, SqlDialect dialect) {
       return SqlPipeSet(assignments);
     case SqlSyn.pipeDrop:
       final names = <SqlName>[];
-      for (final child in children) {
+      final listNode = firstOfKind(children, SqlSyn.multipartIdentifierList);
+      final nameChildren = listNode == null ? children : childrenOf(listNode);
+      for (final child in nameChildren) {
         if (syntaxKindOf(child) != SqlSyn.qualifiedName) continue;
         final name = _lowerName(child);
         if (name == null) return null;
@@ -3937,8 +3939,32 @@ SqlNamedArgument? _lowerNamedArgument(SqlGreen node, SqlDialect dialect) {
   final children = childrenOf(node);
   final nameNode = firstOfKind(children, SqlSyn.identifierName);
   final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  final tableNode = firstOfKind(children, SqlSyn.tableArgument);
+  if (tableNode != null) {
+    final value =
+        _lowerNamedTableArgumentAsCall(tableNode) ??
+        _lowerTableArgument(childrenOf(tableNode), dialect);
+    return name == null || value == null ? null : SqlNamedArgument(name, value);
+  }
   final value = _lowerFirstExpression(children, dialect);
   return name == null || value == null ? null : SqlNamedArgument(name, value);
+}
+
+/// The pre-existing `key => TABLE(v)` shape: the value was an ordinary
+/// `TABLE(v)` function call. The plain name form keeps that AST; the query,
+/// alias, and partitioning forms lower as [SqlTableArgument].
+SqlExpression? _lowerNamedTableArgumentAsCall(SqlGreen node) {
+  final children = childrenOf(node);
+  if (firstOfKind(children, SqlSyn.query) != null) return null;
+  if (firstOfKind(children, SqlSyn.tableArgumentPartitioning) != null) {
+    return null;
+  }
+  if (_lowerAlias(children) != null) return null;
+  final nameNode = firstOfKind(children, SqlSyn.qualifiedName);
+  final name = nameNode == null ? null : _lowerName(nameNode);
+  if (name == null) return null;
+  final keyword = firstTextOfKind(children, SqlTok.keyword) ?? 'TABLE';
+  return SqlFunctionCall(SqlName([keyword]), arguments: [SqlColumn(name)]);
 }
 
 SqlLambda? _lowerLambda(List<SqlGreen> children, SqlDialect dialect) {

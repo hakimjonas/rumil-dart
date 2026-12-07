@@ -23,11 +23,16 @@ final class SqlParserFlags {
   /// Whether `IDENTIFIER('...')` is left as a legacy function call.
   final bool legacyIdentifierClauseOnly;
 
+  /// Whether all set operators share one precedence level
+  /// (`legacy_setops_precedence_enabled`).
+  final bool legacySetopsPrecedenceEnabled;
+
   /// Creates a flag set.
   const SqlParserFlags({
     this.parameterSubstitutionEnabled = true,
     this.doubleQuotedIdentifiers = false,
     this.legacyIdentifierClauseOnly = false,
+    this.legacySetopsPrecedenceEnabled = false,
   });
 
   @override
@@ -36,13 +41,15 @@ final class SqlParserFlags {
       other is SqlParserFlags &&
           parameterSubstitutionEnabled == other.parameterSubstitutionEnabled &&
           doubleQuotedIdentifiers == other.doubleQuotedIdentifiers &&
-          legacyIdentifierClauseOnly == other.legacyIdentifierClauseOnly;
+          legacyIdentifierClauseOnly == other.legacyIdentifierClauseOnly &&
+          legacySetopsPrecedenceEnabled == other.legacySetopsPrecedenceEnabled;
 
   @override
   int get hashCode => Object.hash(
     parameterSubstitutionEnabled,
     doubleQuotedIdentifiers,
     legacyIdentifierClauseOnly,
+    legacySetopsPrecedenceEnabled,
   );
 
   @override
@@ -50,5 +57,6 @@ final class SqlParserFlags {
       'SqlParserFlags(parameterSubstitutionEnabled: '
       '$parameterSubstitutionEnabled, doubleQuotedIdentifiers: '
       '$doubleQuotedIdentifiers, legacyIdentifierClauseOnly: '
-      '$legacyIdentifierClauseOnly)';
+      '$legacyIdentifierClauseOnly, legacySetopsPrecedenceEnabled: '
+      '$legacySetopsPrecedenceEnabled)';
 }

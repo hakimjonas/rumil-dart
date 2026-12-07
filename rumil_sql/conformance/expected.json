@@ -776,19 +776,19 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 183,
+        "tested": 200,
         "implemented": 2,
-        "partial": 14,
-        "missing": 85,
+        "partial": 7,
+        "missing": 75,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 126,
+          "tested": 143,
           "implemented": 1,
-          "partial": 7,
-          "missing": 12
+          "partial": 0,
+          "missing": 2
         },
         "with": {
           "rules": 20,
@@ -799,38 +799,38 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 152,
+          "tested": 169,
           "implemented": 1,
-          "partial": 9,
-          "missing": 38
+          "partial": 2,
+          "missing": 28
         },
         "dml": {
           "rules": 164,
-          "tested": 138,
+          "tested": 155,
           "implemented": 1,
-          "partial": 8,
-          "missing": 17
+          "partial": 1,
+          "missing": 7
         },
         "set": {
           "rules": 146,
-          "tested": 126,
+          "tested": 143,
           "implemented": 1,
-          "partial": 7,
-          "missing": 12
+          "partial": 0,
+          "missing": 2
         },
         "describe": {
           "rules": 150,
-          "tested": 129,
+          "tested": 146,
           "implemented": 1,
-          "partial": 7,
-          "missing": 13
+          "partial": 0,
+          "missing": 3
         },
         "other": {
           "rules": 250,
-          "tested": 175,
+          "tested": 192,
           "implemented": 2,
-          "partial": 14,
-          "missing": 59
+          "partial": 7,
+          "missing": 49
         }
       }
     },
@@ -839,8 +839,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 378,
-        "implemented": 102,
+        "tested": 392,
+        "implemented": 88,
         "partial": 2,
         "missing": 0,
         "out-of-scope": 0

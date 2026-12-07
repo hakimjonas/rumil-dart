@@ -285,7 +285,8 @@ spelling of `SETMINUS`, with `ALL`/`DISTINCT` and the default precedence:
 `INTERSECT` binds tighter than `UNION`/`EXCEPT`, and the lower level is
 left-associative. Parentheses group an operand and keep its own query-level
 organization. The legacy `legacy_setops_precedence_enabled` configuration is
-out of scope and listed with the config-variant gaps.
+selected by `SqlParserFlags.legacySetopsPrecedenceEnabled`; it puts every set
+operator on one left-associative level.
 
 Query primaries are the SELECT specification, `TABLE name`, the inline table
 (`VALUES ...`), and `( query )`. `fromStatement`, `CLUSTER BY`, `DISTRIBUTE BY`,
@@ -2849,7 +2850,7 @@ was already tested by the view and ALTER forms.
 The hand
 counts: `literalType` is 8 of 8 after
 the binary literal, `functionName` is 6 of 6, `strictNonReserved` is 16 of 16,
-and `strictIdentifier` is 5 of 5. `primaryExpression` is 24 of 30,
+and `strictIdentifier` is 5 of 5. `primaryExpression` is 30 of 30,
 `functionArgument` is 2 of 2, `namedArgumentExpression` is 1 of 1,
 `functionTableArgument` is 2 of 2, and `tableFunctionCall` is 1 of 1. The new rules in
 increment 14 were `relationExtension`, `pivotClause`, `pivotColumn`,
@@ -2857,7 +2858,17 @@ increment 14 were `relationExtension`, `pivotClause`, `pivotColumn`,
 `predicate` and `errorCapturingNot`; increment 16 completes the five
 semi-structured path rules. Rules with fewer implemented alternatives
 than alternatives (`statement`, `constant`, `strictIdentifier`) report partial
-instead of tested.
+instead of tested. Increment 79 credited the seventeen shared six-class rules
+that are not hints: `primaryExpression` (30), `queryTerm` (6),
+`operatorPipeRightSide` (13), `fromClause`, `selectClause`, `relation`, and
+`tableFunctionCall` leave the subclause-partial set, and `unitInMultiUnits`
+(20), `unitInUnitToUnit` (6), `errorCapturingMultiUnitsInterval` (1),
+`errorCapturingUnitToUnitInterval` (1), `withLocalTimeZone` (1),
+`withoutTimeZone` (1), `functionTableNamedArgumentExpression` (1),
+`functionTableReferenceArgument` (2), `collateClause` (1), and
+`multipartIdentifierList` (1) move from missing to tested. The parser status is
+200 tested / 2 implemented / 7 partial / 75 missing / 1 out-of-scope. The
+`hint` and `hintStatement` rules stay out.
 
 ### Parser rules
 
@@ -2949,14 +2960,14 @@ instead of tested.
 | `catalogIdentifierReference` | 3 | 0 | missing |  |
 | `queryOrganization` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `multiInsertQueryBody` | 1 | 1 | tested | dml, other |
-| `queryTerm` | 6 | 5 | partial | ddl, describe, dml, other, select, set |
+| `queryTerm` | 6 | 6 | tested | ddl, describe, dml, other, select, set |
 | `queryPrimary` | 5 | 5 | tested | ddl, describe, dml, other, select, set |
 | `sortItem` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `fromStatement` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `fromStatementBody` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `querySpecification` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `transformClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `selectClause` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `selectClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `setClause` | 1 | 1 | tested | dml, other |
 | `matchedClause` | 1 | 1 | tested | dml, other |
 | `notMatchedClause` | 1 | 1 | tested | dml, other |
@@ -2972,7 +2983,7 @@ instead of tested.
 | `qualifyClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `hint` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
 | `hintStatement` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
-| `fromClause` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `fromClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `temporalClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `changesClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `streamChangesClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
@@ -2998,7 +3009,7 @@ instead of tested.
 | `lateralView` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `watermarkClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `setQuantifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
-| `relation` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `relation` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `relationExtension` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
 | `joinRelation` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `joinType` | 7 | 7 | tested | ddl, describe, dml, other, select, set |
@@ -3018,14 +3029,14 @@ instead of tested.
 | `inlineTable` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `functionTableSubqueryArgument` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
 | `tableArgumentPartitioning` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `functionTableNamedArgumentExpression` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `functionTableReferenceArgument` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `functionTableNamedArgumentExpression` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `functionTableReferenceArgument` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `functionTableArgument` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
-| `tableFunctionCall` | 1 | 1 | partial | ddl, describe, dml, other, select, set |
+| `tableFunctionCall` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `tableFunctionCallWithTrailingClauses` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `tableAlias` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `rowFormat` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
-| `multipartIdentifierList` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `multipartIdentifierList` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `multipartIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `multipartIdentifierPropertyList` | 1 | 0 | missing | ddl, other |
 | `multipartIdentifierProperty` | 1 | 0 | missing | ddl, other |
@@ -3047,7 +3058,7 @@ instead of tested.
 | `valueExpression` | 9 | 9 | tested | ddl, describe, dml, other, select, set |
 | `shiftOperator` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
 | `datetimeUnit` | 11 | 11 | tested | ddl, describe, dml, other, select, set |
-| `primaryExpression` | 30 | 24 | partial | ddl, describe, dml, other, select, set |
+| `primaryExpression` | 30 | 30 | tested | ddl, describe, dml, other, select, set |
 | `semiStructuredExtractionPath` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `jsonPathIdentifier` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `jsonPathBracketedIdentifier` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
@@ -3061,20 +3072,20 @@ instead of tested.
 | `predicateOperator` | 4 | 4 | implemented | other |
 | `booleanValue` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `interval` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `errorCapturingMultiUnitsInterval` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `errorCapturingMultiUnitsInterval` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `multiUnitsInterval` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `errorCapturingUnitToUnitInterval` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `errorCapturingUnitToUnitInterval` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `unitToUnitInterval` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `intervalValue` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `unitInMultiUnits` | 20 | 0 | missing | ddl, describe, dml, other, select, set |
-| `unitInUnitToUnit` | 6 | 0 | missing | ddl, describe, dml, other, select, set |
+| `unitInMultiUnits` | 20 | 20 | tested | ddl, describe, dml, other, select, set |
+| `unitInUnitToUnit` | 6 | 6 | tested | ddl, describe, dml, other, select, set |
 | `colPosition` | 2 | 2 | tested | ddl, other |
 | `collationSpec` | 1 | 1 | tested | ddl, other |
-| `collateClause` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `collateClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `nonTrivialPrimitiveType` | 9 | 9 | tested | ddl, describe, dml, other, select, set |
 | `trivialPrimitiveType` | 18 | 18 | tested | ddl, describe, dml, other, select, set |
-| `withLocalTimeZone` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `withoutTimeZone` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
+| `withLocalTimeZone` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `withoutTimeZone` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `primitiveType` | 3 | 3 | tested | ddl, describe, dml, other, select, set |
 | `dataType` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
 | `qualifiedColTypeWithPositionList` | 1 | 0 | missing | ddl, other |
@@ -3143,7 +3154,7 @@ instead of tested.
 | `stringLit` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
 | `comment` | 2 | 0 | missing | other |
 | `version` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
-| `operatorPipeRightSide` | 13 | 11 | partial | ddl, describe, dml, other, select, set |
+| `operatorPipeRightSide` | 13 | 13 | tested | ddl, describe, dml, other, select, set |
 | `operatorPipeSetAssignmentSeq` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `ansiNonReserved` | 345 | 0 | out-of-scope | ddl, describe, dml, other, select, set, with |
 | `strictNonReserved` | 16 | 16 | tested | ddl, describe, dml, other, select, set, with |
@@ -3156,8 +3167,8 @@ instead of tested.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 378 |
-| Implemented, untested | 102 |
+| Tested | 392 |
+| Implemented, untested | 88 |
 | Partial | 2 |
 | Missing | 0 |
 
@@ -3207,62 +3218,66 @@ moved `OVERWRITE` from the INSERT tests. Increment 71 moved `MSCK` and
 `DELAY`, `EXCLUSIVE`, `IDENTIFIED`, `INCLUSIVE`, `STREAM`, `SYSTEM_TIME`,
 `SYSTEM_VERSION`, and `WATERMARK` from the relation-clause test source.
 Increment 75 moved `QUESTION` to tested, so the missing list is empty;
-increment 28 had already moved the three shift tokens to tested.
+increment 28 had already moved the three shift tokens to tested. Increment 79
+moved `ANY_VALUE`, `CURRENT_PATH`, `CURRENT_USER`, `DATEDIFF`, `DATE_ADD`,
+`DATE_DIFF`, `DAYOFYEAR`, `MILLISECONDS`, `NANOSECOND`, `NANOSECONDS`,
+`SESSION_USER`, `TIMEDIFF`, `TIMESTAMPADD`, and `TIMESTAMPDIFF` from the
+shared-core tests.
 
-**tested** (378)
+**tested** (392)
 
 ```text
-ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, APPROX, ARRAY, ARROW, AS,
-ASC, ASTERISK, AT, BANG, BERNOULLI, BETWEEN, BINARY, BINARY_HEX, BINDING, BOOLEAN, BOTH, BUCKET,
-BUCKETS, BY, BYTE, CACHE, CALL, CALLED, CASCADE, CASE, CAST, CATALOG, CATALOGS, CHANGE, CHANGES,
-CHAR, CHARACTER, CHECK, CLEAR, CLOSE, CLUSTER, CLUSTERED, CODEGEN, COLLATE, COLLATION, COLLECTION,
-COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION, COMPUTE, CONCAT_PIPE, CONDITION,
-CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE,
-CURRENT_TIME, CURRENT_TIMESTAMP, CURSOR, DATA, DATABASE, DATE, DATEADD, DAY, DAYS, DBPROPERTIES,
-DEC, DECIMAL, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELAY, DELETE, DELIMITED, DESC, DESCRIBE,
-DETERMINISTIC, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP,
-ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND,
+ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, ANY_VALUE, APPROX, ARRAY,
+ARROW, AS, ASC, ASTERISK, AT, BANG, BERNOULLI, BETWEEN, BINARY, BINARY_HEX, BINDING, BOOLEAN, BOTH,
+BUCKET, BUCKETS, BY, BYTE, CACHE, CALL, CALLED, CASCADE, CASE, CAST, CATALOG, CATALOGS, CHANGE,
+CHANGES, CHAR, CHARACTER, CHECK, CLEAR, CLOSE, CLUSTER, CLUSTERED, CODEGEN, COLLATE, COLLATION,
+COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION, COMPUTE, CONCAT_PIPE,
+CONDITION, CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE,
+CURRENT_PATH, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR, DATA, DATABASE, DATE, DATEADD,
+DATEDIFF, DATE_ADD, DATE_DIFF, DAY, DAYOFYEAR, DAYS, DBPROPERTIES, DEC, DECIMAL, DECLARE, DEFAULT,
+DEFAULT_PATH, DEFINED, DEFINER, DELAY, DELETE, DELIMITED, DESC, DESCRIBE, DETERMINISTIC, DIRECTORY,
+DISTANCE, DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE,
+ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND,
 EXTENDED, EXTRACT, FALSE, FAT_ARROW, FIELDS, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FORMAT,
 FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY, GEOMETRY, GLOBAL, GROUP, GROUPING, GT, HAT,
-HAVING, HOUR, HOURS, IDENTIFIER, IDENTIFIER_KW, IDENTIFIED, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN, INCLUDE, INCLUSIVE, INCREMENT,
-INDEX, INDEXES, INNER, INPUT, INSENSITIVE, INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, INVOKER,
-IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY, LEADING, LEAVE, LEFT, LEFT_BRACKET,
-LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED,
-MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND, MINUS, MINUTE, MINUTES, MONTH, MONTHS, MSCK, NAME,
-NAMESPACE, NATURAL, NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET,
-ON, ONLY, OPEN, OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, OVERWRITE,
-PARTITION, PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION,
-PRECEDING, PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, QUESTION, RANGE, READ, READS, RECORDREADER,
+HAVING, HOUR, HOURS, IDENTIFIED, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT,
+IN, INCLUDE, INCLUSIVE, INCREMENT, INDEX, INDEXES, INNER, INPUT, INSENSITIVE, INSERT, INT, INTEGER,
+INTERSECT, INTERVAL, INTO, INVOKER, IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY,
+LEADING, LEAVE, LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION,
+LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND,
+MILLISECONDS, MINUS, MINUTE, MINUTES, MONTH, MONTHS, MSCK, NAME, NAMESPACE, NANOSECOND, NANOSECONDS,
+NATURAL, NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY,
+OPEN, OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, OVERWRITE, PARTITION,
+PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION, PRECEDING,
+PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, QUESTION, RANGE, READ, READS, RECORDREADER,
 RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RENAME, REPAIR, REPEAT,
 REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT, RIGHT_BRACKET, RIGHT_PAREN,
 RLIKE, ROLLUP, ROW, ROWS, SCHEMA, SECOND, SECONDS, SECURITY, SELECT, SEMI, SEMICOLON, SEPARATED,
-SERDE, SERDEPROPERTIES, SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHORT,
-SHOW, SIMILARITY, SINGLE, SLASH, SOME, SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START,
-STATISTICS, STREAM, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES,
-TABLESAMPLE, TARGET, TBLPROPERTIES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMESTAMP,
+SERDE, SERDEPROPERTIES, SESSION_USER, SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT,
+SHIFT_RIGHT_UNSIGNED, SHORT, SHOW, SIMILARITY, SINGLE, SLASH, SOME, SORT, SORTED, SOURCE, SPECIFIC,
+SQL, SQLSTATE, START, STATISTICS, STREAM, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM,
+SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES, TABLESAMPLE, TARGET, TBLPROPERTIES,
+TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMEDIFF, TIMESTAMP, TIMESTAMPADD, TIMESTAMPDIFF,
 TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRUNCATE, TRY_CAST, TYPE,
 UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET, UPDATE, USE, USER, USING,
-VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID, WATERMARK, WEEK, WEEKS, WHEN,
-WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
+VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID, WATERMARK, WEEK, WEEKS,
+WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (102)
+**implemented** (88)
 
 ```text
-ALWAYS, ANY_VALUE, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
+ALWAYS, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
 BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT, BIGINT_LITERAL, BRACKETED_COMMENT,
-COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT, CURRENT_PATH, CURRENT_SCHEMA,
-CURRENT_USER, DATABASES, DATEDIFF, DATE_ADD, DATE_DIFF, DAYOFYEAR, DECIMAL_VALUE, DFS,
-DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
-END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXPONENT_VALUE, EXPORT, EXTERNAL,
-FETCH, FILEFORMAT, FLOAT_LITERAL, FLOW, FOREIGN, FOUND, GENERATED, GRANT, HANDLER, HENT_END,
-HENT_START, IDENTITY, INPATH, INPUTFORMAT, INTEGER_VALUE, ITERATE,
-LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MILLISECONDS, MODIFIES, NAMESPACES,
-NANOSECOND, NANOSECONDS, NORELY, OUTPUTFORMAT, OVERLAPS, PRINCIPALS, PROCEDURE, PROCEDURES, REAL,
-RELY, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMAS, SESSION_USER, SIMPLE_COMMENT, SKEWED,
-SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STORED, STRATIFY, STREAMING, STRING_LITERAL,
-TIMEDIFF, TIMESTAMPADD, TIMESTAMPDIFF, TINYINT, TINYINT_LITERAL, TOUCH,
-TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WHILE
+COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT, CURRENT_SCHEMA, DATABASES, DECIMAL_VALUE,
+DFS, DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
+END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXPONENT_VALUE, EXPORT, EXTERNAL, FETCH, FILEFORMAT,
+FLOAT_LITERAL, FLOW, FOREIGN, FOUND, GENERATED, GRANT, HANDLER, HENT_END, HENT_START, IDENTITY,
+INPATH, INPUTFORMAT, INTEGER_VALUE, ITERATE, LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE,
+METRICS, MODIFIES, NAMESPACES, NORELY, OUTPUTFORMAT, OVERLAPS, PRINCIPALS, PROCEDURE, PROCEDURES,
+REAL, RELY, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMAS, SIMPLE_COMMENT, SKEWED, SMALLINT,
+SMALLINT_LITERAL, SQLEXCEPTION, STORED, STRATIFY, STREAMING, STRING_LITERAL, TINYINT,
+TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WHILE
 ```
 
 **partial** (2)
@@ -3296,13 +3311,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Other parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 86.99% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 98.63% | FAIL |
 | Grammar coverage, with | 100% of 20 rules | 100.00% | PASS |
-| Grammar coverage, ddl | 100% of 200 rules | 76.50% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 84.76% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 86.99% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 86.67% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 70.80% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 85.00% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 95.12% | FAIL |
+| Grammar coverage, set | 100% of 146 rules | 98.63% | FAIL |
+| Grammar coverage, describe | 100% of 150 rules | 98.00% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 77.60% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3414,8 +3429,10 @@ Not implemented:
   integer-suffix literal, and the signed boundary `-128y` needs a separate
   signed-range change.
 - `select v:*`; the colon path itself is in scope.
-- DDL `CREATE FUNCTION ... RETURN <lambda>` and a named `TABLE(...)`
-  table-function argument (`functionTableReferenceArgument`).
+- DDL `CREATE FUNCTION ... RETURN <lambda>`. The named `TABLE(...)`
+  table-function argument is implemented; the plain name form keeps its
+  previous `SqlFunctionCall(TABLE, [name])` AST so the accepted statements do
+  not change.
 - The two remaining `colDefinitionOption` forms: `GENERATED ALWAYS AS (...)`
   and `GENERATED ... AS IDENTITY`; the `NOT NULL`, `DEFAULT`, and `COMMENT`
   forms are implemented.
@@ -3431,9 +3448,9 @@ Not implemented:
   `LIMIT` or `OFFSET` in the same pipe. A pipe right side that is itself a
   FROM statement is invalid syntax, not a gap.
 - The from-clause-level `pivotClause? unpivotClause?` pair after a `LATERAL
-  VIEW`. The relation extension consumes pivot and unpivot clauses before the
-  from-clause level sees them, so the from-clause-level both-clause check stays
-  unreachable.
+  VIEW`. The relation extension consumes pivot and unpivot clauses, so the
+  pinned from-clause-level slots are covered by the extension and the
+  from-clause-level both-clause check is not separately enforced.
 - `spark.sql.parser.singleCharacterPipeOperator.enabled=false`,
   `spark.sql.legacy.bangEqualsNot=true`, and
   `spark.sql.legacy.viewSchemaBindingMode=false`. The two pipe statements, the
@@ -4875,6 +4892,44 @@ so the l0 section is unchanged. Parity is 16,530 / 16,271 / 259 / 0 / 0, the
 statement SHA-256 and the 697/146 corpus are unchanged, and the parser, lexer,
 and gate values are unchanged (183/2/14/85/1, 378/102/2/0, 6 FAIL / 29 PASS).
 The suite has 2337 passing tests and 5 skips.
+
+Increment 79 credited the seventeen shared six-class rules that are not hints.
+The expression core adds the six missing `primaryExpression` alternatives:
+`currentLike` (`CURRENT_DATE`, `CURRENT_TIMESTAMP`, `CURRENT_USER`, `USER`,
+`SESSION_USER`, `CURRENT_TIME`, `CURRENT_PATH`, still `SqlColumn`),
+`timestampadd`/`timestampdiff` (`TIMESTAMPADD`, `DATEADD`, `DATE_ADD`,
+`TIMESTAMPDIFF`, `DATEDIFF`, `DATE_DIFF`, `TIMEDIFF` with the eleven
+`datetimeUnit` keywords; a string unit stays rejected by the call validation),
+and `first`/`any_value`/`last` (the inner `IGNORE NULLS` lowers to the call's
+nulls option, and a second argument falls back to the ordinary call, so
+`any_value(x, true)` and the `FIRST(x) OVER (...)` window forms keep their
+ASTs). The `queryTerm` sixth alternative is the legacy set-operator precedence,
+selected by the new `SqlParserFlags.legacySetopsPrecedenceEnabled`; the default
+keeps `INTERSECT` binding tighter. The two remaining `operatorPipeRightSide`
+alternatives, pipe `PIVOT` and `UNPIVOT`, were already parsed and are credited
+with tests. The interval credit covers all twenty `unitInMultiUnits` units, the
+six `unitInUnitToUnit` units through the valid ranges, and both error-capturing
+rules (`INTERVAL 1 DAY 2 HOURS`, `INTERVAL -'178956970-8' YEAR TO MONTH`); a
+numeric range such as `INTERVAL 1 YEAR TO MONTH` stays rejected, matching the
+labelled Spark outcome. `withLocalTimeZone` and `withoutTimeZone` cover
+`TIMESTAMP WITH LOCAL TIME ZONE`, `TIMESTAMP WITHOUT TIME ZONE`, and
+`TIME(p) WITHOUT TIME ZONE`. `functionTableNamedArgumentExpression` and
+`functionTableReferenceArgument` add `key => TABLE(...)`: the plain name form
+keeps the pre-existing `SqlFunctionCall(TABLE, [name])` AST, while the query,
+alias, and partitioning forms lower to `SqlTableArgument`. `collateClause`
+takes a multipart name, and `multipartIdentifierList` backs pipe `DROP a.b, c.d`.
+`fromClause`, `selectClause`, `relation`, and `tableFunctionCall` leave the
+subclause-partial set with tests for the relation list, lateral views, pivot
+extensions, the SELECT quantifier and hint-free item list, `LATERAL`, and the
+table-argument list. The matrix is 200 tested / 2 implemented / 7 partial / 75
+missing / 1 out-of-scope; coverage is select/set 98.63%, with 100.00%, ddl
+85.00%, dml 95.12%, describe 98.00%, and other 77.60%, so the gate stays 6 FAIL /
+29 PASS until the two hints land. The lexer is 392 tested / 88 implemented / 2
+partial / 0 missing. The AST probe over the 16,928 accepted statements found 0
+differences, 0 removals, and 0 additions. Parity is 16,530 / 16,271 / 259 / 0 /
+0, the statement SHA-256 and the 697/146 corpus are unchanged, and the l0
+section is unchanged; only the grammar section of `expected.json` changed. The
+suite has 2363 passing tests and 5 skips.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

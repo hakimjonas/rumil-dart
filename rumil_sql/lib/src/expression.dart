@@ -905,6 +905,7 @@ final class SqlExpressions {
   );
 
   late final SqlGreenParser _primary =
+      _currentLike |
       constantParser |
       _caseExpression |
       _castExpression |
@@ -913,6 +914,8 @@ final class SqlExpressions {
       _specialFunction |
       _structExpr |
       _extract |
+      _datetimeUnitCall |
+      _firstLastAnyValue |
       _identifierLiteCall |
       _nameOrCall;
 
@@ -1324,12 +1327,21 @@ final class SqlExpressions {
     singlePart(defer<ParseError, SqlGreen>(() => expression)),
   ]);
 
-  /// One function or table-function argument: a table argument, a named
-  /// argument, or an expression.
+  /// One function or table-function argument: a named table argument, a table
+  /// argument, a named expression argument, or an expression.
   late final SqlGreenParser functionArgumentParser =
+      _functionTableNamedArgument |
       _tableArgument |
       _namedArgument |
       defer<ParseError, SqlGreen>(() => expression);
+
+  /// `key => TABLE(...)`, the pinned [functionTableNamedArgumentExpression].
+  late final SqlGreenParser _functionTableNamedArgument =
+      sqlNode(SqlSyn.namedArgument, [
+        singlePart(identifierNameParser),
+        singlePart(symbolToken('=>')),
+        singlePart(_tableArgument),
+      ]);
 
   /// `TABLE(table) [AS? alias] [partitioning]`.
   late final SqlGreenParser _tableArgument =
@@ -1630,6 +1642,13 @@ final class SqlExpressions {
         manyParts(pairParts(symbolToken('.'), _strictQualifiedNamePart)),
       ]);
 
+  /// `multipartIdentifier (',' multipartIdentifier)*`.
+  late final SqlGreenParser multipartIdentifierListParser =
+      sqlNode(SqlSyn.multipartIdentifierList, [
+        singlePart(qualifiedNameParser),
+        manyParts(pairParts(symbolToken(','), qualifiedNameParser)),
+      ]);
+
   SqlGreenParser _callWith(SqlGreen name) => sqlNode(SqlSyn.functionCall, [
     greenList(name),
     singlePart(symbolToken('(')),
@@ -1641,6 +1660,96 @@ final class SqlExpressions {
     optionalPart(nullsSuffixParser),
     optionalPart(windowSpecParser),
   ]).flatMap((call) => _validated(call, _validateFunctionCall(call)));
+
+  /// `CURRENT_DATE`, `CURRENT_TIMESTAMP`, `CURRENT_USER`, `USER`,
+  /// `SESSION_USER`, `CURRENT_TIME`, or `CURRENT_PATH`.
+  ///
+  /// The node is the same `qualifiedName` the column-reference alternative
+  /// builds, so the AST stays `SqlColumn(name)`. A following `(` leaves the
+  /// name to the ordinary function-call alternative.
+  late final SqlGreenParser _currentLike = _wordName(_currentLikeWords).flatMap(
+    (green) => _parenFollows.flatMap(
+      (open) =>
+          open
+              ? failure<ParseError, SqlGreen>(
+                CustomError('current-like name', Location.zero),
+              ).expect('current-like name')
+              : succeed<ParseError, SqlGreen>(green),
+    ),
+  );
+
+  late final Parser<ParseError, bool> _parenFollows =
+      symbolToken('(').lookAhead.map((_) => true) | succeed(false);
+
+  /// `TIMESTAMPADD|DATEADD|DATE_ADD|TIMESTAMPDIFF|DATEDIFF|DATE_DIFF|TIMEDIFF`
+  /// `( datetimeUnit , valueExpression , valueExpression )`.
+  ///
+  /// The node is the same `SqlFunctionCall` the ordinary function call builds,
+  /// so `TIMESTAMPADD(DAY, 1, ts)` keeps `SqlColumn(DAY)` as its first
+  /// argument. A string unit stays rejected by the ordinary call validation,
+  /// matching the builder's `invalidUnit` error.
+  late final SqlGreenParser _datetimeUnitCall = sqlNode(SqlSyn.functionCall, [
+    singlePart(_wordName(_datetimeUnitFunctions)),
+    singlePart(symbolToken('(')),
+    singlePart(
+      sqlNode(SqlSyn.functionArgs, [
+        singlePart(_wordName(_datetimeUnitWords)),
+        singlePart(symbolToken(',')),
+        singlePart(defer<ParseError, SqlGreen>(() => _additive)),
+        singlePart(symbolToken(',')),
+        singlePart(defer<ParseError, SqlGreen>(() => _additive)),
+      ]),
+    ),
+    singlePart(symbolToken(')')),
+    optionalPart(withinGroupSuffixParser),
+    optionalPart(filterSuffixParser),
+    optionalPart(nullsSuffixParser),
+    optionalPart(windowSpecParser),
+  ]);
+
+  /// `FIRST|ANY_VALUE|LAST ( expression [IGNORE NULLS] )`, with the ordinary
+  /// call suffixes after the close paren.
+  ///
+  /// The inner `IGNORE NULLS` is carried as the call's `nullsSuffix`, so
+  /// `FIRST(x IGNORE NULLS)` lowers to `SqlFunctionCall(FIRST, [x], nulls:
+  /// ignore)` and `FIRST(x)` keeps its old AST.
+  late final SqlGreenParser _firstLastAnyValue = sqlNode(SqlSyn.functionCall, [
+    singlePart(_wordName(_firstLastAnyValueNames)),
+    singlePart(symbolToken('(')),
+    optionalPart(
+      sqlNode(SqlSyn.functionArgs, [
+        singlePart(defer<ParseError, SqlGreen>(() => expression)),
+      ]),
+    ),
+    optionalPart(_innerIgnoreNulls),
+    singlePart(symbolToken(')')),
+    optionalPart(withinGroupSuffixParser),
+    optionalPart(filterSuffixParser),
+    optionalPart(nullsSuffixParser),
+    optionalPart(windowSpecParser),
+  ]);
+
+  late final SqlGreenParser _innerIgnoreNulls = sqlNode(SqlSyn.nullsSuffix, [
+    singlePart(_keyword('ignore')),
+    singlePart(_keyword('nulls')),
+  ]);
+
+  /// A validated bare word, wrapped as an `identifierName` inside a
+  /// `qualifiedName` so it lowers to `SqlColumn` like the pinned name forms.
+  SqlGreenParser _wordName(Set<String> words) => sqlNode(SqlSyn.qualifiedName, [
+    singlePart(sqlNode(SqlSyn.identifierName, [singlePart(_wordToken(words))])),
+  ]);
+
+  SqlGreenParser _wordToken(Set<String> words) =>
+      identifierToken().flatMap((green) {
+        final text = significantText(green)?.toLowerCase();
+        if (text == null || !words.contains(text)) {
+          return failure<ParseError, SqlGreen>(
+            CustomError('word', Location.zero),
+          ).expect('word');
+        }
+        return succeed<ParseError, SqlGreen>(green);
+      });
 
   /// `WITHIN GROUP (ORDER BY sortItem, ...)`.
   late final SqlGreenParser withinGroupSuffixParser =
@@ -2080,6 +2189,35 @@ const Set<String> _datetimeUnitFunctions = {
   'date_diff',
   'timediff',
 };
+
+/// The pinned `currentLike` names.
+const Set<String> _currentLikeWords = {
+  'current_date',
+  'current_timestamp',
+  'current_user',
+  'user',
+  'session_user',
+  'current_time',
+  'current_path',
+};
+
+/// The pinned `datetimeUnit` units.
+const Set<String> _datetimeUnitWords = {
+  'year',
+  'quarter',
+  'month',
+  'week',
+  'day',
+  'dayofyear',
+  'hour',
+  'minute',
+  'second',
+  'millisecond',
+  'microsecond',
+};
+
+/// The pinned `first`, `any_value`, and `last` alternatives.
+const Set<String> _firstLastAnyValueNames = {'first', 'any_value', 'last'};
 
 const Set<SqlSyn> _boundLiteralKinds = {
   SqlSyn.numberLiteral,

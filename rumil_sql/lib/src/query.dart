@@ -199,7 +199,12 @@ final class SqlGrammar {
   /// `UNION`/`EXCEPT`/`MINUS` level, and the loosest pipe level. A pipe right
   /// side is a fixed operator, not a query term, so `A |> SELECT x UNION B`
   /// is a union of the pipe result.
-  late final SqlGreenParser queryBody = _intersectTerm.flatMap(
+  late final SqlGreenParser queryBody =
+      flags.legacySetopsPrecedenceEnabled
+          ? _legacyQueryBody
+          : _defaultQueryBody;
+
+  late final SqlGreenParser _defaultQueryBody = _intersectTerm.flatMap(
     (first) => _queryTermTail.many.map((tails) {
       var node = first;
       for (final tail in tails) {
@@ -208,6 +213,31 @@ final class SqlGrammar {
       return node;
     }),
   );
+
+  /// The legacy configuration puts all set operators on one level. Pipes and
+  /// set operators interleave at that level, and each tail is left-associated.
+  late final SqlGreenParser _legacyQueryBody = queryPrimary.flatMap(
+    (first) => (_legacySetOpTail | _pipeTail).many.map((tails) {
+      var node = first;
+      for (final tail in tails) {
+        node = tail(node);
+      }
+      return node;
+    }),
+  );
+
+  late final Parser<ParseError, SqlGreen Function(SqlGreen)> _legacySetOpTail =
+      _setOperator('intersect', 'union', 'except', 'minus')
+          .zip(_setQuantifier.optional)
+          .flatMap(
+            (pair) => queryPrimary.map(
+              (rhs) =>
+                  (SqlGreen left) => GreenTree<SqlTok, SqlSyn>(
+                    SqlSyn.setOperation,
+                    [left, pair.$1, if (pair.$2 != null) pair.$2!, rhs],
+                  ),
+            ),
+          );
 
   late final Parser<ParseError, SqlGreen Function(SqlGreen)> _queryTermTail =
       _intersectTail | _unionTail | _pipeTail;
@@ -243,10 +273,16 @@ final class SqlGrammar {
             ),
           );
 
-  SqlGreenParser _setOperator(String first, [String? second, String? third]) {
+  SqlGreenParser _setOperator(
+    String first, [
+    String? second,
+    String? third,
+    String? fourth,
+  ]) {
     var choice = _keyword(first);
     if (second != null) choice = choice | _keyword(second);
     if (third != null) choice = choice | _keyword(third);
+    if (fourth != null) choice = choice | _keyword(fourth);
     return choice;
   }
 
@@ -370,13 +406,11 @@ final class SqlGrammar {
   /// `DROP name, ...`.
   late final SqlGreenParser _pipeDropRight = sqlNode(SqlSyn.pipeDrop, [
     singlePart(_keyword('drop')),
-    _pipeNameList,
+    singlePart(_pipeNameList),
   ]);
 
-  late final SqlGreenListParser _pipeNameList = greenSeq([
-    singlePart(expressions.qualifiedNameParser),
-    manyParts(pairParts(symbolToken(','), expressions.qualifiedNameParser)),
-  ]);
+  late final SqlGreenParser _pipeNameList =
+      expressions.multipartIdentifierListParser;
 
   /// `AS identifier` or `AS IDENTIFIER('literal')`.
   late final SqlGreenParser _pipeAliasRight = sqlNode(SqlSyn.pipeAlias, [
