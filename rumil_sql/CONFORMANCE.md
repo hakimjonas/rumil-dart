@@ -1786,9 +1786,16 @@ the strict-non-reserved words are valid parts, and the quoted and
 `IDENTIFIER('...')` forms stay valid. `FROM a.join`, `FROM left`, `FROM join`,
 and `STREAM a.join` parse. The aliases are the exception: `tableAlias` uses the
 strict identifier, so `AS join` and `AS left` reject. The stream/table
-continuation is decided by a lookahead: `FROM stream JOIN t ON true` is the
-table `stream` joined to `t`, while `FROM STREAM JOIN` is the stream of `JOIN`.
-The 16,928-statement probe is unchanged.
+continuation is decided by a lookahead. `FROM stream SELECT 1`,
+`FROM stream MAP(...)`, and `FROM stream REDUCE(...)` are the table `stream`
+with the FROM-first body. `FROM stream JOIN t ON true` and
+`FROM stream JOIN t USING (a)` are the table `stream` joined to `t`; at the
+end of the relation, `FROM stream JOIN t` and `FROM STREAM JOIN t` are the
+stream of `JOIN` aliased `t`, and `FROM STREAM JOIN` is the stream of `JOIN`.
+`FROM stream WHERE true` stays the stream of `WHERE` aliased `true`,
+`FROM stream UNION SELECT 1` is the table stream unioned with the select, and
+`FROM stream |> SELECT *` is the table stream piped. The 16,928-statement
+probe is unchanged.
 
 `query : ctes? queryTerm queryOrganization` was audited 1/1: the CTE prefix
 (including `RECURSIVE` and `MAX RECURSION LEVEL`), the body, and the
@@ -4849,6 +4856,25 @@ labelled parity is 16,530 / 16,271 / 259 / 0 / 0, the statement SHA-256 and the
 697/146 corpus are unchanged, and the parser/lexer/gate values are unchanged
 (183/2/14/85/1, 378/102/2/0, 6 FAIL / 29 PASS). The suite has 2334 passing
 tests and 5 skips.
+
+Increment 78 closed the two stream edges. The FROM-first body heads let the
+table alternative run: `FROM stream SELECT 1`, `FROM stream MAP(...)`, and
+`FROM stream REDUCE(...)` are the table `stream` with the existing
+`fromStatementBody`. The `JOIN t` tie splits on the continuation:
+`FROM stream JOIN t ON true` and `USING (a)` are the table `stream` joined to
+`t`, while `FROM stream JOIN t`, `FROM STREAM JOIN t` at the end, and
+`FROM STREAM JOIN` are the stream of `JOIN` (aliased `t` where written). The
+other readings stay: `FROM stream WHERE true` is the stream of `WHERE` aliased
+`true`, `FROM stream UNION SELECT 1` is the table union, `FROM stream |> SELECT
+*` is the table pipe, and the four STREAM shapes, `FROM stream AS s`,
+`FROM stream t`, `FROM stream (t)`, `t JOIN stream (u) ON true`, and the 73/74
+cases keep their ASTs. The alias positions stay strict. The lookahead remains a
+single pass. The AST probe over the 16,928 accepted statements found 0
+differences, 0 removals, and 0 additions; the reproducers are out of the split,
+so the l0 section is unchanged. Parity is 16,530 / 16,271 / 259 / 0 / 0, the
+statement SHA-256 and the 697/146 corpus are unchanged, and the parser, lexer,
+and gate values are unchanged (183/2/14/85/1, 378/102/2/0, 6 FAIL / 29 PASS).
+The suite has 2337 passing tests and 5 skips.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

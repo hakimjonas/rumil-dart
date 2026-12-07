@@ -301,18 +301,47 @@ final class SqlRelationClausesGrammar {
   /// A stream source name. The pinned `multipartIdentifier` is permissive:
   /// the strict-non-reserved words are valid parts.
   ///
-  /// When the source is a single bare strict-non-reserved word, the stream
-  /// form is ambiguous with a table name plus a join extension. The
-  /// continuation decides: an implicit alias or a parenthesized relation
-  /// leaves the stream form to the table alternative, while a clause, `AS`,
-  /// the relation follows, or end of input keeps the stream.
+  /// Two continuations need the table alternative instead:
+  /// the FROM-first body heads (`SELECT`, `MAP`, `REDUCE`), and a strict-word
+  /// source followed by an alias and then `ON`/`USING`. A strict-word source
+  /// followed by an alias and no join criterion keeps the stream reading, so
+  /// `STREAM JOIN t` is the stream of `JOIN` aliased `t`.
   late final SqlGreenParser _streamSourceName = expressions.qualifiedNameParser
       .flatMap((name) {
+        if (_isFromStatementHead(name)) {
+          return _streamContinuation.map((_) => name);
+        }
         if (!_isSinglePartStrictName(name)) {
           return succeed<ParseError, SqlGreen>(name);
         }
-        return _streamContinuation.map((_) => name);
+        return _joinCriteriaAfterAlias.flatMap((hasCriteria) {
+          if (hasCriteria) {
+            return failure<ParseError, SqlGreen>(
+              CustomError('stream name', Location.zero),
+            ).expect('stream name');
+          }
+          return _aliasAhead.flatMap(
+            (hasAlias) =>
+                hasAlias
+                    ? succeed<ParseError, SqlGreen>(name)
+                    : _streamContinuation.map((_) => name),
+          );
+        });
       });
+
+  bool _isFromStatementHead(SqlGreen name) {
+    final parts =
+        childrenOf(name)
+            .where((child) => syntaxKindOf(child) == SqlSyn.identifierName)
+            .toList();
+    if (parts.length != 1) return false;
+    final raw = firstTextOfKind(childrenOf(parts.first), SqlTok.identifier);
+    if (raw == null || raw.startsWith('`')) return false;
+    return switch (raw.toLowerCase()) {
+      'select' || 'map' || 'reduce' => true,
+      _ => false,
+    };
+  }
 
   bool _isSinglePartStrictName(SqlGreen name) {
     final parts =
@@ -326,11 +355,20 @@ final class SqlRelationClausesGrammar {
     return strictNonReservedWords.contains(lower) || lower == 'minus';
   }
 
-  /// The tokens that keep a strict-word stream source. A bare identifier that
-  /// is not a clause or a query follow means an implicit alias or a join right
-  /// side, so the stream branch fails and the table/join alternative runs.
-  /// Set operators and FROM-first body heads are also left to the table
-  /// alternative.
+  /// Whether the next tokens are a table alias followed by `ON` or `USING`.
+  late final Parser<ParseError, bool> _joinCriteriaAfterAlias =
+      grammar.tableAliasParser
+          .thenSkip(_keyword('on') | _keyword('using'))
+          .lookAhead
+          .map((_) => true) |
+      succeed(false);
+
+  /// Whether a table alias follows.
+  late final Parser<ParseError, bool> _aliasAhead =
+      grammar.tableAliasParser.lookAhead.map((_) => true) | succeed(false);
+
+  /// The tokens that keep a strict-word stream source when no alias or join
+  /// criterion decides it.
   late final Parser<ParseError, bool> _streamContinuation =
       eofToken().lookAhead.map((_) => true) |
       _keyword('as').lookAhead.map((_) => true) |

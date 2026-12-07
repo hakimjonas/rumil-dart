@@ -85,9 +85,48 @@ void main() {
       expect(join.criteria!.on, isA<SqlBoolean>());
     });
 
+    test('stream JOIN t at the end is the stream of JOIN aliased t', () {
+      for (final source in ['FROM stream JOIN t', 'FROM STREAM JOIN t']) {
+        final parsed = parseOk(source);
+        final from = parsed.ast!.body as SqlFromStatement;
+        final stream = from.from.relations.single as SqlStreamRelation;
+        expect((stream.source as SqlTable).name.joined, 'JOIN', reason: source);
+        expect(stream.source.alias!.name, 't', reason: source);
+      }
+    });
+
+    test('the FROM-first body heads reach the table stream', () {
+      final select = parseOk('FROM stream SELECT 1').ast!.body;
+      expect(select, isA<SqlFromStatement>());
+      final selectFrom = select as SqlFromStatement;
+      expect(
+        (selectFrom.from.relations.single as SqlTable).name.joined,
+        'stream',
+      );
+      expect(selectFrom.bodies.single, isA<SqlFromSelectBody>());
+
+      for (final source in [
+        "FROM stream MAP a USING 'cat'",
+        "FROM stream REDUCE a USING 'cat'",
+      ]) {
+        final parsed = parseOk(source);
+        final from = parsed.ast!.body as SqlFromStatement;
+        expect((from.from.relations.single as SqlTable).name.joined, 'stream');
+        expect(from.bodies.single, isA<SqlFromTransformBody>(), reason: source);
+      }
+    });
+
     test('STREAM JOIN at end is the stream of JOIN', () {
       final stream = streamOf('SELECT * FROM STREAM JOIN');
       expect((stream.source as SqlTable).name.joined, 'JOIN');
+    });
+
+    test('STREAM UNION and stream UNION SELECT split by continuation', () {
+      final stream = streamOf('SELECT * FROM STREAM UNION');
+      expect((stream.source as SqlTable).name.joined, 'UNION');
+
+      final setOp = parseOk('FROM stream UNION SELECT 1').ast!.body;
+      expect(setOp, isA<SqlSetOperation>());
     });
 
     test('the stream forms keep their ASTs', () {
