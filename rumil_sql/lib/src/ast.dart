@@ -3759,6 +3759,18 @@ final class SqlInsert extends SqlDml {
   /// The source query: `VALUES (...)` or a query body.
   final SqlQuery query;
 
+  /// Whether `WITH SCHEMA EVOLUTION` was written.
+  final bool withSchemaEvolution;
+
+  /// The `WITH (...)` options of the insert head, in source order.
+  final List<SqlSerdeProperty> options;
+
+  /// The target table alias of a `REPLACE` form, or null.
+  final SqlTableAlias? targetAlias;
+
+  /// The `REPLACE` clause, or null.
+  final SqlInsertReplace? replace;
+
   /// Creates an `INSERT` statement.
   const SqlInsert(
     this.target,
@@ -3770,14 +3782,188 @@ final class SqlInsert extends SqlDml {
     this.byName = false,
     this.ctes = const [],
     this.ctesRecursive = false,
+    this.withSchemaEvolution = false,
+    this.options = const [],
+    this.targetAlias,
+    this.replace,
+  });
+
+  @override
+  String toString() {
+    final extras = <String>[
+      if (withSchemaEvolution) 'withSchemaEvolution: true',
+      if (options.isNotEmpty) 'options: $options',
+      if (targetAlias != null) 'targetAlias: $targetAlias',
+      if (replace != null) 'replace: $replace',
+    ];
+    return 'SqlInsert(${overwrite ? 'overwrite' : 'into'}, ${target.joined}, '
+        'partition: $partition, columns: $columns, '
+        'ifNotExists: $ifNotExists, byName: $byName, '
+        'ctes: $ctes, ctesRecursive: $ctesRecursive, query: $query'
+        '${extras.isEmpty ? '' : ', ${extras.join(', ')}'})';
+  }
+}
+
+/// The `REPLACE` clause of an `INSERT INTO ... REPLACE ...`.
+sealed class SqlInsertReplace {
+  /// Creates a replace clause.
+  const SqlInsertReplace();
+}
+
+/// `REPLACE WHERE condition` or `REPLACE ON condition`.
+final class SqlInsertReplaceCondition extends SqlInsertReplace {
+  /// Whether the separator was `ON` rather than `WHERE`.
+  final bool on;
+
+  /// The replacement condition.
+  final SqlExpression condition;
+
+  /// Creates a replace-condition clause.
+  const SqlInsertReplaceCondition(this.condition, {this.on = false});
+
+  @override
+  String toString() =>
+      'SqlInsertReplaceCondition(${on ? 'ON' : 'WHERE'} $condition)';
+}
+
+/// `REPLACE USING (column, ...)`.
+final class SqlInsertReplaceUsing extends SqlInsertReplace {
+  /// The replacement column names, in source order.
+  final List<SqlName> columns;
+
+  /// Creates a replace-using clause.
+  const SqlInsertReplaceUsing(this.columns);
+
+  @override
+  String toString() => 'SqlInsertReplaceUsing($columns)';
+}
+
+/// `INSERT OVERWRITE [LOCAL] DIRECTORY ...`.
+final class SqlInsertDirectory extends SqlDml {
+  /// Whether `LOCAL` was written.
+  final bool local;
+
+  /// The decoded directory path, or null for the provider-only form.
+  final String? path;
+
+  /// The `ROW FORMAT` clause, or null.
+  final SqlRowFormat? rowFormat;
+
+  /// The `STORED AS|BY` clause, or null.
+  final SqlCreateFileFormat? fileFormat;
+
+  /// The `USING provider` clause name, or null.
+  final SqlName? tableProvider;
+
+  /// The `OPTIONS (...)` properties, in source order.
+  final List<SqlSerdeProperty> options;
+
+  /// The `WITH` CTE definitions, in source order. Empty when absent.
+  final List<SqlCte> ctes;
+
+  /// Whether the `WITH` prefix is `RECURSIVE`.
+  final bool ctesRecursive;
+
+  /// The source query.
+  final SqlQuery query;
+
+  /// Creates a directory insert.
+  const SqlInsertDirectory(
+    this.query, {
+    this.local = false,
+    this.path,
+    this.rowFormat,
+    this.fileFormat,
+    this.tableProvider,
+    this.options = const [],
+    this.ctes = const [],
+    this.ctesRecursive = false,
   });
 
   @override
   String toString() =>
-      'SqlInsert(${overwrite ? 'overwrite' : 'into'}, ${target.joined}, '
-      'partition: $partition, columns: $columns, '
-      'ifNotExists: $ifNotExists, byName: $byName, '
+      'SqlInsertDirectory(local: $local, path: $path, '
+      'rowFormat: $rowFormat, fileFormat: $fileFormat, '
+      'tableProvider: ${tableProvider?.joined}, options: $options, '
       'ctes: $ctes, ctesRecursive: $ctesRecursive, query: $query)';
+}
+
+/// `STORED AS fileFormat` or `STORED BY storageHandler`.
+sealed class SqlCreateFileFormat {
+  /// Creates a create-file-format clause.
+  const SqlCreateFileFormat();
+}
+
+/// `STORED AS <fileFormat>`.
+final class SqlStoredAsFormat extends SqlCreateFileFormat {
+  /// The stored file format.
+  final SqlFileFormat format;
+
+  /// Creates a stored-as clause.
+  const SqlStoredAsFormat(this.format);
+
+  @override
+  String toString() => 'SqlStoredAsFormat($format)';
+}
+
+/// `STORED BY storageHandler`.
+final class SqlStoredByHandler extends SqlCreateFileFormat {
+  /// The storage handler.
+  final SqlStorageHandler handler;
+
+  /// Creates a stored-by clause.
+  const SqlStoredByHandler(this.handler);
+
+  @override
+  String toString() => 'SqlStoredByHandler($handler)';
+}
+
+/// A `fileFormat` alternative.
+sealed class SqlFileFormat {
+  /// Creates a file format.
+  const SqlFileFormat();
+}
+
+/// `INPUTFORMAT '...' OUTPUTFORMAT '...'`.
+final class SqlInputOutputFormat extends SqlFileFormat {
+  /// The decoded input format class.
+  final String input;
+
+  /// The decoded output format class.
+  final String output;
+
+  /// Creates an input/output format.
+  const SqlInputOutputFormat(this.input, this.output);
+
+  @override
+  String toString() => 'SqlInputOutputFormat($input, $output)';
+}
+
+/// A generic file format name.
+final class SqlGenericFileFormat extends SqlFileFormat {
+  /// The format name.
+  final String name;
+
+  /// Creates a generic file format.
+  const SqlGenericFileFormat(this.name);
+
+  @override
+  String toString() => 'SqlGenericFileFormat($name)';
+}
+
+/// `'handler' [WITH SERDEPROPERTIES (...)]`.
+final class SqlStorageHandler {
+  /// The decoded handler class.
+  final String handler;
+
+  /// The serde properties, in source order.
+  final List<SqlSerdeProperty> properties;
+
+  /// Creates a storage handler.
+  const SqlStorageHandler(this.handler, {this.properties = const []});
+
+  @override
+  String toString() => 'SqlStorageHandler($handler, properties: $properties)';
 }
 
 /// One `INSERT INTO ... SELECT ...` branch of a [SqlMultiInsert].
@@ -3955,6 +4141,28 @@ final class SqlMergeUpdateSet extends SqlMergeAction {
 
   @override
   String toString() => 'SqlMergeUpdateSet($assignments, condition: $condition)';
+}
+
+/// `WHEN NOT MATCHED BY SOURCE ... THEN DELETE`.
+final class SqlMergeDeleteBySource extends SqlMergeAction {
+  /// Creates a by-source delete action.
+  const SqlMergeDeleteBySource({super.condition});
+
+  @override
+  String toString() => 'SqlMergeDeleteBySource(condition: $condition)';
+}
+
+/// `WHEN NOT MATCHED BY SOURCE ... THEN UPDATE SET col = expression, ...`.
+final class SqlMergeUpdateSetBySource extends SqlMergeAction {
+  /// The `SET` assignments, in source order.
+  final List<SqlAssignment> assignments;
+
+  /// Creates a by-source update-set action.
+  const SqlMergeUpdateSetBySource(this.assignments, {super.condition});
+
+  @override
+  String toString() =>
+      'SqlMergeUpdateSetBySource($assignments, condition: $condition)';
 }
 
 /// `WHEN NOT MATCHED ... THEN INSERT *`.
@@ -4604,6 +4812,15 @@ enum SqlShowKind {
 
   /// `SHOW TBLPROPERTIES`.
   tblProperties,
+
+  /// `SHOW DATABASES`.
+  databases,
+
+  /// `SHOW SCHEMAS`.
+  schemas,
+
+  /// `SHOW NAMESPACES`.
+  namespaces,
 }
 
 /// A `SHOW` statement.

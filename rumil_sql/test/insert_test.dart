@@ -141,8 +141,12 @@ void main() {
       expect(parsed.dml, isNull);
     });
 
-    test('the directory form stays rejected', () {
-      expectRejected("INSERT OVERWRITE DIRECTORY '/tmp/x' SELECT 1");
+    test('the directory form lowers to SqlInsertDirectory', () {
+      final parsed = parseOk("INSERT OVERWRITE DIRECTORY '/tmp/x' SELECT 1");
+      final insert = parsed.dml as SqlInsertDirectory;
+      expect(insert.local, isFalse);
+      expect(insert.path, '/tmp/x');
+      expect(insert.tableProvider, isNull);
     });
 
     test('the earlier DDL and query forms still lower', () {

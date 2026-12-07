@@ -1019,11 +1019,46 @@ final class SqlGrammar {
     ),
   );
 
-  /// `SELECT [ALL | DISTINCT] item, ...`
+  /// `SELECT [hint] ... [ALL | DISTINCT] item, ...`
   late final SqlGreenParser selectClause = sqlNode(SqlSyn.selectClause, [
     singlePart(_keyword('select')),
+    manyParts(singlePart(hint)),
     optionalPart(_keyword('distinct') | _selectAllQuantifier),
     selectItems,
+  ]);
+
+  /// `/*+ hintStatement (COMMA? hintStatement)* */`.
+  ///
+  /// The hint is parsed and kept in the green tree; lowering ignores it, so
+  /// `SELECT /*+ ... */ 1` has the same AST as `SELECT 1`.
+  late final SqlGreenParser hint = sqlNode(SqlSyn.hint, [
+    singlePart(hentStartToken()),
+    singlePart(hintStatement),
+    manyParts(
+      greenSeq([optionalPart(symbolToken(',')), singlePart(hintStatement)]),
+    ),
+    singlePart(hentEndToken()),
+  ]);
+
+  /// `simpleIdentifier` or `simpleIdentifier (expression, ...)`.
+  ///
+  /// The pinned parameters are `primaryExpression`; this uses the shared
+  /// expression rule so the hint body does not need a second entry point.
+  late final SqlGreenParser hintStatement = sqlNode(SqlSyn.hintStatement, [
+    singlePart(expressions.simpleIdentifierParser),
+    optionalListPart(
+      greenSeq([
+        singlePart(symbolToken('(')),
+        singlePart(defer<ParseError, SqlGreen>(() => expressions.expression)),
+        manyParts(
+          pairParts(
+            symbolToken(','),
+            defer<ParseError, SqlGreen>(() => expressions.expression),
+          ),
+        ),
+        singlePart(expectToken(SqlTok.rparen, symbolToken(')'))),
+      ]),
+    ),
   ]);
 
   /// The select list, with per-item recovery at clause boundaries.

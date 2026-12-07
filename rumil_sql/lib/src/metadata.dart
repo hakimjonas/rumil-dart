@@ -193,9 +193,21 @@ final class SqlMetadataGrammar {
       _showColumns |
       _showViews |
       _showCurrentNamespace |
+      _showNamespaces |
       _showPartitions;
 
   late final SqlGreenParser _showCommand = _keyword('show');
+
+  /// `SHOW (NAMESPACES|DATABASES|SCHEMAS) [(FROM|IN) name] [LIKE? '...']`.
+  late final SqlGreenParser _showNamespaces = sqlNode(SqlSyn.showNamespaces, [
+    singlePart(_showCommand),
+    singlePart(_namespacesWord),
+    optionalPart(_showNamespace),
+    optionalPart(_showPattern),
+  ]);
+
+  late final SqlGreenParser _namespacesWord =
+      _keyword('namespaces') | _keyword('databases') | _keyword('schemas');
 
   /// `SHOW CURRENT (SCHEMA|DATABASE|NAMESPACE)`.
   late final SqlGreenParser _showCurrentNamespace =

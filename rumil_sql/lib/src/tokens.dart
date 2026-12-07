@@ -22,9 +22,15 @@ enum SqlTok {
   /// A `-- ...` comment, including the terminating newline when present.
   lineComment,
 
-  /// A `/* ... */` comment. Hint comments (`/*+ ... */`) also carry this
-  /// kind in the spike; see [SqlTok.lineComment] handling in `lexer.dart`.
+  /// A `/* ... */` comment. A `/*+ ... */` hint is not a comment; it carries
+  /// [hentStart] and [hentEnd].
   blockComment,
+
+  /// `/*+`, the opening token of a hint.
+  hentStart,
+
+  /// `*/`, the closing token of a hint.
+  hentEnd,
 
   /// A bare word consumed in keyword position.
   keyword,
@@ -184,6 +190,33 @@ enum SqlSyn {
   /// A DML statement.
   dml,
 
+  /// `INSERT INTO ... REPLACE WHERE|ON ...` or `REPLACE USING (...)`.
+  insertReplace,
+
+  /// `REPLACE WHERE|ON condition` in an [insertReplace].
+  insertReplaceCondition,
+
+  /// `REPLACE USING (col, ...)` in an [insertReplace].
+  insertReplaceUsing,
+
+  /// `INSERT OVERWRITE [LOCAL] DIRECTORY ...`.
+  insertDirectory,
+
+  /// `WITH SCHEMA EVOLUTION` on an INSERT or MERGE.
+  schemaEvolution,
+
+  /// `STORED AS fileFormat` or `STORED BY storageHandler`.
+  createFileFormat,
+
+  /// `INPUTFORMAT '...' OUTPUTFORMAT '...'` or a generic format name.
+  fileFormat,
+
+  /// `'handler' [WITH SERDEPROPERTIES (...)]`.
+  storageHandler,
+
+  /// `OPTIONS (property, ...)` on an INSERT DIRECTORY.
+  optionsValues,
+
   /// A multi-insert: `[WITH ctes] FROM relation (INSERT INTO ...)+`.
   multiInsert,
 
@@ -234,6 +267,9 @@ enum SqlSyn {
 
   /// `SHOW CURRENT (SCHEMA|DATABASE|NAMESPACE)`.
   showCurrentNamespace,
+
+  /// `SHOW (NAMESPACES|DATABASES|SCHEMAS) ...`.
+  showNamespaces,
 
   /// `SHOW TBLPROPERTIES ...`.
   showTblProperties,
@@ -402,6 +438,9 @@ enum SqlSyn {
 
   /// One `WHEN NOT MATCHED [AND expression] THEN action` clause.
   mergeNotMatchedClause,
+
+  /// One `WHEN NOT MATCHED BY SOURCE [AND expression] THEN action` clause.
+  mergeNotMatchedBySourceClause,
 
   /// The action after `THEN` in a merge clause.
   mergeAction,
@@ -688,6 +727,12 @@ enum SqlSyn {
 
   /// `SELECT [DISTINCT] item, item, ...`
   selectClause,
+
+  /// `/*+ hintStatement (COMMA? hintStatement)* */`.
+  hint,
+
+  /// One `name` or `name(primaryExpression, ...)` inside a [hint].
+  hintStatement,
 
   /// One select item: `*`, `qualifier.*`, or an expression with an optional
   /// alias.

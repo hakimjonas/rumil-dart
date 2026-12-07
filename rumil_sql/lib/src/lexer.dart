@@ -143,21 +143,29 @@ final Parser<ParseError, String> _lineCommentRun =
         .thenSkip(char('\n').optional)
         .capture;
 
-/// `/* ... */`, non-greedy.
-///
-/// TODO(sql-spike): `/*+ ... */` is a hint in Spark (`HENT_START`), not a
-/// comment. The spike consumes hints as ordinary block comments; hints need
-/// their own token kind and a grammar position before they can be
-/// preserved as structure.
-final Parser<ParseError, String> _blockCommentRun = string('/*').flatMap(
+/// `/* ... */`, non-greedy. Matches the hint opener too; used for nesting
+/// inside a block comment.
+final Parser<ParseError, String> _anyBlockCommentRun = string('/*').flatMap(
   (open) => _blockCommentBody.flatMap(
     (body) => string('*/').map((close) => '$open$body$close'),
   ),
 );
 
+/// `/* ... */` as leading trivia.
+///
+/// A `/*+` opener is a hint ([SqlTok.hentStart]), not a comment, so it is
+/// excluded here and left for the grammar's `hint` rule.
+final Parser<ParseError, String> _blockCommentRun = string('/*')
+    .thenSkip(char('+').notFollowedBy)
+    .flatMap(
+      (open) => _blockCommentBody.flatMap(
+        (body) => string('*/').map((close) => '$open$body$close'),
+      ),
+    );
+
 final Parser<ParseError, String> _blockCommentBody = defer(() {
   final element =
-      _blockCommentRun |
+      _anyBlockCommentRun |
       string('*/').notFollowedBy.skipThen(satisfy((_) => true, 'comment char'));
   return element.many.map((parts) => parts.join());
 });
@@ -172,6 +180,18 @@ final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _triviaToken =
 /// Zero or more trivia tokens.
 final Parser<ParseError, List<GreenToken<SqlTok, SqlSyn>>> triviaRun =
     _triviaToken.many;
+
+/// `/*+`, the opening token of a hint.
+Parser<ParseError, SqlGreen> hentStartToken() => lexeme(
+  string(
+    '/*+',
+  ).map((text) => GreenToken<SqlTok, SqlSyn>(SqlTok.hentStart, text)),
+);
+
+/// `*/`, the closing token of a hint.
+Parser<ParseError, SqlGreen> hentEndToken() => lexeme(
+  string('*/').map((text) => GreenToken<SqlTok, SqlSyn>(SqlTok.hentEnd, text)),
+);
 
 /// Wrap a significant token with the trivia that precedes it.
 Parser<ParseError, SqlGreen> lexeme(
@@ -416,6 +436,12 @@ final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _symbolLeaf = stringIn(
   sqlSymbols.keys.toList(),
 ).map((text) => GreenToken(sqlSymbols[text]!, text));
 
+final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _hintLeafToken = stringIn(
+  const ['/*+', '*/'],
+).map(
+  (text) => GreenToken(text == '/*+' ? SqlTok.hentStart : SqlTok.hentEnd, text),
+);
+
 /// The leaf tokens an expression atom can start with.
 ///
 /// Strings come first so that `R'...'` is one raw string rather than the
@@ -428,6 +454,7 @@ final Parser<ParseError, GreenToken<SqlTok, SqlSyn>> _atomLeafToken =
     _numberToken |
     _bareIdentifier |
     _quotedIdentifier |
+    _hintLeafToken |
     _symbolLeaf;
 
 /// A numeric literal: integer, decimal, or exponent form, with an optional

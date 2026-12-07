@@ -776,19 +776,19 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 200,
+        "tested": 209,
         "implemented": 2,
-        "partial": 7,
-        "missing": 75,
+        "partial": 6,
+        "missing": 67,
         "out-of-scope": 1
       },
       "byClass": {
         "select": {
           "rules": 146,
-          "tested": 143,
+          "tested": 145,
           "implemented": 1,
           "partial": 0,
-          "missing": 2
+          "missing": 0
         },
         "with": {
           "rules": 20,
@@ -799,38 +799,38 @@
         },
         "ddl": {
           "rules": 200,
-          "tested": 169,
+          "tested": 174,
           "implemented": 1,
           "partial": 2,
-          "missing": 28
+          "missing": 23
         },
         "dml": {
           "rules": 164,
-          "tested": 155,
+          "tested": 163,
           "implemented": 1,
-          "partial": 1,
-          "missing": 7
+          "partial": 0,
+          "missing": 0
         },
         "set": {
           "rules": 146,
-          "tested": 143,
+          "tested": 145,
           "implemented": 1,
           "partial": 0,
-          "missing": 2
+          "missing": 0
         },
         "describe": {
           "rules": 150,
-          "tested": 146,
+          "tested": 149,
           "implemented": 1,
           "partial": 0,
-          "missing": 3
+          "missing": 0
         },
         "other": {
           "rules": 250,
-          "tested": 192,
+          "tested": 201,
           "implemented": 2,
-          "partial": 7,
-          "missing": 49
+          "partial": 6,
+          "missing": 41
         }
       }
     },
@@ -839,8 +839,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 392,
-        "implemented": 88,
+        "tested": 402,
+        "implemented": 78,
         "partial": 2,
         "missing": 0,
         "out-of-scope": 0

@@ -21,7 +21,13 @@ final class SqlDmlGrammar {
 
   /// One DML statement.
   late final SqlGreenParser statement =
-      _multiInsert | _insert | _delete | _update | _merge;
+      _multiInsert |
+      _insertReplace |
+      _insertDirectory |
+      _insert |
+      _delete |
+      _update |
+      _merge;
 
   /// `[WITH ctes] FROM relation (INSERT INTO ... SELECT ...)+`.
   ///
@@ -52,18 +58,141 @@ final class SqlDmlGrammar {
     singlePart(grammar.fromStatementBody),
   ]);
 
-  /// `[WITH ctes] INSERT INTO|OVERWRITE [TABLE] name [PARTITION (...)]`
-  /// `[IF NOT EXISTS] [(BY NAME) | (column, ...)] (VALUES ... | query)`.
+  /// `[WITH ctes] INSERT INTO|OVERWRITE [TABLE] name [WITH (...)]`
+  /// `[PARTITION (...)] [IF NOT EXISTS] [(BY NAME) | (column, ...)]`
+  /// `(VALUES ... | query)`, with an optional `WITH SCHEMA EVOLUTION` head.
   late final SqlGreenParser _insert = sqlNode(SqlSyn.dml, [
     optionalPart(grammar.ctes),
     singlePart(_keyword('insert')),
+    optionalPart(_schemaEvolution),
     singlePart(_keyword('overwrite') | _keyword('into')),
     optionalPart(_keyword('table')),
     singlePart(grammar.ddl.objectName),
+    optionalPart(grammar.relationClauses.optionsClause),
     optionalPart(grammar.ddl.partitionSpec),
     optionalListPart(_ifNotExists),
     optionalPart(byName | grammar.columnList),
     singlePart(grammar.query),
+  ]);
+
+  /// `WITH SCHEMA EVOLUTION`.
+  late final SqlGreenParser _schemaEvolution = sqlNode(SqlSyn.schemaEvolution, [
+    singlePart(_keyword('with')),
+    singlePart(_keyword('schema')),
+    singlePart(_keyword('evolution')),
+  ]);
+
+  /// `INSERT INTO name [alias] [WITH (...)] [BY NAME] REPLACE ... query`.
+  late final SqlGreenParser _insertReplace = sqlNode(SqlSyn.dml, [
+    optionalPart(grammar.ctes),
+    singlePart(_keyword('insert')),
+    optionalPart(_schemaEvolution),
+    singlePart(_keyword('into')),
+    optionalPart(_keyword('table')),
+    singlePart(grammar.ddl.objectName),
+    optionalPart(grammar.tableAliasStoppingAt(const {'replace', 'by', 'with'})),
+    optionalPart(grammar.relationClauses.optionsClause),
+    optionalPart(byName),
+    singlePart(_keyword('replace')),
+    singlePart(sqlNode(SqlSyn.insertReplace, [singlePart(_insertReplaceTail)])),
+    singlePart(grammar.query),
+  ]);
+
+  /// `WHERE|ON condition` or `USING (column, ...)` after `REPLACE`.
+  late final SqlGreenParser _insertReplaceTail =
+      sqlNode(SqlSyn.insertReplaceCondition, [
+        singlePart(_keyword('where') | _keyword('on')),
+        singlePart(expressions.expression),
+      ]) |
+      sqlNode(SqlSyn.insertReplaceUsing, [
+        singlePart(_keyword('using')),
+        singlePart(grammar.columnList),
+      ]);
+
+  /// `INSERT OVERWRITE [LOCAL] DIRECTORY ...`, the Hive-directory and
+  /// table-provider alternatives.
+  late final SqlGreenParser _insertDirectory =
+      _insertDirectoryHive | _insertDirectoryProvider;
+
+  /// `INSERT OVERWRITE [LOCAL] DIRECTORY 'path' [ROW FORMAT ...]`
+  /// `[STORED AS|BY ...] query`.
+  late final SqlGreenParser _insertDirectoryHive =
+      sqlNode(SqlSyn.insertDirectory, [
+        optionalPart(grammar.ctes),
+        singlePart(_keyword('insert')),
+        singlePart(_keyword('overwrite')),
+        optionalPart(_keyword('local')),
+        singlePart(_keyword('directory')),
+        singlePart(stringToken()),
+        optionalPart(grammar.rowFormat),
+        optionalPart(_createFileFormat),
+        singlePart(grammar.query),
+      ]);
+
+  /// `INSERT OVERWRITE [LOCAL] DIRECTORY ['path'] USING provider`
+  /// `[OPTIONS (...)] query`.
+  late final SqlGreenParser _insertDirectoryProvider = sqlNode(
+    SqlSyn.insertDirectory,
+    [
+      optionalPart(grammar.ctes),
+      singlePart(_keyword('insert')),
+      singlePart(_keyword('overwrite')),
+      optionalPart(_keyword('local')),
+      singlePart(_keyword('directory')),
+      optionalListPart(greenSeq([singlePart(stringToken())])),
+      singlePart(_tableProvider),
+      optionalPart(_optionsValues),
+      singlePart(grammar.query),
+    ],
+  );
+
+  /// `USING provider`.
+  late final SqlGreenParser _tableProvider = sqlNode(SqlSyn.tableProvider, [
+    singlePart(_keyword('using')),
+    singlePart(grammar.ddl.objectName),
+  ]);
+
+  /// `OPTIONS (property, ...)`.
+  late final SqlGreenParser _optionsValues = sqlNode(SqlSyn.optionsValues, [
+    singlePart(_keyword('options')),
+    singlePart(grammar.propertyListParser),
+  ]);
+
+  /// `STORED AS fileFormat` or `STORED BY storageHandler`.
+  late final SqlGreenParser _createFileFormat =
+      sqlNode(SqlSyn.createFileFormat, [
+        singlePart(_keyword('stored')),
+        singlePart(_keyword('as')),
+        singlePart(_fileFormat),
+      ]) |
+      sqlNode(SqlSyn.createFileFormat, [
+        singlePart(_keyword('stored')),
+        singlePart(_keyword('by')),
+        singlePart(_storageHandler),
+      ]);
+
+  /// `INPUTFORMAT '...' OUTPUTFORMAT '...'` or a generic format name.
+  late final SqlGreenParser _fileFormat =
+      sqlNode(SqlSyn.fileFormat, [
+        singlePart(_keyword('inputformat')),
+        singlePart(stringToken()),
+        singlePart(_keyword('outputformat')),
+        singlePart(stringToken()),
+      ]) |
+      sqlNode(SqlSyn.fileFormat, [
+        singlePart(expressions.simpleIdentifierParser),
+      ]);
+
+  /// `'handler' [WITH SERDEPROPERTIES (...)]`.
+  late final SqlGreenParser _storageHandler = sqlNode(SqlSyn.storageHandler, [
+    singlePart(stringToken()),
+    optionalListPart(
+      greenSeq([
+        singlePart(_keyword('with')),
+        singlePart(_keyword('serdeproperties')),
+        singlePart(grammar.propertyListParser),
+      ]),
+    ),
   ]);
 
   /// `DELETE FROM name [WHERE expression]`.
@@ -118,6 +247,7 @@ final class SqlDmlGrammar {
     singlePart(_mergeOn),
     manyParts(singlePart(_mergeMatchedClause)),
     manyParts(singlePart(_mergeNotMatchedClause)),
+    manyParts(singlePart(_mergeNotMatchedBySourceClause)),
   ]);
 
   /// A source name or a parenthesized query.
@@ -153,6 +283,28 @@ final class SqlDmlGrammar {
         optionalListPart(_mergeCondition),
         singlePart(_keyword('then')),
         singlePart(_mergeNotMatchedAction),
+      ]);
+
+  /// `WHEN NOT MATCHED BY SOURCE [AND expression] THEN action`.
+  late final SqlGreenParser _mergeNotMatchedBySourceClause =
+      sqlNode(SqlSyn.mergeNotMatchedBySourceClause, [
+        singlePart(_keyword('when')),
+        singlePart(_keyword('not')),
+        singlePart(_keyword('matched')),
+        singlePart(_keyword('by')),
+        singlePart(_keyword('source')),
+        optionalListPart(_mergeCondition),
+        singlePart(_keyword('then')),
+        singlePart(_mergeBySourceAction),
+      ]);
+
+  /// `DELETE` or `UPDATE SET col = expression, ...` for a by-source clause.
+  late final SqlGreenParser _mergeBySourceAction =
+      sqlNode(SqlSyn.mergeAction, [singlePart(_keyword('delete'))]) |
+      sqlNode(SqlSyn.mergeAction, [
+        singlePart(_keyword('update')),
+        singlePart(_keyword('set')),
+        singlePart(_assignmentList),
       ]);
 
   late final SqlGreenListParser _mergeCondition = greenSeq([

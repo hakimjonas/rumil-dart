@@ -145,10 +145,17 @@ void main() {
       expect(tokens.single.text, '/* a\nb */');
     });
 
-    test('a hint comment is consumed as trivia for now', () {
-      // TODO(sql-spike): hints need their own kind before they can be kept
-      // as structure. The spike keeps them lossless as comments.
-      expect(kindsOf('/*+ BROADCAST(t) */'), [SqlTok.blockComment]);
+    test('a hint is HENT_START, its statements, and HENT_END', () {
+      expect(kindsOf('/*+ BROADCAST(t) */'), [
+        SqlTok.hentStart,
+        SqlTok.ws,
+        SqlTok.identifier,
+        SqlTok.lparen,
+        SqlTok.identifier,
+        SqlTok.rparen,
+        SqlTok.ws,
+        SqlTok.hentEnd,
+      ]);
     });
 
     test('nested block comments are one token', () {

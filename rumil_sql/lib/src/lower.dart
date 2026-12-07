@@ -148,6 +148,8 @@ SqlDml? _lowerDmlStatement(SqlGreen node, SqlDialect dialect) {
   switch (syntaxKindOf(node)) {
     case SqlSyn.dml:
       return _lowerInsert(node, dialect);
+    case SqlSyn.insertDirectory:
+      return _lowerInsertDirectory(node, dialect);
     case SqlSyn.deleteFromTable:
       return _lowerDelete(node, dialect);
     case SqlSyn.updateTable:
@@ -223,6 +225,8 @@ SqlMetadata? _lowerMetadataWrapper(SqlGreen metadata, SqlDialect dialect) {
         return _lowerShow(child, dialect);
       case SqlSyn.showCurrentNamespace:
         return _lowerShowCurrentNamespace(child);
+      case SqlSyn.showNamespaces:
+        return _lowerShow(child, dialect);
       case SqlSyn.showPartitions:
         return _lowerShowPartitions(child, dialect);
       default:
@@ -240,6 +244,8 @@ SqlParsedStatement? _lowerStatementNode(SqlGreen node, SqlDialect dialect) {
       return _lowerDdlNode(node, dialect);
     case SqlSyn.dml:
       return _lowerInsert(node, dialect);
+    case SqlSyn.insertDirectory:
+      return _lowerInsertDirectory(node, dialect);
     case SqlSyn.multiInsert:
       final body = _lowerMultiInsert(node, dialect);
       return body == null ? null : SqlQuery(body: body, dialect: dialect);
@@ -767,6 +773,7 @@ SqlShow? _lowerShow(SqlGreen node, SqlDialect dialect) {
     SqlSyn.showViews => SqlShowKind.views,
     SqlSyn.showTableExtended => SqlShowKind.tableExtended,
     SqlSyn.showTblProperties => SqlShowKind.tblProperties,
+    SqlSyn.showNamespaces => _lowerShowNamespacesKind(children),
     _ => null,
   };
   if (kind == null) return null;
@@ -801,6 +808,25 @@ SqlShow? _lowerShow(SqlGreen node, SqlDialect dialect) {
     key: key,
     asSerde: hasKeyword(children, 'serde'),
   );
+}
+
+/// The written `NAMESPACES`, `DATABASES`, or `SCHEMAS` after `SHOW`.
+SqlShowKind _lowerShowNamespacesKind(List<SqlGreen> children) {
+  var seenShow = false;
+  for (final child in children) {
+    final token = significantToken(child);
+    if (token == null || token.kind != SqlTok.keyword) continue;
+    if (!seenShow) {
+      seenShow = true;
+      continue;
+    }
+    return switch (token.text.toLowerCase()) {
+      'databases' => SqlShowKind.databases,
+      'schemas' => SqlShowKind.schemas,
+      _ => SqlShowKind.namespaces,
+    };
+  }
+  return SqlShowKind.namespaces;
 }
 
 String? _lowerShowKey(SqlGreen node) {
@@ -881,6 +907,19 @@ SqlInsert? _lowerInsert(SqlGreen node, SqlDialect dialect) {
   final queryNode = firstOfKind(children, SqlSyn.query);
   final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
   if (query == null) return null;
+  final replaceNode = firstOfKind(children, SqlSyn.insertReplace);
+  final replace =
+      replaceNode == null ? null : _lowerInsertReplace(replaceNode, dialect);
+  if (replaceNode != null && replace == null) return null;
+  final aliasNode = firstOfKind(children, SqlSyn.tableAlias);
+  final targetAlias =
+      aliasNode == null ? null : _lowerTableAliasNode(aliasNode);
+  if (aliasNode != null && targetAlias == null) return null;
+  final optionsNode = firstOfKind(children, SqlSyn.relationOptions);
+  final optionsList =
+      optionsNode == null
+          ? null
+          : firstOfKind(childrenOf(optionsNode), SqlSyn.propertyList);
   return SqlInsert(
     target,
     query,
@@ -891,7 +930,124 @@ SqlInsert? _lowerInsert(SqlGreen node, SqlDialect dialect) {
     byName: firstOfKind(children, SqlSyn.byName) != null,
     ctes: ctes?.ctes ?? const [],
     ctesRecursive: ctes?.recursive ?? false,
+    withSchemaEvolution: firstOfKind(children, SqlSyn.schemaEvolution) != null,
+    options: optionsList == null ? const [] : _lowerProperties(optionsList),
+    targetAlias: targetAlias,
+    replace: replace,
   );
+}
+
+SqlInsertReplace? _lowerInsertReplace(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final conditionNode = firstOfKind(children, SqlSyn.insertReplaceCondition);
+  if (conditionNode != null) {
+    final conditionChildren = childrenOf(conditionNode);
+    final condition = _lowerFirstExpression(conditionChildren, dialect);
+    if (condition == null) return null;
+    return SqlInsertReplaceCondition(
+      condition,
+      on: conditionChildren.any((child) => isKeyword(child, 'on')),
+    );
+  }
+  final usingNode = firstOfKind(children, SqlSyn.insertReplaceUsing);
+  if (usingNode == null) return null;
+  final columnsNode = firstOfKind(childrenOf(usingNode), SqlSyn.columnList);
+  if (columnsNode == null) return null;
+  final columns = <SqlName>[];
+  for (final child in childrenOf(columnsNode)) {
+    if (syntaxKindOf(child) != SqlSyn.identifierName) continue;
+    final name = _lowerIdentifierName(child);
+    if (name == null) return null;
+    columns.add(SqlName([name]));
+  }
+  return columns.isEmpty ? null : SqlInsertReplaceUsing(columns);
+}
+
+SqlInsertDirectory? _lowerInsertDirectory(SqlGreen node, SqlDialect dialect) {
+  final children = childrenOf(node);
+  final queryNode = firstOfKind(children, SqlSyn.query);
+  final query = queryNode == null ? null : lowerQuery(queryNode, dialect);
+  if (query == null) return null;
+  final ctesNode = firstOfKind(children, SqlSyn.ctes);
+  final ctes = ctesNode == null ? null : _lowerCtes(ctesNode, dialect);
+  if (ctesNode != null && ctes == null) return null;
+  final pathText = firstTextOfKind(children, SqlTok.string);
+  final formatNode = firstOfKind(children, SqlSyn.createFileFormat);
+  final fileFormat =
+      formatNode == null ? null : _lowerCreateFileFormat(formatNode);
+  if (formatNode != null && fileFormat == null) return null;
+  final providerNode = firstOfKind(children, SqlSyn.tableProvider);
+  final providerNameNode =
+      providerNode == null
+          ? null
+          : firstOfKind(childrenOf(providerNode), SqlSyn.qualifiedName);
+  final tableProvider =
+      providerNameNode == null ? null : _lowerName(providerNameNode);
+  if (providerNode != null && tableProvider == null) return null;
+  final optionsNode = firstOfKind(children, SqlSyn.optionsValues);
+  final optionsList =
+      optionsNode == null
+          ? null
+          : firstOfKind(childrenOf(optionsNode), SqlSyn.propertyList);
+  SqlRowFormat? rowFormat;
+  for (final child in children) {
+    final format = _rowFormatOrNull(child);
+    if (format != null) {
+      rowFormat = format;
+      break;
+    }
+  }
+  return SqlInsertDirectory(
+    query,
+    local: hasKeyword(children, 'local'),
+    path: pathText == null ? null : decodeStringLiteral(pathText),
+    rowFormat: rowFormat,
+    fileFormat: fileFormat,
+    tableProvider: tableProvider,
+    options: optionsList == null ? const [] : _lowerProperties(optionsList),
+    ctes: ctes?.ctes ?? const [],
+    ctesRecursive: ctes?.recursive ?? false,
+  );
+}
+
+SqlCreateFileFormat? _lowerCreateFileFormat(SqlGreen node) {
+  final children = childrenOf(node);
+  if (hasKeyword(children, 'by')) {
+    final handlerNode = firstOfKind(children, SqlSyn.storageHandler);
+    if (handlerNode == null) return null;
+    final handlerChildren = childrenOf(handlerNode);
+    final raw = firstTextOfKind(handlerChildren, SqlTok.string);
+    if (raw == null) return null;
+    final propsNode = firstOfKind(handlerChildren, SqlSyn.propertyList);
+    return SqlStoredByHandler(
+      SqlStorageHandler(
+        decodeStringLiteral(raw),
+        properties: propsNode == null ? const [] : _lowerProperties(propsNode),
+      ),
+    );
+  }
+  final formatNode = firstOfKind(children, SqlSyn.fileFormat);
+  final format = formatNode == null ? null : _lowerFileFormat(formatNode);
+  return format == null ? null : SqlStoredAsFormat(format);
+}
+
+SqlFileFormat? _lowerFileFormat(SqlGreen node) {
+  final children = childrenOf(node);
+  if (hasKeyword(children, 'inputformat')) {
+    final raw = <String>[];
+    for (final child in children) {
+      final token = significantToken(child);
+      if (token != null && token.kind == SqlTok.string) raw.add(token.text);
+    }
+    if (raw.length < 2) return null;
+    return SqlInputOutputFormat(
+      decodeStringLiteral(raw[0]),
+      decodeStringLiteral(raw[1]),
+    );
+  }
+  final nameNode = firstOfKind(children, SqlSyn.identifierName);
+  final name = nameNode == null ? null : _lowerIdentifierName(nameNode);
+  return name == null ? null : SqlGenericFileFormat(name);
 }
 
 SqlMultiInsert? _lowerMultiInsert(SqlGreen node, SqlDialect dialect) {
@@ -1032,7 +1188,8 @@ SqlMerge? _lowerMerge(SqlGreen node, SqlDialect dialect) {
       continue;
     }
     if (kind == SqlSyn.mergeMatchedClause ||
-        kind == SqlSyn.mergeNotMatchedClause) {
+        kind == SqlSyn.mergeNotMatchedClause ||
+        kind == SqlSyn.mergeNotMatchedBySourceClause) {
       final action = _lowerMergeAction(child, dialect);
       if (action == null) return null;
       actions.add(action);
@@ -1064,12 +1221,15 @@ SqlMergeAction? _lowerMergeAction(SqlGreen clause, SqlDialect dialect) {
   final condition = _lowerFirstExpression(children, dialect);
   final actionNode = firstOfKind(children, SqlSyn.mergeAction);
   if (actionNode == null) return null;
+  final bySource = syntaxKindOf(clause) == SqlSyn.mergeNotMatchedBySourceClause;
   final actionChildren = childrenOf(actionNode);
   final assignmentsNode = firstOfKind(actionChildren, SqlSyn.assignmentList);
   if (assignmentsNode != null) {
     final assignments = _lowerAssignments(assignmentsNode, dialect);
     if (assignments == null) return null;
-    return SqlMergeUpdateSet(assignments, condition: condition);
+    return bySource
+        ? SqlMergeUpdateSetBySource(assignments, condition: condition)
+        : SqlMergeUpdateSet(assignments, condition: condition);
   }
   if (hasKeyword(actionChildren, 'insert')) {
     final columnsNode = firstOfKind(actionChildren, SqlSyn.mergeInsertColumns);
@@ -1101,7 +1261,9 @@ SqlMergeAction? _lowerMergeAction(SqlGreen clause, SqlDialect dialect) {
     return SqlMergeInsertValues(columns, values, condition: condition);
   }
   if (hasKeyword(actionChildren, 'delete')) {
-    return SqlMergeDelete(condition: condition);
+    return bySource
+        ? SqlMergeDeleteBySource(condition: condition)
+        : SqlMergeDelete(condition: condition);
   }
   if (hasKeyword(actionChildren, 'update')) {
     return SqlMergeUpdateStar(condition: condition);

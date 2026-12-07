@@ -2160,8 +2160,12 @@ can contain a `VALUES` subquery. The remaining 3 DML statements are the
 `DELETE`, `UPDATE`, and `MERGE` forms of the section after next. The
 multi-insert form is the next section. No oracle statement uses
 `INSERT OVERWRITE`, a column list, `IF NOT EXISTS`, `BY NAME`, or `REPLACE`;
-those forms have unit coverage. `INSERT OVERWRITE DIRECTORY` is outside the
-subset.
+those forms have unit coverage. Increment 80 completed the pinned
+`insertInto` six alternatives: the table heads accept `WITH SCHEMA EVOLUTION`,
+`WITH (...)`, a target alias, and `BY NAME`; `REPLACE WHERE|ON` and `REPLACE
+USING` are `SqlInsertReplaceCondition` and `SqlInsertReplaceUsing`; and
+`INSERT OVERWRITE [LOCAL] DIRECTORY` is `SqlInsertDirectory` with an optional
+`ROW FORMAT`, `STORED AS|BY`, or `USING provider OPTIONS (...)`.
 
 ## Multi-insert
 
@@ -2238,10 +2242,13 @@ in the labelled corpus. DML true accepts move 866 -> 869 and false rejects
 3 -> 0, so DML parity is 100.00%. Overall true accepts move 16,151 -> 16,154
 and false rejects 121 -> 118; overall parity moves 99.27% -> 99.29%.
 
-Out of this increment: `MERGE WITH SCHEMA EVOLUTION` and
-`WHEN NOT MATCHED BY SOURCE`, both pinned and both rejected here, and the
-`WITH` prefix on a non-insert DML statement, which the pinned `ctes?` allows.
-The corpus has no labelled statement for any of them.
+Increment 80 added `WHEN NOT MATCHED BY SOURCE [AND condition] THEN DELETE |
+UPDATE SET ...`, lowered to `SqlMergeDeleteBySource` and
+`SqlMergeUpdateSetBySource`; the matched and not-matched clauses keep their
+order and ASTs. Out of this increment: `MERGE WITH SCHEMA EVOLUTION` and the
+`WITH` prefix on a non-insert DML statement, which the pinned `ctes?` allows,
+and `WHEN NOT MATCHED BY TARGET`. The corpus has no labelled statement for
+any of them.
 
 ## Metadata statements
 
@@ -2260,6 +2267,7 @@ SHOW COLUMNS (FROM | IN) name [IN | FROM name]
 SHOW VIEWS [IN | FROM name] [LIKE? 'pattern']
 SHOW CREATE TABLE name [AS SERDE]
 SHOW CURRENT (SCHEMA | DATABASE | NAMESPACE)
+SHOW (NAMESPACES | DATABASES | SCHEMAS) [(FROM | IN) name] [LIKE? 'pattern']
 SHOW PARTITIONS name [PARTITION (...)]
 ```
 
@@ -2285,8 +2293,11 @@ with `SqlDescribeNamespace` (`describeNamespace`), `SqlShowCurrentNamespace`
 (`showCurrentNamespace`), and `SqlShowPartitions` (`showPartitions`). The
 namespace word is carried uppercased as written (`SCHEMA`, `DATABASE`, or
 `NAMESPACE`); the `describeNamespace` form puts `EXTENDED` after the namespace
-word, matching the pinned rule. The DESCRIBE class is complete at 166 true
-accepts and 7 true rejects, a parity of 100.00%.
+word, matching the pinned rule. Increment 80 added the pinned `namespaces`
+rule through `SHOW DATABASES`, `SHOW SCHEMAS`, and `SHOW NAMESPACES`, with the
+optional `FROM|IN` namespace and `LIKE?` pattern, as
+`SqlShowKind.databases|schemas|namespaces`. The DESCRIBE class is complete at
+166 true accepts and 7 true rejects, a parity of 100.00%.
 
 The increment-57 forms moved describe true accepts 0 -> 161 and false rejects
 166 -> 5, and other true accepts 24 -> 178 and false rejects 461 -> 307.
@@ -2866,9 +2877,13 @@ that are not hints: `primaryExpression` (30), `queryTerm` (6),
 `errorCapturingUnitToUnitInterval` (1), `withLocalTimeZone` (1),
 `withoutTimeZone` (1), `functionTableNamedArgumentExpression` (1),
 `functionTableReferenceArgument` (2), `collateClause` (1), and
-`multipartIdentifierList` (1) move from missing to tested. The parser status is
-200 tested / 2 implemented / 7 partial / 75 missing / 1 out-of-scope. The
-`hint` and `hintStatement` rules stay out.
+`multipartIdentifierList` (1) move from missing to tested. Increment 80 credited the two hint rules and
+the dml/describe remainder: `hint` (1), `hintStatement` (2), `insertInto` (6),
+`createFileFormat` (2), `fileFormat` (2), `storageHandler` (1),
+`notMatchedBySourceClause` (1), `notMatchedBySourceAction` (2), and
+`namespaces` (3). The parser status is 209 tested / 2 implemented / 6 partial /
+67 missing / 1 out-of-scope. Select, set, dml, describe, and with are 100%;
+ddl is 87.50% and other 81.20%, so the gate is 2 FAIL / 33 PASS.
 
 ### Parser rules
 
@@ -2927,13 +2942,13 @@ that are not hints: `primaryExpression` (30), `queryTerm` (6),
 | `commentSpec` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `singleQuery` | 1 | 1 | tested |  |
 | `query` | 1 | 1 | tested | ddl, describe, dml, other, select, set, with |
-| `insertInto` | 6 | 0 | missing | dml, other |
+| `insertInto` | 6 | 6 | tested | dml, other |
 | `partitionSpecLocation` | 1 | 1 | tested | ddl, other |
 | `partitionSpec` | 1 | 1 | tested | ddl, describe, dml, other |
 | `partitionVal` | 2 | 2 | tested | ddl, describe, dml, other |
 | `createPipelineFlowHeader` | 1 | 0 | missing | other |
 | `namespace` | 3 | 3 | tested | ddl, describe, other |
-| `namespaces` | 3 | 0 | missing | describe, other |
+| `namespaces` | 3 | 3 | tested | describe, other |
 | `variable` | 2 | 2 | tested | ddl, other |
 | `describeFuncName` | 7 | 7 | tested | other |
 | `describeColName` | 1 | 1 | tested | other |
@@ -2951,9 +2966,9 @@ that are not hints: `primaryExpression` (30), `queryTerm` (6),
 | `expressionProperty` | 2 | 0 | missing | other |
 | `constantList` | 1 | 0 | missing | other |
 | `nestedConstantList` | 1 | 0 | missing | other |
-| `createFileFormat` | 2 | 0 | missing | ddl, dml, other |
-| `fileFormat` | 2 | 0 | missing | ddl, dml, other |
-| `storageHandler` | 1 | 0 | missing | ddl, dml, other |
+| `createFileFormat` | 2 | 2 | tested | ddl, dml, other |
+| `fileFormat` | 2 | 2 | tested | ddl, dml, other |
+| `storageHandler` | 1 | 1 | tested | ddl, dml, other |
 | `resource` | 1 | 1 | tested | ddl, other |
 | `dmlStatementNoWith` | 5 | 5 | tested | dml, other |
 | `identifierReference` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
@@ -2971,18 +2986,18 @@ that are not hints: `primaryExpression` (30), `queryTerm` (6),
 | `setClause` | 1 | 1 | tested | dml, other |
 | `matchedClause` | 1 | 1 | tested | dml, other |
 | `notMatchedClause` | 1 | 1 | tested | dml, other |
-| `notMatchedBySourceClause` | 1 | 0 | missing | dml, other |
+| `notMatchedBySourceClause` | 1 | 1 | tested | dml, other |
 | `matchedAction` | 3 | 3 | tested | dml, other |
 | `notMatchedAction` | 2 | 2 | tested | dml, other |
-| `notMatchedBySourceAction` | 2 | 0 | missing | dml, other |
+| `notMatchedBySourceAction` | 2 | 2 | tested | dml, other |
 | `exceptClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `assignmentList` | 1 | 1 | tested | dml, other |
 | `assignment` | 1 | 1 | tested | dml, other |
 | `whereClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `havingClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `qualifyClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
-| `hint` | 1 | 0 | missing | ddl, describe, dml, other, select, set |
-| `hintStatement` | 2 | 0 | missing | ddl, describe, dml, other, select, set |
+| `hint` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
+| `hintStatement` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `fromClause` | 1 | 1 | tested | ddl, describe, dml, other, select, set |
 | `temporalClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
 | `changesClause` | 2 | 2 | tested | ddl, describe, dml, other, select, set |
@@ -3167,8 +3182,8 @@ that are not hints: `primaryExpression` (30), `queryTerm` (6),
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 392 |
-| Implemented, untested | 88 |
+| Tested | 402 |
+| Implemented, untested | 78 |
 | Partial | 2 |
 | Missing | 0 |
 
@@ -3222,9 +3237,11 @@ increment 28 had already moved the three shift tokens to tested. Increment 79
 moved `ANY_VALUE`, `CURRENT_PATH`, `CURRENT_USER`, `DATEDIFF`, `DATE_ADD`,
 `DATE_DIFF`, `DAYOFYEAR`, `MILLISECONDS`, `NANOSECOND`, `NANOSECONDS`,
 `SESSION_USER`, `TIMEDIFF`, `TIMESTAMPADD`, and `TIMESTAMPDIFF` from the
-shared-core tests.
+shared-core tests. Increment 80 moved `DATABASES`, `FILEFORMAT`, `HANDLER`,
+`HENT_END`, `HENT_START`, `INPUTFORMAT`, `NAMESPACES`, `OUTPUTFORMAT`,
+`SCHEMAS`, and `STORED` from the hint, directory, and SHOW-namespaces tests.
 
-**tested** (392)
+**tested** (402)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, AMPERSAND, ANALYZE, AND, ANTI, ANY, ANY_VALUE, APPROX, ARRAY,
@@ -3233,51 +3250,51 @@ BUCKET, BUCKETS, BY, BYTE, CACHE, CALL, CALLED, CASCADE, CASE, CAST, CATALOG, CA
 CHANGES, CHAR, CHARACTER, CHECK, CLEAR, CLOSE, CLUSTER, CLUSTERED, CODEGEN, COLLATE, COLLATION,
 COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION, COMPUTE, CONCAT_PIPE,
 CONDITION, CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE,
-CURRENT_PATH, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR, DATA, DATABASE, DATE, DATEADD,
-DATEDIFF, DATE_ADD, DATE_DIFF, DAY, DAYOFYEAR, DAYS, DBPROPERTIES, DEC, DECIMAL, DECLARE, DEFAULT,
-DEFAULT_PATH, DEFINED, DEFINER, DELAY, DELETE, DELIMITED, DESC, DESCRIBE, DETERMINISTIC, DIRECTORY,
-DISTANCE, DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, EQ, ESCAPE,
-ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND,
-EXTENDED, EXTRACT, FALSE, FAT_ARROW, FIELDS, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FORMAT,
-FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY, GEOMETRY, GLOBAL, GROUP, GROUPING, GT, HAT,
-HAVING, HOUR, HOURS, IDENTIFIED, IDENTIFIER, IDENTIFIER_KW, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT,
-IN, INCLUDE, INCLUSIVE, INCREMENT, INDEX, INDEXES, INNER, INPUT, INSENSITIVE, INSERT, INT, INTEGER,
-INTERSECT, INTERVAL, INTO, INVOKER, IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY,
-LEADING, LEAVE, LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION,
-LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND,
-MILLISECONDS, MINUS, MINUTE, MINUTES, MONTH, MONTHS, MSCK, NAME, NAMESPACE, NANOSECOND, NANOSECONDS,
-NATURAL, NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY,
-OPEN, OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OVER, OVERLAY, OVERWRITE, PARTITION,
-PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION, PRECEDING,
-PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, QUESTION, RANGE, READ, READS, RECORDREADER,
-RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RENAME, REPAIR, REPEAT,
-REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT, RIGHT_BRACKET, RIGHT_PAREN,
-RLIKE, ROLLUP, ROW, ROWS, SCHEMA, SECOND, SECONDS, SECURITY, SELECT, SEMI, SEMICOLON, SEPARATED,
-SERDE, SERDEPROPERTIES, SESSION_USER, SET, SETMINUS, SETS, SHIFT_LEFT, SHIFT_RIGHT,
-SHIFT_RIGHT_UNSIGNED, SHORT, SHOW, SIMILARITY, SINGLE, SLASH, SOME, SORT, SORTED, SOURCE, SPECIFIC,
-SQL, SQLSTATE, START, STATISTICS, STREAM, STRING, STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM,
-SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES, TABLESAMPLE, TARGET, TBLPROPERTIES,
-TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMEDIFF, TIMESTAMP, TIMESTAMPADD, TIMESTAMPDIFF,
-TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRUNCATE, TRY_CAST, TYPE,
-UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET, UPDATE, USE, USER, USING,
-VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID, WATERMARK, WEEK, WEEKS,
-WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
+CURRENT_PATH, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR, DATA, DATABASE, DATABASES,
+DATE, DATEADD, DATEDIFF, DATE_ADD, DATE_DIFF, DAY, DAYOFYEAR, DAYS, DBPROPERTIES, DEC, DECIMAL,
+DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELAY, DELETE, DELIMITED, DESC, DESCRIBE,
+DETERMINISTIC, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP,
+ELSE, END, EQ, ESCAPE, ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT,
+EXPLAIN, EXTEND, EXTENDED, EXTRACT, FALSE, FAT_ARROW, FIELDS, FILEFORMAT, FILTER, FIRST, FLOAT,
+FOLLOWING, FOR, FORMAT, FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GEOGRAPHY, GEOMETRY, GLOBAL,
+GROUP, GROUPING, GT, HANDLER, HAT, HAVING, HENT_END, HENT_START, HOUR, HOURS, IDENTIFIED,
+IDENTIFIER, IDENTIFIER_KW, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN, INCLUDE, INCLUSIVE, INCREMENT,
+INDEX, INDEXES, INNER, INPUT, INPUTFORMAT, INSENSITIVE, INSERT, INT, INTEGER, INTERSECT, INTERVAL,
+INTO, INVOKER, IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY, LEADING, LEAVE,
+LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION, LOCK, LOGICAL,
+LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND, MILLISECONDS, MINUS,
+MINUTE, MINUTES, MONTH, MONTHS, MSCK, NAME, NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NATURAL,
+NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN,
+OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OUTPUTFORMAT, OVER, OVERLAY, OVERWRITE,
+PARTITION, PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION,
+PRECEDING, PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, QUESTION, RANGE, READ, READS,
+RECORDREADER, RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RENAME,
+REPAIR, REPEAT, REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT,
+RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP, ROW, ROWS, SCHEMA, SCHEMAS, SECOND, SECONDS, SECURITY,
+SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES, SESSION_USER, SET, SETMINUS, SETS,
+SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHORT, SHOW, SIMILARITY, SINGLE, SLASH, SOME, SORT,
+SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STATISTICS, STORED, STREAM, STRING, STRUCT, SUBSTR,
+SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES, TABLESAMPLE,
+TARGET, TBLPROPERTIES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMEDIFF, TIMESTAMP, TIMESTAMPADD,
+TIMESTAMPDIFF, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE, TRUNCATE,
+TRY_CAST, TYPE, UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET, UPDATE,
+USE, USER, USING, VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS, VOID,
+WATERMARK, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
 ```
 
-**implemented** (88)
+**implemented** (78)
 
 ```text
 ALWAYS, ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
 BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT, BIGINT_LITERAL, BRACKETED_COMMENT,
-COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT, CURRENT_SCHEMA, DATABASES, DECIMAL_VALUE,
-DFS, DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
-END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXPONENT_VALUE, EXPORT, EXTERNAL, FETCH, FILEFORMAT,
-FLOAT_LITERAL, FLOW, FOREIGN, FOUND, GENERATED, GRANT, HANDLER, HENT_END, HENT_START, IDENTITY,
-INPATH, INPUTFORMAT, INTEGER_VALUE, ITERATE, LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE,
-METRICS, MODIFIES, NAMESPACES, NORELY, OUTPUTFORMAT, OVERLAPS, PRINCIPALS, PROCEDURE, PROCEDURES,
-REAL, RELY, REVOKE, ROLE, ROLES, ROLLBACK, SCHEMAS, SIMPLE_COMMENT, SKEWED, SMALLINT,
-SMALLINT_LITERAL, SQLEXCEPTION, STORED, STRATIFY, STREAMING, STRING_LITERAL, TINYINT,
-TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WHILE
+COLLATIONS, COMPACT, COMPACTIONS, CONCATENATE, CONSTRAINT, CURRENT_SCHEMA, DECIMAL_VALUE, DFS,
+DIRECTORIES, DOLLAR_QUOTED_STRING_BODY, DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF,
+END_DOLLAR_QUOTED_STRING, ENFORCED, EXCHANGE, EXPONENT_VALUE, EXPORT, EXTERNAL, FETCH,
+FLOAT_LITERAL, FLOW, FOREIGN, FOUND, GENERATED, GRANT, IDENTITY, INPATH, INTEGER_VALUE, ITERATE,
+LOAD, LOCKS, LOOP, MACRO, MATERIALIZED, MEASURE, METRICS, MODIFIES, NORELY, OVERLAPS, PRINCIPALS,
+PROCEDURE, PROCEDURES, REAL, RELY, REVOKE, ROLE, ROLES, ROLLBACK, SIMPLE_COMMENT, SKEWED, SMALLINT,
+SMALLINT_LITERAL, SQLEXCEPTION, STRATIFY, STREAMING, STRING_LITERAL, TINYINT, TINYINT_LITERAL,
+TOUCH, TRANSACTION, TRANSACTIONS, UNARCHIVE, UNLOCK, UNTIL, WHILE
 ```
 
 **partial** (2)
@@ -3311,13 +3328,13 @@ check passes.
 | DESCRIBE parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Other parity | 100%, zero false accepts and rejects | 100.00%, 0 false accepts, 0 false rejects | PASS |
 | Parser-suite false accepts | 0 | 0 known, 0 unexpected | PASS |
-| Grammar coverage, select | 100% of 146 rules | 98.63% | FAIL |
+| Grammar coverage, select | 100% of 146 rules | 100.00% | PASS |
 | Grammar coverage, with | 100% of 20 rules | 100.00% | PASS |
-| Grammar coverage, ddl | 100% of 200 rules | 85.00% | FAIL |
-| Grammar coverage, dml | 100% of 164 rules | 95.12% | FAIL |
-| Grammar coverage, set | 100% of 146 rules | 98.63% | FAIL |
-| Grammar coverage, describe | 100% of 150 rules | 98.00% | FAIL |
-| Grammar coverage, other | 100% of 250 rules | 77.60% | FAIL |
+| Grammar coverage, ddl | 100% of 200 rules | 87.50% | FAIL |
+| Grammar coverage, dml | 100% of 164 rules | 100.00% | PASS |
+| Grammar coverage, set | 100% of 146 rules | 100.00% | PASS |
+| Grammar coverage, describe | 100% of 150 rules | 100.00% | PASS |
+| Grammar coverage, other | 100% of 250 rules | 81.20% | FAIL |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3418,9 +3435,9 @@ implemented. The remaining gaps:
 
 Not implemented:
 
-- `INSERT OVERWRITE DIRECTORY`, `MERGE WITH SCHEMA EVOLUTION`,
-  `WHEN NOT MATCHED BY SOURCE`, `INSERT OVERWRITE` inside a multi-insert
-  branch, `CREATE OR REPLACE TABLE`, `ALTER TABLE ... RECOVER PARTITIONS`,
+- `MERGE WITH SCHEMA EVOLUTION`, `WHEN NOT MATCHED BY TARGET`,
+  `INSERT OVERWRITE` inside a multi-insert branch,
+  `CREATE OR REPLACE TABLE`, `ALTER TABLE ... RECOVER PARTITIONS`,
   and a `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`.
 - The `ARRAY`/`MAP` constructors. The complex *types* (`ARRAY<...>`,
   `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
@@ -4930,6 +4947,52 @@ differences, 0 removals, and 0 additions. Parity is 16,530 / 16,271 / 259 / 0 /
 0, the statement SHA-256 and the 697/146 corpus are unchanged, and the l0
 section is unchanged; only the grammar section of `expected.json` changed. The
 suite has 2363 passing tests and 5 skips.
+
+Increment 80 credited the two hint rules and the dml/describe remainder. The
+lexer now emits `HENT_START` for `/*+` and `HENT_END` for `*/`; a plain `/*`
+stays a block comment, and a nested `/*+` inside a block comment is still one
+comment. The `hint` and `hintStatement` rules parse `/*+
+hintStatement (COMMA? hintStatement)* */`, and `selectClause` takes the
+hints after `SELECT`, so the ordinary SELECT, pipe SELECT, and FROM-statement
+SELECT bodies accept them. `SELECT /*+ BROADCAST(t) */ * FROM t`,
+`SELECT /*+ COALESCE(1) */ 1`, `SELECT /*+ REPARTITION(1), BROADCAST(t) */ *`,
+and the no-comma chain parse and round-trip. `SELECT /*+ */ 1` rejects, and
+`invalidHintOffset` still rejects `IDENTIFIER(...)` inside a hint, so
+`identifier-clause.sql:230` and `:231` stay labelled rejects. Hints are kept
+in the green tree and dropped in lowering; `SELECT /*+ ... */ 1` keeps the
+`SELECT 1` AST, and the 16,928-statement probe found 0 differences, 0
+removals, and 0 additions.
+
+The DML side adds `WHEN NOT MATCHED BY SOURCE [AND condition] THEN DELETE |
+UPDATE SET ...` to `MERGE`, lowered to `SqlMergeDeleteBySource` and
+`SqlMergeUpdateSetBySource` so the by-source clause is distinguishable from
+the matched delete/update-set actions; the matched and not-matched clauses
+keep their order. `insertInto` completes all six alternatives:
+`REPLACE WHERE|ON condition` (`SqlInsertReplaceCondition`), `REPLACE USING
+(column, ...)` (`SqlInsertReplaceUsing`), and the two `INSERT OVERWRITE
+[LOCAL] DIRECTORY` forms (`SqlInsertDirectory`). The table heads also accept
+`WITH SCHEMA EVOLUTION`, `WITH (...)` options, a target alias, and `BY NAME`;
+the existing `INSERT INTO`/`OVERWRITE`, partition, column-list, `IF NOT
+EXISTS`, and `BY NAME` paths keep their ASTs, with the new `SqlInsert` fields
+printed only when written. The directory forms reuse `grammar.rowFormat` and
+add `SqlCreateFileFormat` (`SqlStoredAsFormat`, `SqlStoredByHandler`),
+`SqlFileFormat` (`SqlInputOutputFormat`, `SqlGenericFileFormat`), and
+`SqlStorageHandler`. The describe side adds `SHOW
+DATABASES|SCHEMAS|NAMESPACES [(FROM|IN) name] [LIKE? '...']` as
+`SqlShowKind.databases|schemas|namespaces`, which is the pinned `namespaces`
+rule.
+
+The matrix is 209 tested / 2 implemented / 6 partial / 67 missing / 1
+out-of-scope. Coverage is select/set/dml/describe 100.00%, with 100.00%, ddl
+87.50%, and other 81.20%; the gate is 2 FAIL / 33 PASS. Crediting
+`createFileFormat`, `fileFormat`, and `storageHandler`, and the two hint
+rules, necessarily raises ddl and other, because those rules are shared with
+the dml class; the measured values are recorded here. The lexer is 402 tested
+/ 78 implemented / 2 partial / 0 missing. The AST probe over the 16,928
+accepted statements found 0 differences, 0 removals, and 0 additions. Parity
+is 16,530 / 16,271 / 259 / 0 / 0, the statement SHA-256 and the 697/146 corpus
+are unchanged, and the l0 section is unchanged; only the grammar section of
+`expected.json` changed. The suite has 2384 passing tests and 5 skips.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,
