@@ -26,14 +26,25 @@ import 'package:crypto/crypto.dart';
 import 'package:rumil/rumil.dart';
 import 'package:rumil_sql/rumil_sql.dart';
 
-const String _inputs = '.reference/inputs';
-const String _results = '.reference/results';
-const String _analyzerResults = '.reference/analyzer-results';
-const String _manifest = '.reference/manifest.json';
-const String _statements = 'conformance/out/statements.jsonl';
-const String _output = 'conformance/out/oracle.json';
-const String _perStatement = 'conformance/out/oracle-statements.jsonl';
+const String _defaultReference = '.reference';
+const String _defaultOut = 'conformance/out';
+late String _inputs;
+late String _results;
+late String _analyzerResults;
+late String _manifest;
+late String _statements;
+late String _output;
+late String _perStatement;
+late String _outDir;
 const String _expected = 'conformance/expected.json';
+
+String _arg(List<String> args, String name, String fallback) {
+  final prefix = '--$name=';
+  for (final arg in args) {
+    if (arg.startsWith(prefix)) return arg.substring(prefix.length);
+  }
+  return fallback;
+}
 
 /// The parser exception class that marks a Spark parse rejection.
 const String _parseException =
@@ -718,6 +729,24 @@ Future<void> main(List<String> args) async {
     exitCode = 2;
     return;
   }
+  final referenceDir = _arg(args, 'reference', _defaultReference);
+  final out = _arg(args, 'out', _defaultOut);
+  if ((check || writeExpected) &&
+      (referenceDir != _defaultReference || out != _defaultOut)) {
+    stderr.writeln(
+      '--check and --write-expected require the default reference and out',
+    );
+    exitCode = 2;
+    return;
+  }
+  _inputs = '$referenceDir/inputs';
+  _results = '$referenceDir/results';
+  _analyzerResults = '$referenceDir/analyzer-results';
+  _manifest = '$referenceDir/manifest.json';
+  _statements = '$out/statements.jsonl';
+  _output = '$out/oracle.json';
+  _perStatement = '$out/oracle-statements.jsonl';
+  _outDir = out;
   final report = await _run();
   if (report == null) {
     exitCode = 1;
@@ -1144,40 +1173,68 @@ Future<OracleReport?> _run() async {
       }
     }
   }
-  if (pipeExclusions != 2) {
-    stderr.writeln(
-      'expected exactly 2 single-character-pipe config-region exclusions, '
-      'found $pipeExclusions',
-    );
-    return null;
-  }
-  if (bangExclusions != 5) {
-    stderr.writeln(
-      'expected exactly 5 bangEqualsNot config-region exclusions, '
-      'found $bangExclusions',
-    );
-    return null;
-  }
-  if (viewSchemaExclusions != 4) {
-    stderr.writeln(
-      'expected exactly 4 viewSchemaBindingMode config-region exclusions, '
-      'found $viewSchemaExclusions',
-    );
-    return null;
-  }
-  if (innerExecutionExclusions != 9) {
-    stderr.writeln(
-      'expected exactly 9 inner-execution EXECUTE IMMEDIATE exclusions, '
-      'found $innerExecutionExclusions',
-    );
-    return null;
-  }
-  if (templateExclusions != 1) {
-    stderr.writeln(
-      'expected exactly 1 pre-substitution Hive template exclusion, '
-      'found $templateExclusions',
-    );
-    return null;
+  final exclusionCounts = <String, int>{
+    'singleCharacterPipeOperator': pipeExclusions,
+    'bangEqualsNot': bangExclusions,
+    'viewSchemaBindingMode': viewSchemaExclusions,
+    'innerExecution': innerExecutionExclusions,
+    'preSubstitutionTemplate': templateExclusions,
+  };
+  final pinTag = manifest['tag'] as String? ?? 'v4.2.1';
+  if (pinTag == 'v4.2.1') {
+    if (pipeExclusions != 2) {
+      stderr.writeln(
+        'expected exactly 2 single-character-pipe config-region exclusions, '
+        'found $pipeExclusions',
+      );
+      return null;
+    }
+    if (bangExclusions != 5) {
+      stderr.writeln(
+        'expected exactly 5 bangEqualsNot config-region exclusions, '
+        'found $bangExclusions',
+      );
+      return null;
+    }
+    if (viewSchemaExclusions != 4) {
+      stderr.writeln(
+        'expected exactly 4 viewSchemaBindingMode config-region exclusions, '
+        'found $viewSchemaExclusions',
+      );
+      return null;
+    }
+    if (innerExecutionExclusions != 9) {
+      stderr.writeln(
+        'expected exactly 9 inner-execution EXECUTE IMMEDIATE exclusions, '
+        'found $innerExecutionExclusions',
+      );
+      return null;
+    }
+    if (templateExclusions != 1) {
+      stderr.writeln(
+        'expected exactly 1 pre-substitution Hive template exclusion, '
+        'found $templateExclusions',
+      );
+      return null;
+    }
+  } else {
+    stdout.writeln('exclusions: ${jsonEncode(exclusionCounts)}');
+    final exclusionsFile = File('$_outDir/exclusions.json');
+    if (exclusionsFile.existsSync()) {
+      final previous = jsonDecode(await exclusionsFile.readAsString());
+      if (!_sameJson(previous, exclusionCounts)) {
+        stderr.writeln(
+          'exclusion counts differ from the previous $_outDir run: '
+          '${jsonEncode(previous)} vs ${jsonEncode(exclusionCounts)}',
+        );
+        return null;
+      }
+    } else {
+      await Directory(_outDir).create(recursive: true);
+      await exclusionsFile.writeAsString(
+        '${const JsonEncoder.withIndent('  ').convert(exclusionCounts)}\n',
+      );
+    }
   }
   final analyzer = await _analyzerCrossCheck(resultFiles);
 
@@ -1232,7 +1289,7 @@ Future<OracleReport?> _run() async {
     'generatedBy': 'tool/oracle.dart',
     'dart': Platform.version,
   };
-  await Directory('conformance/out').create(recursive: true);
+  await Directory(_outDir).create(recursive: true);
   await File(
     _output,
   ).writeAsString('${const JsonEncoder.withIndent('  ').convert(document)}\n');

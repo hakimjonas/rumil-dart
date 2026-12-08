@@ -3,7 +3,9 @@
 This document records the conformance baseline for `rumil_sql` against Apache
 Spark 4.2.1. The oracle is Spark's own recorded parser outcome: a query whose
 result block is a `ParseException` was rejected by Spark's parser, and every
-other block was accepted. SQLGlot and SQLFluff remain a secondary cross-check.
+other block was accepted. SQLGlot and SQLFluff remain a secondary cross-check. Spark 4.3.0 is measured
+separately in [SPARK_4_3_DELTA.md](SPARK_4_3_DELTA.md); that measurement changes
+no parser behavior, and the 4.2.1 gate remains the contract.
 
 The parser covers the query class, the documented DDL and DML subsets, and the
 metadata and command families listed below. It does not parse the forms listed

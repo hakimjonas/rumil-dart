@@ -20,10 +20,20 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-const String _parserGrammar = '.reference/grammar/SqlBaseParser.g4';
-const String _lexerGrammar = '.reference/grammar/SqlBaseLexer.g4';
-const String _manifest = '.reference/manifest.json';
-const String _output = 'conformance/out/grammar-matrix';
+const String _defaultReference = '.reference';
+const String _defaultOut = 'conformance/out';
+late String _parserGrammar;
+late String _lexerGrammar;
+late String _manifest;
+late String _output;
+
+String _arg(List<String> args, String name, String fallback) {
+  final prefix = '--$name=';
+  for (final arg in args) {
+    if (arg.startsWith(prefix)) return arg.substring(prefix.length);
+  }
+  return fallback;
+}
 
 /// One parser rule.
 final class ParserRule {
@@ -756,6 +766,20 @@ Future<void> main(List<String> args) async {
     exitCode = 2;
     return;
   }
+  final referenceDir = _arg(args, 'reference', _defaultReference);
+  final out = _arg(args, 'out', _defaultOut);
+  if ((check || writeExpected) &&
+      (referenceDir != _defaultReference || out != _defaultOut)) {
+    stderr.writeln(
+      '--check and --write-expected require the default reference and out',
+    );
+    exitCode = 2;
+    return;
+  }
+  _parserGrammar = '$referenceDir/grammar/SqlBaseParser.g4';
+  _lexerGrammar = '$referenceDir/grammar/SqlBaseLexer.g4';
+  _manifest = '$referenceDir/manifest.json';
+  _output = '$out/grammar-matrix';
   final parserText = _stripComments(await File(_parserGrammar).readAsString());
   final lexerText = _stripComments(await File(_lexerGrammar).readAsString());
   final parserRules = _parserRules(parserText);

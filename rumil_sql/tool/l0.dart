@@ -28,10 +28,20 @@ import 'package:rumil_sql/rumil_sql.dart';
 
 import 'partial_reason.dart';
 
-const String _inputs = '.reference/inputs';
-const String _manifest = '.reference/manifest.json';
-const String _output = 'conformance/out';
+const String _defaultReference = '.reference';
+const String _defaultOut = 'conformance/out';
+late String _inputs;
+late String _manifest;
+late String _output;
 const String _expected = 'conformance/expected.json';
+
+String _arg(List<String> args, String name, String fallback) {
+  final prefix = '--$name=';
+  for (final arg in args) {
+    if (arg.startsWith(prefix)) return arg.substring(prefix.length);
+  }
+  return fallback;
+}
 
 final RegExp _boundaryPattern = RegExp(
   r'\b(from|where|group|having|order|limit|union|intersect|except|when|then'
@@ -48,6 +58,19 @@ Future<void> main(List<String> args) async {
     exitCode = 2;
     return;
   }
+  final reference = _arg(args, 'reference', _defaultReference);
+  final out = _arg(args, 'out', _defaultOut);
+  if ((check || writeExpected) &&
+      (reference != _defaultReference || out != _defaultOut)) {
+    stderr.writeln(
+      '--check and --write-expected require the default reference and out',
+    );
+    exitCode = 2;
+    return;
+  }
+  _inputs = '$reference/inputs';
+  _manifest = '$reference/manifest.json';
+  _output = out;
 
   final manifestFile = File(_manifest);
   if (!manifestFile.existsSync()) {

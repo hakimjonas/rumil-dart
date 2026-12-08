@@ -18,12 +18,20 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-/// The pinned Spark release tag.
-const String sparkTag = 'v4.2.1';
+/// The default pinned Spark release tag.
+const String defaultSparkTag = 'v4.2.1';
 
-/// The commit that [sparkTag] points at, resolved with
+/// The default commit that [defaultSparkTag] points at, resolved with
 /// `git ls-remote https://github.com/apache/spark.git refs/tags/v4.2.1`.
-const String sparkCommit = '617618396087429b5627a86ce933bb0f5d6645cb';
+const String defaultSparkCommit = '617618396087429b5627a86ce933bb0f5d6645cb';
+
+String _arg(List<String> args, String name, String fallback) {
+  final prefix = '--$name=';
+  for (final arg in args) {
+    if (arg.startsWith(prefix)) return arg.substring(prefix.length);
+  }
+  return fallback;
+}
 
 const String _grammarPath =
     'sql/api/src/main/antlr4/org/apache/spark/sql/catalyst/parser';
@@ -35,8 +43,11 @@ const String _parserSuitePath =
     'sql/catalyst/src/test/scala/org/apache/spark/sql/catalyst/parser';
 const List<String> _grammars = ['SqlBaseLexer.g4', 'SqlBaseParser.g4'];
 
-Future<void> main() async {
-  final reference = Directory('.reference');
+Future<void> main(List<String> args) async {
+  final sparkTag = _arg(args, 'tag', defaultSparkTag);
+  final sparkCommit = _arg(args, 'commit', defaultSparkCommit);
+  final out = _arg(args, 'out', '.reference');
+  final reference = Directory(out);
   final clone = Directory('${reference.path}/spark');
   final roots = {
     'grammar': Directory('${reference.path}/grammar'),
