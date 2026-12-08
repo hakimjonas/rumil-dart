@@ -63,15 +63,15 @@ No parser rule was removed.
 `JSON_TABLE`, `LOCALTIME`, `MATCH_CONDITION`, `ORDINALITY`, `SCD`, `SEQUENCE`,
 `TRACK`, `UNIFORM`, `UNNEST`, `WIDTH`.
 
-No lexer rule was removed. Two token rules changed: `LTE` and `GTE` gain
-`!>` and `!<`; `AT_SIGN` (`@`) and `AT_VERSION` (`@V`) are new literals not
-yet in the lexer's symbol table, so the 4.3 matrix reports them missing.
+No existing token rule changed. `AT_SIGN` (`@`) and `AT_VERSION` (`@V`) are
+new literals not yet in the lexer's symbol table; the 4.3 matrix reports them
+missing.
 
 ### Classification
 
 - **Additive:** 21 parser rules, 23 lexer tokens, and the keyword-list growth.
-- **Modifying:** 9 parser rules (8 syntax alternatives plus the keyword lists);
-  `LTE`/`GTE` token alternatives.
+- **Modifying:** 9 parser rules (net +8 syntax alternatives, plus the
+  `nonReserved`/`ansiNonReserved` keyword-list growth). No lexer rule changed.
 - **Removing:** none. The `trivialPrimitiveType` change moves two type names
   into `nonTrivialPrimitiveType`; the accepted type syntax is not removed.
 
@@ -175,15 +175,15 @@ the 19 new classed rules.
 | Input | Measured value | Implication |
 |---|---|---|
 | Additive / modifying / removing | 21 rules + 23 tokens added; 9 rules modified; 0 removed | A single version flag can gate the additions; no removal switch is needed |
-| Flag surface | 21 new rules, 29 new-rule alternatives, 8 modified-rule alternatives, 23 tokens | One `spark_version` flag on the grammar entry points is tractable; a flag per rule is not |
-| Changed rules with existing AST/lowering | `joinRelation`, `relationPrimary`, `nonTrivialPrimitiveType`, `operatorPipeRightSide`, `statement` | ASOF, BIN BY, UNNEST, JSON_TABLE, temporal identifiers, COMMENT ON COLUMN and auto CDC need new AST nodes; 4.2 nodes are unchanged |
+| Flag surface | 21 new rules, 29 new-rule alternatives, net +8 syntax alternatives, 23 tokens | One `spark_version` flag on the grammar entry points is tractable; a flag per rule is not |
+| Changed rules with existing AST/lowering | `joinRelation`, `relationExtension`, `relationPrimary`, `nonTrivialPrimitiveType`, `operatorPipeRightSide`, `statement` | ASOF, BIN BY, UNNEST, JSON_TABLE, temporal identifiers, COMMENT ON COLUMN and auto CDC need new AST nodes; 4.2 nodes are unchanged |
 | 4.3 false rejects by class | 388 total: select 378, with 3, ddl 5, dml 1, other 1 | The 4.3 target is mostly select work: ASOF, BIN BY, JSON_TABLE, UNNEST, nanos |
 | 4.3 false accepts from removals | 0 | Removals do not force a flag; the only type move is syntax-preserving |
 | Corpus growth | +1,316 statements, +18 files; 1,352 added texts, 56 removed; 0 label flips on shared text | The 4.3 corpus cannot be compared under the 4.2 labels; a per-version expected artifact is needed |
 | Suite delta | 15 → 16 files; adds `SqlStatementSplitterSuite.scala` (42,401 B) | Splitter work, not parser work; do not transcribe it this increment |
 
 **Recommendation: hybrid.** Use one runtime `spark_version` flag to gate the 21
-added rules, the 8 modified-rule alternatives, and the 23 tokens (the grammar is
+added rules, the net +8 syntax alternatives, and the 23 tokens (the grammar is
 additive/modifying, with no removals), and keep a separate 4.3 conformance
 artifact/expected file rather than moving the 4.2 gate. The numbers behind it:
 0 removed rules/tokens and 0 label flips on shared text mean one parse path can
@@ -230,4 +230,6 @@ gitignored.
 
 4.3 evidence: all three tools exit 0; the five exclusion counts are 2/5/4/9/1
 and match on the second oracle run; overlap is 17,838 labelled, 388 false
-rejects, 0 false accepts.
+rejects, 0 false accepts. The 4.3 oracle prints `GATE: FAIL` because it applies
+the 4.2 100% threshold; the run exits 0. The 4.2 gate remains the contract.
+Matched 17,859 / labelled 17,838 (21 excluded).
