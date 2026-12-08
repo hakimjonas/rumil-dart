@@ -1,0 +1,8 @@
+# Pinned upstream reference fetched by tool/fetch_reference.dart
+.reference/
+.reference-4.3/
+__pycache__/
+
+# Generated conformance outputs; only expected.json is committed.
+conformance/out/
+conformance/out-4.3/

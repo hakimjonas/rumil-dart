@@ -1,0 +1,850 @@
+{
+  "l0": {
+    "reference": {
+      "repository": "apache/spark",
+      "tag": "v4.2.1",
+      "commit": "617618396087429b5627a86ce933bb0f5d6645cb",
+      "inputsTreeSha256": "ac6e28830d4dea859331ff04df31efbdd31c191c5a633895f5f3ba710d5e6b53"
+    },
+    "statements": {
+      "count": 18836,
+      "sha256": "3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2"
+    },
+    "byClass": {
+      "select": {
+        "total": 12375,
+        "success": 12157,
+        "partial": 214,
+        "failure": 4,
+        "skipped": 0,
+        "roundTripFailures": 0
+      },
+      "with": {
+        "total": 272,
+        "success": 268,
+        "partial": 0,
+        "failure": 4,
+        "skipped": 0,
+        "roundTripFailures": 0
+      },
+      "ddl": {
+        "total": 2091,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 2091,
+        "roundTripFailures": 0
+      },
+      "dml": {
+        "total": 962,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 962,
+        "roundTripFailures": 0
+      },
+      "set": {
+        "total": 624,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 624,
+        "roundTripFailures": 0
+      },
+      "describe": {
+        "total": 173,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 173,
+        "roundTripFailures": 0
+      },
+      "other": {
+        "total": 2339,
+        "success": 0,
+        "partial": 0,
+        "failure": 0,
+        "skipped": 2339,
+        "roundTripFailures": 0
+      }
+    },
+    "queryClass": {
+      "total": 12647,
+      "success": 12425,
+      "partial": 214,
+      "failure": 8,
+      "skipped": 0,
+      "roundTripFailures": 0
+    },
+    "checks": {
+      "roundTripFailures": 0,
+      "successWithoutAst": 0,
+      "successWithErrors": 0
+    },
+    "partialBoundaries": {
+      "total": 214,
+      "top": [
+        {
+          "boundary": "skipped region",
+          "count": 120
+        },
+        {
+          "boundary": ")",
+          "count": 23
+        },
+        {
+          "boundary": ",",
+          "count": 15
+        },
+        {
+          "boundary": "end of input",
+          "count": 13
+        },
+        {
+          "boundary": "from",
+          "count": 12
+        },
+        {
+          "boundary": "join",
+          "count": 7
+        },
+        {
+          "boundary": "group",
+          "count": 6
+        },
+        {
+          "boundary": "tablesample",
+          "count": 5
+        },
+        {
+          "boundary": "order",
+          "count": 4
+        },
+        {
+          "boundary": "except",
+          "count": 2
+        }
+      ],
+      "other": 7
+    },
+    "partialReasons": {
+      "total": 214,
+      "top": [
+        {
+          "label": "selectItem: alias/end",
+          "count": 80
+        },
+        {
+          "label": "selectItem: expression",
+          "count": 61
+        },
+        {
+          "label": "statement: expression",
+          "count": 22
+        },
+        {
+          "label": "fromClause: relation",
+          "count": 9
+        },
+        {
+          "label": "groupByClause: expression",
+          "count": 8
+        },
+        {
+          "label": "fromClause: join criteria",
+          "count": 7
+        },
+        {
+          "label": "selectItem: )",
+          "count": 7
+        },
+        {
+          "label": "relation: relation",
+          "count": 5
+        },
+        {
+          "label": "whereClause: expression",
+          "count": 5
+        },
+        {
+          "label": "functionCall: )",
+          "count": 2
+        },
+        {
+          "label": "statement: set operation",
+          "count": 2
+        },
+        {
+          "label": "caseExpr: )",
+          "count": 1
+        },
+        {
+          "label": "castExpr: )",
+          "count": 1
+        },
+        {
+          "label": "fromClause: )",
+          "count": 1
+        },
+        {
+          "label": "orderByClause: expression",
+          "count": 1
+        }
+      ],
+      "other": 2,
+      "endOfInputTotal": 13,
+      "endOfInputByConstruct": [
+        {
+          "construct": "selectItem",
+          "count": 7
+        },
+        {
+          "construct": "functionCall",
+          "count": 2
+        },
+        {
+          "construct": "caseExpr",
+          "count": 1
+        },
+        {
+          "construct": "castExpr",
+          "count": 1
+        },
+        {
+          "construct": "fromClause",
+          "count": 1
+        },
+        {
+          "construct": "relation",
+          "count": 1
+        }
+      ]
+    },
+    "partialCauses": {
+      "total": 214,
+      "top": [
+        {
+          "cause": "interval",
+          "count": 58
+        },
+        {
+          "cause": "typed literal",
+          "count": 42
+        },
+        {
+          "cause": "symbol |",
+          "count": 12
+        },
+        {
+          "cause": "inline table",
+          "count": 10
+        },
+        {
+          "cause": "tablesample",
+          "count": 7
+        },
+        {
+          "cause": "join",
+          "count": 5
+        },
+        {
+          "cause": "number",
+          "count": 5
+        },
+        {
+          "cause": "predicate",
+          "count": 5
+        },
+        {
+          "cause": "transform",
+          "count": 5
+        },
+        {
+          "cause": "groupByClause",
+          "count": 4
+        },
+        {
+          "cause": "identifier as",
+          "count": 4
+        },
+        {
+          "cause": "symbol :",
+          "count": 4
+        },
+        {
+          "cause": "shift",
+          "count": 3
+        },
+        {
+          "cause": "subquery",
+          "count": 3
+        },
+        {
+          "cause": "symbol !",
+          "count": 3
+        }
+      ],
+      "other": 44
+    },
+    "endOfInputByCause": {
+      "total": 13,
+      "byCause": [
+        {
+          "cause": "transform",
+          "count": 4
+        },
+        {
+          "cause": "interval",
+          "count": 2
+        },
+        {
+          "cause": "case",
+          "count": 1
+        },
+        {
+          "cause": "identifier by",
+          "count": 1
+        },
+        {
+          "cause": "identifier row",
+          "count": 1
+        },
+        {
+          "cause": "symbol $",
+          "count": 1
+        },
+        {
+          "cause": "typed literal",
+          "count": 1
+        },
+        {
+          "cause": "udf",
+          "count": 1
+        },
+        {
+          "cause": "window frame",
+          "count": 1
+        }
+      ]
+    },
+    "failureCauses": {
+      "total": 8,
+      "byKeyword": [
+        {
+          "keyword": "CTE",
+          "count": 4
+        },
+        {
+          "keyword": "select",
+          "count": 4
+        }
+      ]
+    }
+  },
+  "oracle": {
+    "reference": {
+      "repository": "apache/spark",
+      "tag": "v4.2.1",
+      "commit": "617618396087429b5627a86ce933bb0f5d6645cb",
+      "inputsTreeSha256": "ac6e28830d4dea859331ff04df31efbdd31c191c5a633895f5f3ba710d5e6b53",
+      "resultsTreeSha256": "78a3d9d059fa412e02066c335a1c44af79f84b98baef1c65eea73fc10f7250ba",
+      "analyzerResultsTreeSha256": "37ff22b649e63cb27ca3a5f8a44cfa07c4187252e553f804d760d9e0d7bd88fd",
+      "parserSuitesTreeSha256": "c0add0747ebd987fbd2ec44eebd7b5b1ecedcd8e48364cd6224c9cf2147c25c2"
+    },
+    "statements": {
+      "count": 18836,
+      "sha256": "3189abfd38344c8fc6069222c9a3f4039530d75331bfba3e234602f4e61848d2"
+    },
+    "blocks": 19296,
+    "matches": 16551,
+    "alignment": {
+      "matched": 16551,
+      "labelled": 16530,
+      "configVariants": {
+        "total": 11,
+        "statements": [
+          {
+            "file": "pipe-operators.sql",
+            "index": 292,
+            "class": "select",
+            "statement": "\nselect 1 | extend y",
+            "reason": "singleCharacterPipeOperator.enabled=false"
+          },
+          {
+            "file": "pipe-operators.sql",
+            "index": 297,
+            "class": "select",
+            "statement": "\n\n-- Try to use single pipe for SELECT - should fail with parse error.\ntable t\n| select x, y",
+            "reason": "singleCharacterPipeOperator.enabled=false"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 89,
+            "class": "select",
+            "statement": "\nselect 1 ! between 0 and 2",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 90,
+            "class": "select",
+            "statement": "\nselect 1 ! in (3, 4)",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 91,
+            "class": "select",
+            "statement": "\nselect 'hello' ! like 'world'",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 92,
+            "class": "select",
+            "statement": "\nselect 1 is ! null",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "predicate-functions.sql",
+            "index": 93,
+            "class": "select",
+            "statement": "\nselect false is ! true",
+            "reason": "bangEqualsNot=true"
+          },
+          {
+            "file": "view-schema-binding-config.sql",
+            "index": 2,
+            "class": "ddl",
+            "statement": "\n\n-- 1.a Attempts to use the SCHEMA BINDING clause fail with FEATURE_NOT_ENABLED\nCREATE OR REPLACE VIEW v WITH SCHEMA BINDING AS SELECT 1",
+            "reason": "viewSchemaBindingMode=false"
+          },
+          {
+            "file": "view-schema-binding-config.sql",
+            "index": 3,
+            "class": "ddl",
+            "statement": "\nCREATE OR REPLACE VIEW v WITH SCHEMA COMPENSATION AS SELECT 1",
+            "reason": "viewSchemaBindingMode=false"
+          },
+          {
+            "file": "view-schema-binding-config.sql",
+            "index": 4,
+            "class": "ddl",
+            "statement": "\nCREATE OR REPLACE VIEW v WITH SCHEMA TYPE EVOLUTION AS SELECT 1",
+            "reason": "viewSchemaBindingMode=false"
+          },
+          {
+            "file": "view-schema-binding-config.sql",
+            "index": 5,
+            "class": "ddl",
+            "statement": "\nCREATE OR REPLACE VIEW v WITH SCHEMA EVOLUTION AS SELECT 1",
+            "reason": "viewSchemaBindingMode=false"
+          }
+        ]
+      },
+      "labelExclusions": {
+        "total": 10,
+        "statements": [
+          {
+            "file": "execute-immediate.sql",
+            "index": 53,
+            "class": "other",
+            "statement": "\n\n-- internal syntax error\nEXECUTE IMMEDIATE 'SELCT Fa'",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "execute-immediate.sql",
+            "index": 54,
+            "class": "other",
+            "statement": "\n\n-- internal syntax error - test that both parseQuery and parsePlan fail\nEXECUTE IMMEDIATE 'SELCT Fa' INTO res_id",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "execute-immediate.sql",
+            "index": 74,
+            "class": "other",
+            "statement": "\nEXECUTE IMMEDIATE sql_string",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "identifier-clause.sql",
+            "index": 1,
+            "class": "select",
+            "statement": "\nSELECT IDENTIFIER(${colname} || '_1') FROM VALUES(1) AS T(c_1)",
+            "reason": "hive-template"
+          },
+          {
+            "file": "identifier-clause.sql",
+            "index": 199,
+            "class": "other",
+            "statement": "\n\n-- Test 11: Complex - IDENTIFIER with nested string operations\nEXECUTE IMMEDIATE 'SELECT IDENTIFIER(concat(:schema, ''.'', :table, ''.c1'')) FROM VALUES(named_struct(''c1'', 100)) AS IDENTIFIER(:ali…",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "identifier-clause.sql",
+            "index": 210,
+            "class": "other",
+            "statement": "\n\n-- Test 20: Error case - IDENTIFIER with too many parts from parameter coalescing\n-- This should error as column alias must be single identifier\nEXECUTE IMMEDIATE 'SELECT 1 AS IDENTIFIER(:schema ''.…",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "parse-query-correctness.sql",
+            "index": 57,
+            "class": "other",
+            "statement": "\n\n-- Garbage queries\n\nEXECUTE IMMEDIATE 'SELECT 1 JOIN SELECT 2' INTO v1",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "parse-query-correctness.sql",
+            "index": 59,
+            "class": "other",
+            "statement": "\n\nEXECUTE IMMEDIATE 'SELECT 1 VALUES (1)' INTO v1",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "parse-query-correctness.sql",
+            "index": 61,
+            "class": "other",
+            "statement": "\n\nEXECUTE IMMEDIATE 'SELECT 1 alias garbage garbage garbage' INTO v1",
+            "reason": "inner-execution"
+          },
+          {
+            "file": "parse-query-correctness.sql",
+            "index": 63,
+            "class": "other",
+            "statement": "\n\nEXECUTE IMMEDIATE 'SELECT 1 WITH abc' INTO v1",
+            "reason": "inner-execution"
+          }
+        ]
+      },
+      "unmatchedBlocks": {
+        "total": 2745,
+        "byReason": {
+          "config-variant": 2618,
+          "scripting-harness": 125,
+          "text-mismatch": 2
+        }
+      },
+      "unmatchedStatements": {
+        "total": 2285,
+        "byReason": {
+          "scripting-harness": 2280,
+          "text-mismatch": 4,
+          "ignored-input": 1
+        }
+      },
+      "unmatchedBlockSamples": [
+        {
+          "file": "binary_base64.sql",
+          "index": 0,
+          "reason": "config-variant",
+          "text": "SELECT X''"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 1,
+          "reason": "config-variant",
+          "text": "SELECT X'4561736F6E2059616F20323031382D31312D31373A31333A33333A3333'"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 2,
+          "reason": "config-variant",
+          "text": "SELECT CAST('Spark' as BINARY)"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 3,
+          "reason": "config-variant",
+          "text": "SELECT array( X'', X'4561736F6E2059616F20323031382D31312D31373A31333A33333A3333', CAST('Spark' as BINARY))"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 4,
+          "reason": "config-variant",
+          "text": "SELECT to_csv(named_struct('n', 1, 'info', X'4561736F6E2059616F20323031382D31312D31373A31333A33333A3333'))"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 5,
+          "reason": "config-variant",
+          "text": "select to_xml(named_struct('name', binary('Eason'), 'birth', 2018, 'org', binary('Kindergarten Cop')))"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 6,
+          "reason": "config-variant",
+          "text": "SELECT from_xml( to_xml(named_struct('name', binary('Eason'), 'birth', 2018, 'org', binary('Kindergarten Cop'))), 'name STRING, birth INT, org STRING')"
+        },
+        {
+          "file": "binary_base64.sql",
+          "index": 7,
+          "reason": "config-variant",
+          "text": "SELECT from_xml( to_xml(named_struct('name', binary('Eason'), 'birth', 2018, 'org', binary('Kindergarten Cop'))), 'name binary, birth INT, org binary')"
+        },
+        {
+          "file": "binary_basic.sql",
+          "index": 0,
+          "reason": "config-variant",
+          "text": "SELECT X''"
+        },
+        {
+          "file": "binary_basic.sql",
+          "index": 1,
+          "reason": "config-variant",
+          "text": "SELECT X'4561736F6E2059616F20323031382D31312D31373A31333A33333A3333'"
+        }
+      ],
+      "unmatchedStatementSamples": [
+        {
+          "file": "comments.sql",
+          "index": 7,
+          "reason": "text-mismatch",
+          "text": "* FROM testData"
+        },
+        {
+          "file": "comments.sql",
+          "index": 8,
+          "reason": "text-mismatch",
+          "text": "*/ SELECT 'selected content' AS eighth"
+        },
+        {
+          "file": "postgreSQL/comments.sql",
+          "index": 5,
+          "reason": "text-mismatch",
+          "text": "'embedded' AS x2"
+        },
+        {
+          "file": "postgreSQL/comments.sql",
+          "index": 6,
+          "reason": "text-mismatch",
+          "text": "*/ SELECT Hoo boy. Still two deep... */ Now just one deep... */ 'deeply nested example' AS sixth"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 0,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE products ( product_id INT, product_name STRING, product_category STRING, product_price DOUBLE, product_cost DECIMAL(10, 2), supplier_id INT, supplier_name STRING, supplier_contact STRING,…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 1,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE customers ( customer_id INT, customer_name STRING, customer_email STRING, customer_phone STRING, customer_address_1 STRING, customer_address_2 STRING, customer_city STRING, customer_state…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 2,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE orders ( order_id INT, customer_id INT, order_date TIMESTAMP, order_status STRING, order_total DOUBLE, order_tax DOUBLE, order_discount DOUBLE, order_shipping DOUBLE, order_shipping_addre…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 3,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE order_items ( order_item_id INT, order_id INT, product_id INT, item_quantity INT, item_price_per_unit DOUBLE, item_discount DOUBLE, item_tax DOUBLE, item_total DOUBLE, item_status STRING,…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 4,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE employees ( employee_id INT, employee_name STRING, employee_email STRING, employee_phone STRING, employee_position STRING, employee_department STRING, employee_hire_date TIMESTAMP, employ…"
+        },
+        {
+          "file": "scripting/randomly_generated_scripts.sql",
+          "index": 5,
+          "reason": "scripting-harness",
+          "text": "CREATE TABLE suppliers ( supplier_id INT, supplier_name STRING, supplier_contact STRING, supplier_contact_role STRING, supplier_contact_email STRING, supplier_contact_phone_1 STRING, supplier_contact_…"
+        }
+      ]
+    },
+    "byClass": {
+      "select": {
+        "total": 12367,
+        "sparkAccepted": 12155,
+        "sparkRejected": 212,
+        "trueAccept": 12155,
+        "trueReject": 212,
+        "falseAccept": 0,
+        "falseReject": 0,
+        "parity": 1.0
+      },
+      "with": {
+        "total": 272,
+        "sparkAccepted": 268,
+        "sparkRejected": 4,
+        "trueAccept": 268,
+        "trueReject": 4,
+        "falseAccept": 0,
+        "falseReject": 0,
+        "parity": 1.0
+      },
+      "ddl": {
+        "total": 2075,
+        "sparkAccepted": 2055,
+        "sparkRejected": 20,
+        "trueAccept": 2055,
+        "trueReject": 20,
+        "falseAccept": 0,
+        "falseReject": 0,
+        "parity": 1.0
+      },
+      "dml": {
+        "total": 869,
+        "sparkAccepted": 869,
+        "sparkRejected": 0,
+        "trueAccept": 869,
+        "trueReject": 0,
+        "falseAccept": 0,
+        "falseReject": 0,
+        "parity": 1.0
+      },
+      "set": {
+        "total": 281,
+        "sparkAccepted": 273,
+        "sparkRejected": 8,
+        "trueAccept": 273,
+        "trueReject": 8,
+        "falseAccept": 0,
+        "falseReject": 0,
+        "parity": 1.0
+      },
+      "describe": {
+        "total": 173,
+        "sparkAccepted": 166,
+        "sparkRejected": 7,
+        "trueAccept": 166,
+        "trueReject": 7,
+        "falseAccept": 0,
+        "falseReject": 0,
+        "parity": 1.0
+      },
+      "other": {
+        "total": 493,
+        "sparkAccepted": 485,
+        "sparkRejected": 8,
+        "trueAccept": 485,
+        "trueReject": 8,
+        "falseAccept": 0,
+        "falseReject": 0,
+        "parity": 1.0
+      }
+    },
+    "overall": {
+      "total": 16530,
+      "sparkAccepted": 16271,
+      "sparkRejected": 259,
+      "trueAccept": 16271,
+      "trueReject": 259,
+      "falseAccept": 0,
+      "falseReject": 0,
+      "parity": 1.0
+    },
+    "composition": {
+      "accepted": {
+        "data-or-empty": 3571,
+        "data": 9615,
+        "analysis-exception": 2364,
+        "other-exception": 691,
+        "plan": 30
+      },
+      "rejected": {
+        "org.apache.spark.sql.catalyst.parser.ParseException": 259
+      }
+    },
+    "falseAccepts": [],
+    "falseRejects": [],
+    "analyzer": {
+      "available": true,
+      "files": 344,
+      "blocks": 19171,
+      "compared": 19171,
+      "agree": 19171,
+      "disagree": 0,
+      "disagreementSamples": []
+    }
+  },
+  "grammar": {
+    "reference": {
+      "repository": "apache/spark",
+      "tag": "v4.2.1",
+      "commit": "617618396087429b5627a86ce933bb0f5d6645cb",
+      "parserSha256": "22f8da9555b632e8fa7ae8a1fb46f74be20f8e788e78d14d08097235952b06e2",
+      "lexerSha256": "08dd0747c33d2ec7d9e070a3e3404ea6e6d11c9160ed3e179df5f7abd9f19842"
+    },
+    "parser": {
+      "ruleCount": 285,
+      "alternativeCount": 1552,
+      "status": {
+        "tested": 256,
+        "implemented": 2,
+        "partial": 0,
+        "missing": 26,
+        "out-of-scope": 1
+      },
+      "byClass": {
+        "select": {
+          "rules": 146,
+          "tested": 145,
+          "implemented": 1,
+          "partial": 0,
+          "missing": 0
+        },
+        "with": {
+          "rules": 20,
+          "tested": 20,
+          "implemented": 0,
+          "partial": 0,
+          "missing": 0
+        },
+        "ddl": {
+          "rules": 200,
+          "tested": 199,
+          "implemented": 1,
+          "partial": 0,
+          "missing": 0
+        },
+        "dml": {
+          "rules": 164,
+          "tested": 163,
+          "implemented": 1,
+          "partial": 0,
+          "missing": 0
+        },
+        "set": {
+          "rules": 146,
+          "tested": 145,
+          "implemented": 1,
+          "partial": 0,
+          "missing": 0
+        },
+        "describe": {
+          "rules": 150,
+          "tested": 149,
+          "implemented": 1,
+          "partial": 0,
+          "missing": 0
+        },
+        "other": {
+          "rules": 250,
+          "tested": 248,
+          "implemented": 2,
+          "partial": 0,
+          "missing": 0
+        }
+      }
+    },
+    "lexer": {
+      "ruleCount": 488,
+      "nonFragmentCount": 482,
+      "fragments": 6,
+      "status": {
+        "tested": 427,
+        "implemented": 53,
+        "partial": 2,
+        "missing": 0,
+        "out-of-scope": 0
+      }
+    }
+  }
+}
