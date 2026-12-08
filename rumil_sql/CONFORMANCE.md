@@ -2352,6 +2352,8 @@ SET VARIABLE | VAR (name, ...) = (query)
 SET PATH = (DEFAULT_PATH | SYSTEM_PATH | PATH | CURRENT_DATABASE
             | CURRENT_SCHEMA | catalog.schema), ...
 SET TIME ZONE ('zone' | LOCAL | INTERVAL ...)
+SET "configKey" [= `configValue`]
+RESET "configKey"
 ```
 
 The `SET key[=value]` body is the pinned grammar's `SET .*?` escape hatch, so
@@ -2363,6 +2365,11 @@ PATH` reuses the multipart name, and a plain element must have a catalog and a
 schema. `SET TIME ZONE` accepts a string, `LOCAL`, or an interval; the interval
 must have no month or day component, no sub-second component, and an offset
 within ±18 hours, matching `visitSetTimeZone`.
+
+Increment 82 added the pinned quoted configuration forms: `SET "key"` and
+`SET "key" = `value`` use the `quotedIdentifier` `configKey` and the
+`backQuotedIdentifier` `configValue` rules, and `RESET "key"` accepts the same
+quoted key. `SET ROLE ...` is the pinned failure alternative and rejects.
 
 `SqlSet` carries the kind (`config`, `variable`, `path`, `timeZone`), the
 configuration key and value, the `all` and `verbose` flags, the variable
@@ -2377,6 +2384,58 @@ are `SET PATH = my_schema_no_catalog` (`sql-path.sql:34`), `SET VARIABLE () =
 0 -> 273 and false rejects 273 -> 0; SET parity is 100.00%. Overall true accepts
 move 15,681 -> 15,954 and false rejects 591 -> 318; overall parity moves
 96.43% -> 98.08%. False accepts remain 0.
+
+## Final statement remainder and pipelines
+
+Increment 82 added the remaining pinned `statement` alternatives that the
+subset grammars did not model with a dedicated AST. They parse as
+`SqlSyn.extraStatement` and lower to `SqlExtraStatement(kind)`, where `kind`
+is the leading keyword sequence:
+
+```text
+SET CATALOG name
+ANALYZE TABLES [(FROM | IN) name] COMPUTE STATISTICS [simpleIdentifier]
+ALTER TABLE name [PARTITION (...)] REPLACE COLUMNS (qualifiedColType, ...)
+ALTER TABLE name DROP [IF EXISTS] PARTITION (...), ... [PURGE]
+ALTER TABLE name RECOVER PARTITIONS
+ALTER TABLE name (CLUSTER BY (name, ...) | CLUSTER BY NONE)
+ALTER TABLE name DEFAULT COLLATION name
+ALTER TABLE name ADD tableConstraintDefinition
+ALTER TABLE name DROP CONSTRAINT [IF EXISTS] name [RESTRICT | CASCADE]
+CREATE [OR REPLACE] VIEW [IF NOT EXISTS] name ... AS codeLiteral
+DECLARE name [ASENSITIVE | INSENSITIVE] CURSOR FOR query [FOR READ ONLY]
+OPEN name [USING (...)]
+FETCH [NEXT FROM | FROM] name INTO name, ...
+CLOSE name
+SHOW [simpleIdentifier]? FUNCTIONS ... | SHOW PROCEDURES ... |
+  SHOW CATALOGS [...] | SHOW COLLATIONS [...]
+DESCRIBE | DESC PROCEDURE name
+LOAD DATA [LOCAL] INPATH '...' [OVERWRITE] INTO TABLE name [PARTITION (...)]
+ADD | LIST simpleIdentifier <rest>
+DROP INDEX [IF EXISTS] name ON [TABLE] name
+CALL name (arguments)
+```
+
+The pipeline forms are `CREATE MATERIALIZED VIEW name ...`,
+`CREATE STREAMING TABLE name ...`, and
+`CREATE FLOW name [COMMENT '...'] AS INSERT INTO ... query`, with the header
+rules `materializedView`, `streamingTable`, `createPipelineDatasetHeader`, and
+`createPipelineFlowHeader`. They reuse the table-element list, the free-order
+`createTableClauses`, the query grammar, and the DML insert statement.
+
+`unsupportedHiveNativeCommands` implements the 44 pinned Hive command heads
+(`CREATE ROLE`, `LOCK TABLE`, `SHOW ROLES`, `DFS`, the `ALTER TABLE ...` Hive
+variants, and the rest). The `failNativeCommand` alternative matches a head and
+then fails, so those statements are rejected exactly like Spark's
+`#failNativeCommand`; the table, view, and index alternatives are tried first
+so `CREATE INDEX`, `DROP INDEX`, and `SHOW CREATE TABLE` keep their real
+parsers. The `NAMESPACE` spelling is accepted for `CREATE`, `ALTER`, and `DROP`
+alongside `SCHEMA` and `DATABASE`.
+
+The 26 unclassed compound/scripting rules (`compoundOrSingleStatement`,
+`beginEndCompoundBlock`, `whileStatement`, `ifElseStatement`, and the rest)
+remain outside the gated statement subset; the parser's `statement` rule does
+not include them.
 
 ## DECLARE statements
 
@@ -2394,7 +2453,10 @@ rejects `DECLARE name` with no type and no initializer, matching Spark's
 `VARIABLE_TYPE_OR_DEFAULT_REQUIRED`. `DECLARE VARIABLE IF NOT EXISTS ...` is
 rejected because `IF` is read as the name and `NOT` as the type, leaving
 `EXISTS` as trailing input; the pinned grammar has no `IF NOT EXISTS` clause.
-The cursor and handler alternatives stay out.
+The cursor alternatives are implemented in the final statement grammar:
+`DECLARE name [ASENSITIVE|INSENSITIVE] CURSOR FOR query [FOR READ ONLY]`,
+`OPEN name [USING (...)]`, `FETCH [NEXT FROM|FROM] name INTO targets`, and
+`CLOSE name`. The handler alternative stays out.
 
 `SqlDeclare` carries `orReplace`, the `VARIABLE`/`VAR` flag, the declared
 names, the optional type, and the optional initializer. It is a `SqlMetadata`
@@ -2642,8 +2704,9 @@ The name reuses the DDL identifier-lite or multipart name rule and the
 partition spec reuses the DDL rule, including the dynamic-key form
 `PARTITION (ds, hr)`. The statistics scope is plain, `NOSCAN`, `FOR COLUMNS`,
 or `FOR ALL COLUMNS`. Spark's builder accepts only `NOSCAN` in the
-`simpleIdentifier` slot; any other word there rejects. `ANALYZE TABLES` has no
-corpus statement and stays out.
+`simpleIdentifier` slot; any other word there rejects. Increment 82 added
+`ANALYZE TABLES [(FROM|IN) name] COMPUTE STATISTICS [simpleIdentifier]` in the
+extra statement grammar.
 
 `SqlAnalyze` carries the name, the optional partition spec, the scope, the
 `FOR COLUMNS` name list, and the `NOSCAN` flag. It is a `SqlMetadata` subclass
@@ -2925,9 +2988,14 @@ rules, `tableElementList`/`tableElement`,
 (2), `codeLiteral`, `comment` (2), `multipartIdentifierPropertyList`/
 `multipartIdentifierProperty` (1 each), `constantList`, `nestedConstantList`,
 `transformArgument` (2), `partitionField` (2), `transform` (2), and
-`alterColumnAction` (6). The parser status is 247 tested / 2 implemented / 2
-partial / 33 missing / 1 out-of-scope. DDL is 100%; other is 96.40%, so the
-gate is 1 FAIL / 34 PASS.
+`alterColumnAction` (6). Increment 82 credited the last nine other-class rules:
+`statement` (92 alternatives), `setResetStatement` (13), `materializedView`,
+`streamingTable`, `createPipelineDatasetHeader`, `createPipelineFlowHeader`,
+`configKey`, `configValue`, and `unsupportedHiveNativeCommands` (44
+alternatives). The 26 unclassed compound/scripting rules stay outside the
+gated subset. The parser status is 256 tested / 2 implemented / 0 partial / 26
+missing / 1 out-of-scope. Every statement class is 100%, so the gate is 0 FAIL
+/ 35 PASS.
 
 ### Parser rules
 
@@ -2963,19 +3031,19 @@ gate is 1 FAIL / 34 PASS.
 | `singleTableSchema` | 1 | 0 | missing |  |
 | `singlePathElementList` | 1 | 0 | missing |  |
 | `singleRoutineParamList` | 1 | 0 | missing |  |
-| `statement` | 92 | 51 | partial | other |
-| `materializedView` | 1 | 0 | missing | other |
-| `streamingTable` | 1 | 0 | missing | other |
-| `createPipelineDatasetHeader` | 1 | 0 | missing | other |
+| `statement` | 92 | 92 | tested | other |
+| `materializedView` | 1 | 1 | tested | other |
+| `streamingTable` | 1 | 1 | tested | other |
+| `createPipelineDatasetHeader` | 1 | 1 | tested | other |
 | `streamRelationPrimary` | 4 | 4 | tested | ddl, describe, dml, other, select, set |
-| `setResetStatement` | 13 | 7 | partial | other |
+| `setResetStatement` | 13 | 13 | tested | other |
 | `pathElement` | 6 | 6 | tested | other |
 | `executeImmediate` | 1 | 1 | tested | other |
 | `executeImmediateUsing` | 2 | 2 | tested | other |
 | `timezone` | 2 | 2 | tested | other |
-| `configKey` | 1 | 0 | missing | other |
-| `configValue` | 1 | 0 | missing | other |
-| `unsupportedHiveNativeCommands` | 44 | 0 | missing | other |
+| `configKey` | 1 | 1 | tested | other |
+| `configValue` | 1 | 1 | tested | other |
+| `unsupportedHiveNativeCommands` | 44 | 44 | tested | other |
 | `createTableHeader` | 1 | 1 | tested | other |
 | `replaceTableHeader` | 1 | 1 | tested | other |
 | `clusterBySpec` | 1 | 1 | tested | ddl, other |
@@ -2990,7 +3058,7 @@ gate is 1 FAIL / 34 PASS.
 | `partitionSpecLocation` | 1 | 1 | tested | ddl, other |
 | `partitionSpec` | 1 | 1 | tested | ddl, describe, dml, other |
 | `partitionVal` | 2 | 2 | tested | ddl, describe, dml, other |
-| `createPipelineFlowHeader` | 1 | 0 | missing | other |
+| `createPipelineFlowHeader` | 1 | 1 | tested | other |
 | `namespace` | 3 | 3 | tested | ddl, describe, other |
 | `namespaces` | 3 | 3 | tested | describe, other |
 | `variable` | 2 | 2 | tested | ddl, other |
@@ -3226,8 +3294,8 @@ gate is 1 FAIL / 34 PASS.
 | Rules | 488 |
 | Non-fragment | 482 |
 | Fragments | 6 |
-| Tested | 414 |
-| Implemented, untested | 66 |
+| Tested | 427 |
+| Implemented, untested | 53 |
 | Partial | 2 |
 | Missing | 0 |
 
@@ -3286,62 +3354,66 @@ shared-core tests. Increment 80 moved `DATABASES`, `FILEFORMAT`, `HANDLER`,
 `SCHEMAS`, and `STORED` from the hint, directory, and SHOW-namespaces tests.
 Increment 81 moved `ALWAYS`, `BIGINT`, `CONSTRAINT`, `DIRECTORIES`, `ENFORCED`,
 `EXTERNAL`, `FOREIGN`, `GENERATED`, `IDENTITY`, `NORELY`, `RELY`, and `SKEWED`
-from the constraint, generation, and create-table tests.
+from the constraint, generation, and create-table tests. Increment 82 moved
+`COLLATIONS`, `DFS`, `FETCH`, `FLOW`, `INPATH`, `LOAD`, `MATERIALIZED`,
+`PROCEDURE`, `PROCEDURES`, `ROLE`, `ROLES`, `STREAMING`, and `TOUCH` from the
+final statement, pipeline, and SET tests.
 
-**tested** (414)
+**tested** (427)
 
 ```text
 ADD, AFTER, AGGREGATE, ALL, ALTER, ALWAYS, AMPERSAND, ANALYZE, AND, ANTI, ANY, ANY_VALUE, APPROX,
 ARRAY, ARROW, AS, ASC, ASTERISK, AT, BANG, BERNOULLI, BETWEEN, BIGINT, BINARY, BINARY_HEX, BINDING,
 BOOLEAN, BOTH, BUCKET, BUCKETS, BY, BYTE, CACHE, CALL, CALLED, CASCADE, CASE, CAST, CATALOG,
 CATALOGS, CHANGE, CHANGES, CHAR, CHARACTER, CHECK, CLEAR, CLOSE, CLUSTER, CLUSTERED, CODEGEN,
-COLLATE, COLLATION, COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT, COMPENSATION,
-COMPUTE, CONCAT_PIPE, CONDITION, CONSTRAINT, CONTAINS, CONTINUE, COST, CREATE, CROSS, CUBE, CURRENT,
-CURRENT_DATABASE, CURRENT_DATE, CURRENT_PATH, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, CURSOR,
-DATA, DATABASE, DATABASES, DATE, DATEADD, DATEDIFF, DATE_ADD, DATE_DIFF, DAY, DAYOFYEAR, DAYS,
-DBPROPERTIES, DEC, DECIMAL, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER, DELAY, DELETE,
-DELIMITED, DESC, DESCRIBE, DETERMINISTIC, DIRECTORIES, DIRECTORY, DISTANCE, DISTINCT, DISTRIBUTE,
-DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, ENFORCED, EQ, ESCAPE, ESCAPED, EVOLUTION,
-EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND, EXTENDED, EXTERNAL,
-EXTRACT, FALSE, FAT_ARROW, FIELDS, FILEFORMAT, FILTER, FIRST, FLOAT, FOLLOWING, FOR, FOREIGN,
-FORMAT, FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GENERATED, GEOGRAPHY, GEOMETRY, GLOBAL, GROUP,
-GROUPING, GT, HANDLER, HAT, HAVING, HENT_END, HENT_START, HOUR, HOURS, IDENTIFIED, IDENTIFIER,
-IDENTIFIER_KW, IDENTITY, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN, INCLUDE, INCLUSIVE, INCREMENT,
-INDEX, INDEXES, INNER, INPUT, INPUTFORMAT, INSENSITIVE, INSERT, INT, INTEGER, INTERSECT, INTERVAL,
-INTO, INVOKER, IS, ITEMS, JOIN, JSON, KEY, KEYS, LANGUAGE, LAST, LATERAL, LAZY, LEADING, LEAVE,
-LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT, LINES, LIST, LOCAL, LOCATION, LOCK, LOGICAL,
-LONG, LT, MAP, MATCHED, MAX, MERGE, MICROSECOND, MICROSECONDS, MILLISECOND, MILLISECONDS, MINUS,
-MINUTE, MINUTES, MONTH, MONTHS, MSCK, NAME, NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NATURAL,
-NEAREST, NEQ, NEQJ, NEXT, NO, NONE, NORELY, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY,
-OPEN, OPERATOR_PIPE, OPTION, OPTIONS, OR, ORDER, OUT, OUTER, OUTPUTFORMAT, OVER, OVERLAY, OVERWRITE,
-PARTITION, PARTITIONED, PARTITIONS, PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION,
-PRECEDING, PRIMARY, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, QUESTION, RANGE, READ, READS,
-RECORDREADER, RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RELY,
-RENAME, REPAIR, REPEAT, REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT,
-RIGHT_BRACKET, RIGHT_PAREN, RLIKE, ROLLUP, ROW, ROWS, SCHEMA, SCHEMAS, SECOND, SECONDS, SECURITY,
+COLLATE, COLLATION, COLLATIONS, COLLECTION, COLON, COLUMN, COLUMNS, COMMA, COMMENT, COMMIT,
+COMPENSATION, COMPUTE, CONCAT_PIPE, CONDITION, CONSTRAINT, CONTAINS, CONTINUE, COST, CREATE, CROSS,
+CUBE, CURRENT, CURRENT_DATABASE, CURRENT_DATE, CURRENT_PATH, CURRENT_TIME, CURRENT_TIMESTAMP,
+CURRENT_USER, CURSOR, DATA, DATABASE, DATABASES, DATE, DATEADD, DATEDIFF, DATE_ADD, DATE_DIFF, DAY,
+DAYOFYEAR, DAYS, DBPROPERTIES, DEC, DECIMAL, DECLARE, DEFAULT, DEFAULT_PATH, DEFINED, DEFINER,
+DELAY, DELETE, DELIMITED, DESC, DESCRIBE, DETERMINISTIC, DFS, DIRECTORIES, DIRECTORY, DISTANCE,
+DISTINCT, DISTRIBUTE, DIV, DO, DOT, DOUBLE, DOUBLE_COLON, DROP, ELSE, END, ENFORCED, EQ, ESCAPE,
+ESCAPED, EVOLUTION, EXACT, EXCEPT, EXCLUDE, EXCLUSIVE, EXECUTE, EXISTS, EXIT, EXPLAIN, EXTEND,
+EXTENDED, EXTERNAL, EXTRACT, FALSE, FAT_ARROW, FETCH, FIELDS, FILEFORMAT, FILTER, FIRST, FLOAT,
+FLOW, FOLLOWING, FOR, FOREIGN, FORMAT, FORMATTED, FROM, FULL, FUNCTION, FUNCTIONS, GENERATED,
+GEOGRAPHY, GEOMETRY, GLOBAL, GROUP, GROUPING, GT, HANDLER, HAT, HAVING, HENT_END, HENT_START, HOUR,
+HOURS, IDENTIFIED, IDENTIFIER, IDENTIFIER_KW, IDENTITY, IF, IGNORE, ILIKE, IMMEDIATE, IMPORT, IN,
+INCLUDE, INCLUSIVE, INCREMENT, INDEX, INDEXES, INNER, INPATH, INPUT, INPUTFORMAT, INSENSITIVE,
+INSERT, INT, INTEGER, INTERSECT, INTERVAL, INTO, INVOKER, IS, ITEMS, JOIN, JSON, KEY, KEYS,
+LANGUAGE, LAST, LATERAL, LAZY, LEADING, LEAVE, LEFT, LEFT_BRACKET, LEFT_PAREN, LEVEL, LIKE, LIMIT,
+LINES, LIST, LOAD, LOCAL, LOCATION, LOCK, LOGICAL, LONG, LT, MAP, MATCHED, MATERIALIZED, MAX, MERGE,
+MICROSECOND, MICROSECONDS, MILLISECOND, MILLISECONDS, MINUS, MINUTE, MINUTES, MONTH, MONTHS, MSCK,
+NAME, NAMESPACE, NAMESPACES, NANOSECOND, NANOSECONDS, NATURAL, NEAREST, NEQ, NEQJ, NEXT, NO, NONE,
+NORELY, NOT, NSEQ, NULL, NULLS, NUMERIC, OF, OFFSET, ON, ONLY, OPEN, OPERATOR_PIPE, OPTION, OPTIONS,
+OR, ORDER, OUT, OUTER, OUTPUTFORMAT, OVER, OVERLAY, OVERWRITE, PARTITION, PARTITIONED, PARTITIONS,
+PATH, PERCENT, PERCENTLIT, PIPE, PIVOT, PLACING, PLUS, POSITION, PRECEDING, PRIMARY, PROCEDURE,
+PROCEDURES, PROPERTIES, PURGE, QUALIFY, QUARTER, QUERY, QUESTION, RANGE, READ, READS, RECORDREADER,
+RECORDWRITER, RECOVER, RECURSION, RECURSIVE, REDUCE, REFERENCES, REFRESH, RELY, RENAME, REPAIR,
+REPEAT, REPEATABLE, REPLACE, RESET, RESPECT, RESTRICT, RETURN, RETURNS, RIGHT, RIGHT_BRACKET,
+RIGHT_PAREN, RLIKE, ROLE, ROLES, ROLLUP, ROW, ROWS, SCHEMA, SCHEMAS, SECOND, SECONDS, SECURITY,
 SELECT, SEMI, SEMICOLON, SEPARATED, SERDE, SERDEPROPERTIES, SESSION_USER, SET, SETMINUS, SETS,
 SHIFT_LEFT, SHIFT_RIGHT, SHIFT_RIGHT_UNSIGNED, SHORT, SHOW, SIMILARITY, SINGLE, SKEWED, SLASH, SOME,
-SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STATISTICS, STORED, STREAM, STRING, STRUCT,
-SUBSTR, SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES,
+SORT, SORTED, SOURCE, SPECIFIC, SQL, SQLSTATE, START, STATISTICS, STORED, STREAM, STREAMING, STRING,
+STRUCT, SUBSTR, SUBSTRING, SYNC, SYSTEM, SYSTEM_PATH, SYSTEM_TIME, SYSTEM_VERSION, TABLE, TABLES,
 TABLESAMPLE, TARGET, TBLPROPERTIES, TEMPORARY, TERMINATED, THEN, TILDE, TIME, TIMEDIFF, TIMESTAMP,
-TIMESTAMPADD, TIMESTAMPDIFF, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TRAILING, TRANSFORM, TRIM, TRUE,
-TRUNCATE, TRY_CAST, TYPE, UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED, UNSET,
-UPDATE, USE, USER, USING, VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW, VIEWS,
-VOID, WATERMARK, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS, ZONE
+TIMESTAMPADD, TIMESTAMPDIFF, TIMESTAMP_LTZ, TIMESTAMP_NTZ, TO, TOUCH, TRAILING, TRANSFORM, TRIM,
+TRUE, TRUNCATE, TRY_CAST, TYPE, UNBOUNDED, UNCACHE, UNION, UNIQUE, UNKNOWN, UNPIVOT, UNRECOGNIZED,
+UNSET, UPDATE, USE, USER, USING, VALUE, VALUES, VAR, VARCHAR, VARIABLE, VARIANT, VERSION, VIEW,
+VIEWS, VOID, WATERMARK, WEEK, WEEKS, WHEN, WHERE, WINDOW, WITH, WITHIN, WITHOUT, WS, YEAR, YEARS,
+ZONE
 ```
 
-**implemented** (66)
+**implemented** (53)
 
 ```text
 ARCHIVE, ASENSITIVE, ATOMIC, AUTHORIZATION, BACKQUOTED_IDENTIFIER, BEGIN,
-BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT_LITERAL, BRACKETED_COMMENT, COLLATIONS,
-COMPACT, COMPACTIONS, CONCATENATE, CURRENT_SCHEMA, DECIMAL_VALUE, DFS, DOLLAR_QUOTED_STRING_BODY,
+BEGIN_DOLLAR_QUOTED_STRING, BIGDECIMAL_LITERAL, BIGINT_LITERAL, BRACKETED_COMMENT, COMPACT,
+COMPACTIONS, CONCATENATE, CURRENT_SCHEMA, DECIMAL_VALUE, DOLLAR_QUOTED_STRING_BODY,
 DOUBLEQUOTED_STRING, DOUBLE_LITERAL, ELSEIF, END_DOLLAR_QUOTED_STRING, EXCHANGE, EXPONENT_VALUE,
-EXPORT, FETCH, FLOAT_LITERAL, FLOW, FOUND, GRANT, INPATH, INTEGER_VALUE, ITERATE, LOAD, LOCKS, LOOP,
-MACRO, MATERIALIZED, MEASURE, METRICS, MODIFIES, OVERLAPS, PRINCIPALS, PROCEDURE, PROCEDURES, REAL,
-REVOKE, ROLE, ROLES, ROLLBACK, SIMPLE_COMMENT, SMALLINT, SMALLINT_LITERAL, SQLEXCEPTION, STRATIFY,
-STREAMING, STRING_LITERAL, TINYINT, TINYINT_LITERAL, TOUCH, TRANSACTION, TRANSACTIONS, UNARCHIVE,
-UNLOCK, UNTIL, WHILE
+EXPORT, FLOAT_LITERAL, FOUND, GRANT, INTEGER_VALUE, ITERATE, LOCKS, LOOP, MACRO, MEASURE, METRICS,
+MODIFIES, OVERLAPS, PRINCIPALS, REAL, REVOKE, ROLLBACK, SIMPLE_COMMENT, SMALLINT, SMALLINT_LITERAL,
+SQLEXCEPTION, STRATIFY, STRING_LITERAL, TINYINT, TINYINT_LITERAL, TRANSACTION, TRANSACTIONS,
+UNARCHIVE, UNLOCK, UNTIL, WHILE
 ```
 
 **partial** (2)
@@ -3381,7 +3453,7 @@ check passes.
 | Grammar coverage, dml | 100% of 164 rules | 100.00% | PASS |
 | Grammar coverage, set | 100% of 146 rules | 100.00% | PASS |
 | Grammar coverage, describe | 100% of 150 rules | 100.00% | PASS |
-| Grammar coverage, other | 100% of 250 rules | 96.40% | FAIL |
+| Grammar coverage, other | 100% of 250 rules | 100.00% | PASS |
 | Parser rule count | 285 | 285 | PASS |
 | Lexer non-fragment rule count | 482 | 482 | PASS |
 | Round-trip failures | 0 | 0 | PASS |
@@ -3484,8 +3556,8 @@ Not implemented:
 
 - `MERGE WITH SCHEMA EVOLUTION`, `WHEN NOT MATCHED BY TARGET`,
   `INSERT OVERWRITE` inside a multi-insert branch,
-  `CREATE OR REPLACE TABLE`, `ALTER TABLE ... RECOVER PARTITIONS`,
-  and a `WITH` prefix on a `DELETE`/`UPDATE`/`MERGE`.
+  `CREATE OR REPLACE TABLE`, and a `WITH` prefix on a
+  `DELETE`/`UPDATE`/`MERGE`.
 - The `ARRAY`/`MAP` constructors. The complex *types* (`ARRAY<...>`,
   `MAP<...>`, `STRUCT<...>`, `VARIANT`) are in scope.
 - Lowercase `l`, `s`, `y`, and `bd` numeric suffixes stay identifiers; only
@@ -3499,9 +3571,8 @@ Not implemented:
   not change.
 - DDL collation in `CREATE TABLE ... COLLATE` and `ALTER ... COLLATE`; the
   view `DEFAULT COLLATION` and the routine characteristic are implemented.
-- The `NAMESPACE` spelling of a schema or database: `CREATE`, `ALTER`, and
-  `DROP NAMESPACE` are not accepted; only `SCHEMA` and `DATABASE` are. Duplicate
-  namespace clauses parse, matching the pinned grammar's repeated clause group;
+- Duplicate namespace clauses parse, matching the pinned grammar's repeated
+  clause group;
   Spark's `AstBuilder` rejects a duplicate `COMMENT`, `LOCATION`,
   `DEFAULT COLLATION`, or properties clause. This parser keeps the first
   comment, location, and collation and merges the property lists.
@@ -5076,6 +5147,36 @@ accepted statements found 0 differences, 0 removals, and 0 additions. Parity
 is 16,530 / 16,271 / 259 / 0 / 0, the statement SHA-256 and the 697/146 corpus
 are unchanged, and the l0 section is unchanged; only the grammar section of
 `expected.json` changed. The suite has 2401 passing tests and 5 skips.
+
+Increment 82 closed the last gated statement rules and the SET NULL
+semantic. `ALTER ... ALTER COLUMN a SET NULL` now lowers to
+`SqlAlterNullAction.dropNotNull` (the nullable side), while `SET NOT NULL`
+stays `setNotNull` and `DROP NOT NULL` stays `dropNotNull`; `SET DEFAULT` and
+`DROP DEFAULT` keep their actions. The extra statement grammar
+(`SqlExtraStatement`) adds `SET CATALOG`, `ANALYZE TABLES`, the `ALTER TABLE`
+remainder (`REPLACE COLUMNS`, `DROP PARTITION`, `RECOVER PARTITIONS`,
+`CLUSTER BY`, `DEFAULT COLLATION`, `ADD`/`DROP CONSTRAINT`), the metric view
+over `codeLiteral`, the cursor forms, the `SHOW FUNCTIONS`/`PROCEDURES`/
+`CATALOGS`/`COLLATIONS` and `DESCRIBE PROCEDURE` forms, `LOAD DATA`, `ADD`/
+`LIST` resources, `DROP INDEX`, `CALL`, the materialized/streaming pipeline
+datasets, and `CREATE FLOW ... AS INSERT ...`. The `NAMESPACE` spelling is
+accepted for `CREATE`/`ALTER`/`DROP` alongside `SCHEMA` and `DATABASE`. The
+quoted configuration forms `SET "key" [= `value`]` and `RESET "key"` use the
+pinned `configKey`/`configValue`, and `SET ROLE ...` is the pinned failure
+alternative. `unsupportedHiveNativeCommands` has all 44 heads and the
+`failNativeCommand` branch rejects them. `SET CATALOG` takes a name rather than
+a full expression so the `ErrorParserSuite:67` `SET CATALOG test-test` reject
+segment stays rejected.
+
+The matrix is 256 tested / 2 implemented / 0 partial / 26 missing / 1
+out-of-scope; every statement class is 250/250 or equivalent, so the gate is
+0 FAIL / 35 PASS. The 26 missing are the unclassed compound/scripting rules,
+which the pinned `statement` does not include. The lexer is 427 tested / 53
+implemented / 2 partial / 0 missing. The AST probe over the 16,928 accepted
+statements found 0 differences, 0 removals, and 0 additions. Parity is 16,530 /
+16,271 / 259 / 0 / 0, the statement SHA-256 and the 697/146 corpus are
+unchanged, and the l0 section is unchanged; only the grammar section of
+`expected.json` changed. The suite has 2414 passing tests and 5 skips.
 
 Increment 4 validated the 99 former false accepts. SELECT false accepts fell
 from 99 to 0, true rejects rose from 83 to 182, true accepts stayed at 9,598,

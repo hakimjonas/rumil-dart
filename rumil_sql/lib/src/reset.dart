@@ -24,10 +24,18 @@ final class SqlResetGrammar {
   final SqlGrammar grammar;
 
   /// `RESET [key]`.
-  late final SqlGreenParser statement = sqlNode(SqlSyn.reset, [
-    singlePart(_keyword('reset')),
-    singlePart(_rawBody),
-  ]).flatMap(_validate);
+  late final SqlGreenParser statement =
+      sqlNode(SqlSyn.reset, [
+        singlePart(_keyword('reset')),
+        singlePart(configKey),
+      ]) |
+      sqlNode(SqlSyn.reset, [
+        singlePart(_keyword('reset')),
+        singlePart(_rawBody),
+      ]).flatMap(_validate);
+
+  /// `quotedIdentifier` in a RESET configuration key.
+  late final SqlGreenParser configKey = doubleQuotedStringToken();
 
   late final SqlGreenParser _rawBody = sqlNode(SqlSyn.resetBody, [
     singlePart(_rawText),

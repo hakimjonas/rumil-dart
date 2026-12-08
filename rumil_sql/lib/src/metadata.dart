@@ -117,7 +117,8 @@ final class SqlMetadataGrammar {
   );
 
   late final Parser<ParseError, bool> _atQueryStarter =
-      (_keyword('select') |
+      (_keyword('procedure') |
+              _keyword('select') |
               _keyword('with') |
               _keyword('values') |
               _keyword('from'))

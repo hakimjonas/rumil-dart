@@ -184,6 +184,12 @@ enum SqlSyn {
   /// `CREATE INDEX ...`.
   createIndex,
 
+  /// The free-order `createTableClauses*` loop.
+  createTableClauses,
+
+  /// A statement handled by the extra statement grammar.
+  extraStatement,
+
   /// `CREATE TABLE name LIKE source ...`.
   createTableLike,
 

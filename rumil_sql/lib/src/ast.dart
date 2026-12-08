@@ -3276,6 +3276,9 @@ enum SqlDropKind {
   /// `DROP DATABASE`.
   database,
 
+  /// `DROP NAMESPACE`.
+  namespace,
+
   /// `DROP TEMPORARY VARIABLE`/`VAR`.
   variable,
 }
@@ -3968,6 +3971,9 @@ enum SqlNamespaceKind {
 
   /// `DATABASE`.
   database,
+
+  /// `NAMESPACE`.
+  namespace,
 }
 
 /// `CREATE SCHEMA|DATABASE [IF NOT EXISTS] name`
@@ -4700,6 +4706,19 @@ final class SqlUse extends SqlMetadata {
 sealed class SqlMetadata implements SqlParsedStatement {
   /// Allows subclass construction.
   const SqlMetadata();
+}
+
+/// A statement handled by the extra statement grammar: the pinned
+/// `statement` alternatives that do not need a dedicated AST yet.
+final class SqlExtraStatement extends SqlMetadata {
+  /// The leading keywords, uppercased and joined by spaces.
+  final String kind;
+
+  /// Creates an extra statement.
+  const SqlExtraStatement(this.kind);
+
+  @override
+  String toString() => 'SqlExtraStatement($kind)';
 }
 
 /// The written mode of a [SqlExplain].

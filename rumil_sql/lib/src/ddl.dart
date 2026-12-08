@@ -85,11 +85,17 @@ final class SqlDdlGrammar {
         ),
       ]),
     ),
-    manyParts(singlePart(_createTableClause)),
+    singlePart(createTableClauses),
     optionalListPart(
       greenSeq([optionalPart(_keyword('as')), singlePart(grammar.query)]),
     ),
   ];
+
+  /// The pinned free-order `createTableClauses*` loop.
+  late final SqlGreenParser createTableClauses = sqlNode(
+    SqlSyn.createTableClauses,
+    [manyParts(singlePart(_createTableClause))],
+  );
 
   /// One free-order clause of the pinned `createTableClauses*` loop.
   ///
@@ -172,18 +178,14 @@ final class SqlDdlGrammar {
       .flatMap((pair) {
         final trivia = pair.$1;
         final delimiter = pair.$2;
-        final body =
-            (string(delimiter).notFollowedBy.skipThen(
-              satisfy((_) => true, 'code literal body'),
-            )).many.capture;
-        return body.flatMap((text) {
+        return _codeBody(delimiter).flatMap((text) {
           if (text.isEmpty) {
             return failure<ParseError, SqlGreen>(
               CustomError('code literal body', Location.zero),
             ).expect('code literal body');
           }
-          return succeed<ParseError, SqlGreen>(
-            GreenTree<SqlTok, SqlSyn>(SqlSyn.codeLiteral, [
+          return string(delimiter).map(
+            (close) => GreenTree<SqlTok, SqlSyn>(SqlSyn.codeLiteral, [
               GreenTree<SqlTok, SqlSyn>(SqlSyn.token, [
                 ...trivia,
                 GreenToken<SqlTok, SqlSyn>(
@@ -192,14 +194,23 @@ final class SqlDdlGrammar {
                 ),
               ]),
               GreenToken<SqlTok, SqlSyn>(SqlTok.dollarQuotedStringBody, text),
-              GreenToken<SqlTok, SqlSyn>(
-                SqlTok.endDollarQuotedString,
-                delimiter,
-              ),
+              GreenToken<SqlTok, SqlSyn>(SqlTok.endDollarQuotedString, close),
             ]),
           );
         });
       });
+
+  Parser<ParseError, String> _codeBody(String delimiter) {
+    final atEnd = string(delimiter).lookAhead.map((_) => true) | succeed(false);
+    return atEnd.flatMap(
+      (end) =>
+          end
+              ? succeed<ParseError, String>('')
+              : anyChar().flatMap(
+                (char) => _codeBody(delimiter).map((rest) => '$char$rest'),
+              ),
+    );
+  }
 
   Parser<ParseError, String> get _dollarTagRun =>
       satisfy((char) => char != r'$', 'dollar tag').many.capture;
@@ -578,7 +589,9 @@ final class SqlDdlGrammar {
   /// every property entry.
   late final SqlGreenParser createSchema = sqlNode(SqlSyn.createSchema, [
     singlePart(_keyword('create')),
-    singlePart(_keyword('database') | _keyword('schema')),
+    singlePart(
+      _keyword('database') | _keyword('schema') | _keyword('namespace'),
+    ),
     optionalListPart(_ifNotExists),
     singlePart(_objectName),
     manyParts(singlePart(_namespaceClause)),
@@ -888,6 +901,22 @@ final class SqlDdlGrammar {
         manyParts(pairParts(symbolToken(','), _alterColumnDefinition)),
       ]);
 
+  /// One `name type descriptor*` added column.
+  SqlGreenParser get qualifiedColTypeWithPosition => _alterColumnDefinition;
+
+  /// `qualifiedColTypeWithPosition (',' ...)*`.
+  late final SqlGreenParser qualifiedColTypeWithPositionList =
+      sqlNode(SqlSyn.qualifiedColTypeWithPositionList, [
+        singlePart(_alterColumnDefinition),
+        manyParts(pairParts(symbolToken(','), _alterColumnDefinition)),
+      ]);
+
+  /// `(CONSTRAINT name)? tableConstraint characteristic*`.
+  SqlGreenParser get tableConstraintDefinition => _tableConstraintDefinition;
+
+  /// `tableElement (',' tableElement)*`.
+  SqlGreenParser get tableElementList => _tableElementList;
+
   /// One `name type [NOT NULL] [DEFAULT expression] [COMMENT '...']
   /// [FIRST | AFTER name]` added column.
   late final SqlGreenParser _alterColumnDefinition =
@@ -1052,6 +1081,7 @@ final class SqlDdlGrammar {
   /// The Hive `CHANGE [COLUMN] name type [FIRST | AFTER name]` spelling.
   late final SqlGreenParser _alterChangeType =
       sqlNode(SqlSyn.alterColumnActions, [
+        optionalPart(_partitionSpec),
         singlePart(_keyword('change')),
         optionalPart(_keyword('column')),
         singlePart(_objectName),
@@ -1091,7 +1121,9 @@ final class SqlDdlGrammar {
 
   late final SqlGreenParser _alterSchema = sqlNode(SqlSyn.alterSchema, [
     singlePart(_keyword('alter')),
-    singlePart(_keyword('schema') | _keyword('database')),
+    singlePart(
+      _keyword('schema') | _keyword('database') | _keyword('namespace'),
+    ),
     singlePart(_objectName),
     singlePart(_alterSchemaBody),
   ]);
@@ -1181,7 +1213,9 @@ final class SqlDdlGrammar {
 
   late final SqlGreenParser _dropNamespace = sqlNode(SqlSyn.drop, [
     singlePart(_keyword('drop')),
-    singlePart(_keyword('schema') | _keyword('database')),
+    singlePart(
+      _keyword('schema') | _keyword('database') | _keyword('namespace'),
+    ),
     optionalListPart(_ifExists),
     singlePart(_objectName),
     optionalPart(_keyword('cascade') | _keyword('restrict')),

@@ -40,6 +40,7 @@ import 'dml.dart';
 import 'execute.dart';
 import 'explain.dart';
 import 'expression.dart';
+import 'extra.dart';
 import 'lexer.dart';
 import 'lower.dart';
 import 'metadata.dart';
@@ -76,6 +77,9 @@ final class SqlGrammar {
 
   /// The DDL statement subset.
   late final SqlDdlGrammar ddl = SqlDdlGrammar(this);
+
+  /// The extra statement subset.
+  late final SqlExtraGrammar extra = SqlExtraGrammar(this);
 
   /// The DML statement subset.
   late final SqlDmlGrammar dml = SqlDmlGrammar(this);
@@ -144,6 +148,7 @@ final class SqlGrammar {
       refresh.statement |
       cache.statement |
       repair.statement |
+      extra.statement |
       execute.statement |
       defer<ParseError, SqlGreen>(() => explain.statement);
 

@@ -162,8 +162,9 @@ void main() {
       expectNotSuccess('DECLARE VARIABLE IF NOT EXISTS var1 INT');
     });
 
-    test('rejects the cursor form', () {
-      expectNotSuccess('DECLARE c1 CURSOR FOR SELECT 1');
+    test('parses the cursor form', () {
+      final metadata = parseOk('DECLARE c1 CURSOR FOR SELECT 1').metadata;
+      expect(metadata, isA<SqlExtraStatement>());
     });
 
     test('other statement classes keep their slot', () {

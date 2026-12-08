@@ -776,10 +776,10 @@
       "ruleCount": 285,
       "alternativeCount": 1552,
       "status": {
-        "tested": 247,
+        "tested": 256,
         "implemented": 2,
-        "partial": 2,
-        "missing": 33,
+        "partial": 0,
+        "missing": 26,
         "out-of-scope": 1
       },
       "byClass": {
@@ -827,10 +827,10 @@
         },
         "other": {
           "rules": 250,
-          "tested": 239,
+          "tested": 248,
           "implemented": 2,
-          "partial": 2,
-          "missing": 7
+          "partial": 0,
+          "missing": 0
         }
       }
     },
@@ -839,8 +839,8 @@
       "nonFragmentCount": 482,
       "fragments": 6,
       "status": {
-        "tested": 414,
-        "implemented": 66,
+        "tested": 427,
+        "implemented": 53,
         "partial": 2,
         "missing": 0,
         "out-of-scope": 0

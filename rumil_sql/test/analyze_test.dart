@@ -85,7 +85,11 @@ void main() {
       expectNotSuccess('ANALYZE TABLE t COMPUTE STATISTICS foo');
       expectNotSuccess('ANALYZE t COMPUTE STATISTICS');
       expectNotSuccess('ANALYZE TABLE t');
-      expectNotSuccess('ANALYZE TABLES COMPUTE STATISTICS');
+    });
+
+    test('ANALYZE TABLES is the table-list form', () {
+      final metadata = parseOk('ANALYZE TABLES COMPUTE STATISTICS').metadata;
+      expect(metadata, isA<SqlExtraStatement>());
     });
 
     test('other statement classes keep their slot', () {

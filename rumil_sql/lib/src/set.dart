@@ -30,8 +30,40 @@ final class SqlSetGrammar {
 
   /// One `SET` statement.
   late final SqlGreenParser statement = sqlNode(SqlSyn.setStatement, [
-    singlePart(_setPath | _setTimeZone | _setVariable | _setConfig),
+    singlePart(
+      _setRoleReject |
+          _setPath |
+          _setTimeZone |
+          _setVariable |
+          _quotedConfig |
+          _setConfig,
+    ),
   ]);
+
+  /// `SET ROLE ...` is a pinned failure alternative.
+  late final SqlGreenParser _setRoleReject = _setCommand
+      .thenSkip(_keyword('role'))
+      .thenSkip(_rawRun)
+      .flatMap((_) => _rejected('SET ROLE is not supported'));
+
+  /// `SET "key" [= `value`]`.
+  late final SqlGreenParser _quotedConfig = sqlNode(SqlSyn.setConfig, [
+    singlePart(_setCommand),
+    singlePart(_quotedConfigBody),
+  ]);
+
+  late final SqlGreenParser _quotedConfigBody = sqlNode(SqlSyn.setConfigBody, [
+    singlePart(configKey),
+    optionalListPart(
+      greenSeq([singlePart(symbolToken('=')), singlePart(configValue)]),
+    ),
+  ]);
+
+  /// `quotedIdentifier` in a SET configuration key.
+  late final SqlGreenParser configKey = doubleQuotedStringToken();
+
+  /// `backQuotedIdentifier` in a SET configuration value.
+  late final SqlGreenParser configValue = backQuotedIdentifierToken();
 
   late final SqlGreenParser _setCommand = _keyword('set');
 

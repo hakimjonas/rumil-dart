@@ -277,11 +277,14 @@ void main() {
       expect(parseOk('INSERT INTO t VALUES (1)').metadata, isNull);
     });
 
-    test('rejects describe and show forms still outside the family', () {
-      expectNotSuccess("SHOW IDENTIFIER('USER') FUNCTIONS");
-      expectNotSuccess('SHOW FUNCTIONS');
-      expectNotSuccess('SHOW CATALOGS');
-    });
+    test(
+      'parses the extra SHOW forms and rejects the identifier-lite scope',
+      () {
+        expect(parseOk('SHOW FUNCTIONS').metadata, isA<SqlExtraStatement>());
+        expect(parseOk('SHOW CATALOGS').metadata, isA<SqlExtraStatement>());
+        expectNotSuccess("SHOW IDENTIFIER('USER') FUNCTIONS");
+      },
+    );
 
     test('rejects a non-query after DESCRIBE', () {
       expectRejected("DESCRIBE INSERT INTO desc_temp1 VALUES (1, 'val1')");

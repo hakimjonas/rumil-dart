@@ -201,7 +201,7 @@ void main() {
       }
 
       final setNull = actionOf('ALTER TABLE t ALTER COLUMN a SET NULL');
-      expect(setNull.nullAction, SqlAlterNullAction.setNotNull);
+      expect(setNull.nullAction, SqlAlterNullAction.dropNotNull);
 
       final dropNull = actionOf('ALTER TABLE t ALTER COLUMN a DROP NOT NULL');
       expect(dropNull.nullAction, SqlAlterNullAction.dropNotNull);
